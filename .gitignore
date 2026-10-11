@@ -1,0 +1,84 @@
+# ==========================================
+# GhumDhim - Fullstack Production .gitignore
+# ==========================================
+
+# --- Dependencies ---
+node_modules/
+*/node_modules/
+package-lock.json.bak
+
+# --- Environment Variables & Secrets ---
+.env
+.env.*
+!.env.example
+client/.env
+client/.env.*
+!client/.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# --- Production Builds & Output ---
+dist/
+build/
+client/dist/
+.vercel/
+
+# --- Logs ---
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+lerna-debug.log*
+
+# --- Runtime Uploads & User Media ---
+server/uploads/*
+!server/uploads/.gitkeep
+
+# --- Large Datasets & GIS Data (Prevents GitHub 100MB limit rejection & 2GB bloat) ---
+Datasets/
+ml/datasets/kaggle/
+ml/datasets/external/
+*.gpkg
+*.shp
+*.dbf
+*.shx
+*.prj
+*.cpg
+
+# --- Python Cache & Virtual Environments ---
+__pycache__/
+*/__pycache__/
+*/*/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Temporary Images & Scratch Files ---
+ChatGPT Image *.png
+*.tmp
+*.temp
+
+# --- Operating System & IDE Files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace

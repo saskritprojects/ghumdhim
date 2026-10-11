@@ -1,0 +1,221 @@
+GhumDhim — Total Features Inventory
+Smart Nepal Travel Planner (MERN FYP)
+Audited from the live codebase (client + server + ml).
+
+────────────────────────────────────────
+1. PLATFORM & ROLES
+────────────────────────────────────────
+- Multi-role marketplace: Tourist, Hotel Owner, Guide, Activity Provider, Admin
+- Role-based dashboards and route protection (RBAC)
+- JWT authentication, password hashing, ownership checks
+- Responsive UI across public and role portals
+- Seeded demo accounts and catalog for viva/demo
+
+────────────────────────────────────────
+2. AUTHENTICATION & ACCOUNTS
+────────────────────────────────────────
+- Email/password registration and login
+- Google OAuth sign-in and account linking
+- Create local password for Google-only users
+- Email verification via secure link (24h)
+- Email verification via 6-digit OTP (timed, attempt-limited)
+- Resend verification email
+- Forgot password + secure reset-link flow
+- Profile edit: name, phone, nationality, location, coordinates, business name, interests, travel style
+- Avatar: URL, Google sync, local upload, crop/zoom, remove
+- Browser geolocation for profile location
+- Public traveller profile pages
+- Password change / create from profile
+- Newsletter subscribe / unsubscribe emails
+- Authenticated image upload (multer) for profiles and listings
+
+────────────────────────────────────────
+3. PUBLIC MARKETPLACE
+────────────────────────────────────────
+- Home page with curated popular destinations, hotels, guides, activities, packages
+- Admin-managed home content (CMS) — no hardcoded catalog fallbacks for those sections
+- Destinations: search, filters (province, category, interests, month, budget), details, attractions, maps
+- Hotels: browse, filters (price, stars, type, amenities, dates), details, rooms, gallery, nearby, weather, reviews
+- Guides: browse, filters (specialization, language, experience, rate, rating), details, availability, reviews
+- Activities: browse, filters (destination, category, price, rating, date), details, reviews
+- Packages: browse, filters (destination, category, duration, price, rating), details, date availability
+- Wishlist, chat, report, and book from listing detail pages
+- About / mission / vision / team (About flow)
+- Contact form + confirmation email to sender and admin inbox
+- FAQ, contact/WhatsApp bar, Privacy Policy, Terms of Service
+- Cookie consent + Brave/ad-blocker detection modal
+- Unauthorized and 404 pages
+
+────────────────────────────────────────
+4. TOURIST — PLANNING & TRIPS
+────────────────────────────────────────
+- Preferences and travel-style based planning form
+- Smart destination recommendations with scores and explanations
+- Hotel / guide / activity recommendation endpoints
+- Multi-destination planning
+- Feasibility checks (budget, duration)
+- Route / distance-aware ordering
+- Day-by-day itinerary generate, edit, regenerate, save, delete
+- Festival/events shown for travel dates; can add to itinerary
+- Live weather context (Open-Meteo) with travel suggestions
+- My Trips list, detail, history, delete
+- Trip expense tracking and daily budget breakdown
+- Packing checklist (Gemini-aware suggestions + required base items)
+- Leaflet maps on trip detail
+- Offline trip cache (localStorage)
+- Group-trip style collaboration fields where implemented
+- Custom package builder (destinations + hotels + guides + activities)
+- Downloadable trip-summary PDF (server-generated)
+
+────────────────────────────────────────
+5. TOURIST — BOOKINGS, PAYMENTS, REVIEWS
+────────────────────────────────────────
+- Book hotels, guides, activities, and packages
+- Server-side availability / capacity checks before book and reschedule
+- Booking history with status filters
+- Full booking lifecycle (request → pay → accept → in-progress → complete / cancel)
+- Cancellation with policy-based refund calculation
+- Tourist reschedule requests (provider must re-check availability; blocked if unavailable)
+- Khalti payment: initiate, redirect return, server-side lookup/verify
+- Pay-before-accept flow (pay while booking still pending)
+- Tourist Payments page (/tourist/payments) with refresh / reconcile
+- Dedicated booking payment page + payment result page (success / pending / failure / cancelled)
+- Invoice at payment time; HTML invoice view + downloadable invoice PDF
+- Refunded invoices show refunded state, charge/refund lines, balance
+- Reviews after completed bookings (one review per listing)
+- Wishlist add / remove / clear
+- Support tickets (create + personal history)
+- Bikram Sambat (BS) calendar with holidays, festivals, bookings, trip events
+- In-app notification inbox (mark read / mark all read) with deep links
+
+────────────────────────────────────────
+6. HOTEL OWNER
+────────────────────────────────────────
+- Dashboard: bookings, rooms, analytics summaries
+- Booking ledger and detail; accept / reject
+- Guest check-in and stay completion
+- Respond to reschedule requests
+- Rooms: create, edit, bulk update, delete; inventory, pricing, capacity, amenities, blocked dates
+- Hotel listing / business profile editing
+- Cancellation-policy editor (refund tiers + no-refund window)
+- Booking / revenue / room-popularity analytics
+- Real-time chat with tourists
+- Invoice downloads, support tickets, notifications
+
+────────────────────────────────────────
+7. GUIDE
+────────────────────────────────────────
+- Dashboard: bookings and availability
+- Accept / reject tour requests; start and complete tours
+- Reschedule responses; set meeting / pickup point
+- Availability schedule management
+- Public guide listing profile (specialization, languages, rate, experience, destinations)
+- Cancellation-policy editor
+- Earnings / completed-booking analytics
+- Real-time chat, invoices, support, notifications
+
+────────────────────────────────────────
+8. ACTIVITY / PACKAGE PROVIDER
+────────────────────────────────────────
+- Provider dashboard: bookings, listings, analytics
+- Activities: create, edit, delete (images, categories, destinations, schedule, price, capacity)
+- Packages: create, edit, delete (itinerary, dates, capacity, duration, price, inclusions)
+- Listing visibility gated by admin verification + approved listingStatus
+- Booking accept / reject / complete; reschedule responses
+- Cancellation policies, invoices, analytics
+- Real-time chat, support tickets, notifications
+
+────────────────────────────────────────
+9. ADMIN CONSOLE
+────────────────────────────────────────
+- Dashboard KPIs: users, bookings, providers, revenue, queues
+- Users: search, filter, paginate, detail; edit profile/role/verification/business; suspend / reactivate
+- Revoke sessions; send password-reset access email
+- Provider verification queues (approve / reject / suspend) with listing sync to owned hotels/guides/activities/packages
+- Global bookings: search, filter, detail, cancel, refund handling
+- Payments ledger: Khalti attempts, KPIs, reconcile, retry pending refunds
+- Home content CMS (/admin/home-content): popular destinations, featured hotels, top guides, popular activities/packages
+- Destinations CRUD + attractions + feature flags / images / coordinates
+- Festivals management
+- Contact-form inbox (read / replied / archived)
+- Support tickets: reply, priority, resolve, close
+- Announcements create / update
+- Community reports triage (review / resolve / dismiss)
+- Review moderation + rating recalculation
+- Aggregate analytics
+- Admin notifications
+
+────────────────────────────────────────
+10. BOOKING / PAYMENT / REFUND ENGINE
+────────────────────────────────────────
+- Hotel room/date overlap prevention
+- Guide availability and date-conflict checks
+- Activity and package capacity / date checks
+- Payment required before hotel check-in, guide start, or completion where enforced
+- Type-specific booking state machines (hotel / guide / activity / package)
+- Cancellation-policy snapshots stored on each booking
+- Full or percentage refund calc from timing vs policy
+- Automatic Khalti refund attempt on paid cancel / reject (pending fallback if gateway fails)
+- Unique invoice numbers; paid / refunded tracking
+- PaymentAttempt ledger (pidx, history, amount mismatch guards)
+
+────────────────────────────────────────
+11. CHAT, NOTIFICATIONS, EMAIL, DOCUMENTS
+────────────────────────────────────────
+- Tourist ↔ hotel / guide / activity / package chat
+- REST + Socket.IO real-time messaging (JWT-authenticated)
+- Unread counters; conversation read state
+- Chat deep links: open hotel / guide / activity / package / traveller public pages
+- Conversation deep-link query (?conversation=)
+- Hourly unread-chat email digests after quiet period (tourist + provider)
+- In-app notifications with deep links (bookings, verification, refunds, reschedule, account status)
+- Emails: verification, OTP, password reset, booking updates, contact ack, newsletter, next-day booking reminders
+- PDFKit: booking invoices + trip summaries (authenticated downloads)
+
+────────────────────────────────────────
+12. AI, WEATHER, CALENDAR, ML
+────────────────────────────────────────
+- Google Gemini AI Travel Assistant (/tourist/ai + floating widget) when GEMINI_API_KEY set
+- Model configurable (default gemini-3.5-flash-lite); rule-based mock fallback if key missing / API fails
+- Gemini enrichment: recommendation narratives, itinerary day notes, packing suggestions
+- Safety-critical logic stays deterministic: feasibility, route order, availability, dates, prices
+- Open-Meteo live weather API
+- Bikram Sambat conversion + holiday lookup
+- Admin-managed festival records
+- ML pipeline (Python / scikit-learn) for destination, hotel, guide, activity scoring from wishlist/review labels
+- Runtime ML blend when model files exist; otherwise rule scoring
+
+────────────────────────────────────────
+13. EXTRAS BEYOND CORE FYP PDF
+────────────────────────────────────────
+- Full Khalti online payments (not offline-only invoices)
+- Tourist + Admin payment management UIs
+- Payment result page after gateway return
+- Activity + package chat (beyond hotel/guide-only scope)
+- Chat → entity deep links
+- Google OAuth
+- Binary image upload + crop
+- BS calendar support
+- Cookie consent + ad-blocker modal
+- Floating Gemini AI widget
+- Legal pages (Privacy / Terms)
+- Location context across browse / plan / maps
+- Admin homepage CMS
+
+────────────────────────────────────────
+14. TECH STACK (HIGH LEVEL)
+────────────────────────────────────────
+- Frontend: React (Vite), React Router, Leaflet, Socket.IO client
+- Backend: Node.js, Express, MongoDB / Mongoose, Socket.IO, JWT, Multer, PDFKit
+- Integrations: Khalti ePayment, Gmail SMTP, Google OAuth, Google Gemini, Open-Meteo
+- Optional ML: Python datasets + logistic-regression training under /ml
+
+────────────────────────────────────────
+15. CONFIG / FALLBACK NOTES
+────────────────────────────────────────
+- Gemini: real with API key; otherwise mock/rules assistant
+- ML models: used only if exported under ml/models; else rules
+- Khalti: real gateway calls (sandbox by default in env)
+- Weather: real Open-Meteo (errors if unavailable)
+- Email: real SMTP when credentials configured
+- Public listings require admin-verified provider + approved listingStatus

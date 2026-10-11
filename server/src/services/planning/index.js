@@ -1,0 +1,190 @@
+import Destination from '../../models/Destination.js';
+import Hotel from '../../models/Hotel.js';
+import Activity from '../../models/Activity.js';
+import Festival from '../../models/Festival.js';
+import { scoreDestinations } from './scoreDestinations.js';
+import { checkFeasibility } from './feasibility.js';
+import { optimizeRoute } from './routeOptimize.js';
+import { generateItinerary } from './generateItinerary.js';
+import { publicListingFilter } from '../../utils/listingFilter.js';
+import {
+  enrichDestinationRecommendations,
+  enrichItineraryDays,
+} from '../ai/geminiPlanning.js';
+
+/**
+ * Recommend destinations for given preferences.
+ */
+export async function recommend(prefs = {}, options = {}) {
+  const destinations = await Destination.find({}).lean();
+  const scored = await scoreDestinations(destinations, prefs);
+  const top = scored.slice(0, 8);
+
+  const selected = top.slice(0, Math.min(3, top.length)).map((s) => s.destinationDoc);
+  const feasibility = checkFeasibility({
+    destinations: selected,
+    days: prefs.days,
+    budget: prefs.budget,
+  });
+
+  const recommendations = top.map(
+    ({
+      destination,
+      score,
+      explanation,
+      destinationDoc,
+      mlActive,
+      mlProbability,
+      provider,
+    }) => ({
+      destination,
+      name: destinationDoc?.name,
+      slug: destinationDoc?.slug,
+      score,
+      explanation,
+      estimatedDailyBudget: destinationDoc?.estimatedDailyBudget,
+      category: destinationDoc?.category,
+      image: destinationDoc?.image,
+      region: destinationDoc?.region,
+      province: destinationDoc?.province,
+      latitude: destinationDoc?.latitude,
+      longitude: destinationDoc?.longitude,
+      mlActive: Boolean(mlActive),
+      mlProbability: mlProbability ?? null,
+      provider: provider || (mlActive ? 'python-ml' : 'rules'),
+    })
+  );
+  const enriched =
+    options.ai === false
+      ? { recommendations, provider: 'rules', model: null }
+      : await enrichDestinationRecommendations(recommendations, prefs);
+
+  const mlUsed = recommendations.some((r) => r.mlActive);
+  return {
+    recommendations: enriched.recommendations,
+    feasibility,
+    aiMeta: {
+      recommendationProvider: enriched.provider,
+      model: enriched.model,
+      mlActive: mlUsed,
+    },
+  };
+}
+
+/**
+ * Generate a full itinerary from prefs + optional destination IDs.
+ */
+export async function generate(prefs = {}, options = {}) {
+  const {
+    destinationIds = [],
+    startDate = null,
+    budgetMode = null,
+  } = options;
+
+  let destinations;
+  if (destinationIds.length) {
+    destinations = await Destination.find({
+      _id: { $in: destinationIds },
+    }).lean();
+  } else {
+    const { recommendations } = await recommend(prefs, { ai: false });
+    const ids = recommendations.slice(0, 3).map((r) => r.destination);
+    destinations = await Destination.find({ _id: { $in: ids } }).lean();
+  }
+
+  // Budget mode: prefer cheaper destinations
+  if (budgetMode === 'lower' && destinations.length > 1) {
+    destinations = [...destinations].sort(
+      (a, b) =>
+        (a.estimatedDailyBudget || 5000) - (b.estimatedDailyBudget || 5000)
+    );
+  }
+
+  // Interest regeneration: re-score and pick top matches
+  if (budgetMode === 'interests' || options.regenerateByInterest) {
+    const scored = await scoreDestinations(
+      await Destination.find({}).lean(),
+      prefs
+    );
+    destinations = scored
+      .slice(0, Math.min(3, scored.length))
+      .map((s) => s.destinationDoc);
+  }
+
+  const ordered = optimizeRoute(destinations);
+  const feasibility = checkFeasibility({
+    destinations: ordered,
+    days: prefs.days,
+    budget: prefs.budget,
+  });
+
+  const destNames = ordered.map((d) => d.name);
+  const [hotels, activities, festivals] = await Promise.all([
+    Hotel.find(
+      publicListingFilter({ destination: { $in: destNames } })
+    )
+      .sort({ rating: -1 })
+      .limit(20)
+      .lean(),
+    Activity.find(
+      publicListingFilter({ destination: { $in: destNames } })
+    )
+      .sort({ rating: -1 })
+      .limit(30)
+      .lean(),
+    Festival.find({
+      destination: { $in: ordered.map((d) => d._id) },
+    }).lean(),
+  ]);
+
+  const itinerary = generateItinerary({
+    destinations: ordered,
+    days: prefs.days || 3,
+    travellers: prefs.travellers || 1,
+    interests: prefs.interests || [],
+    budget: prefs.budget || 0,
+    hotels,
+    activities,
+    startDate,
+  });
+  const enrichedItinerary = await enrichItineraryDays(itinerary.days, prefs);
+  const recommended = await scoreDestinations(ordered, prefs);
+
+  return {
+    destinations: ordered.map((d) => d._id),
+    routeOrder: ordered.map((d) => d._id),
+    recommendedDestinations: recommended.map(
+      ({ destination, score, explanation }) => ({
+        destination,
+        score,
+        explanation,
+      })
+    ),
+    feasibility,
+    festivals: festivals.map((f) => f._id),
+    ...itinerary,
+    days: enrichedItinerary.days,
+    aiMeta: {
+      itineraryProvider: enrichedItinerary.provider,
+      model: enrichedItinerary.model,
+    },
+  };
+}
+
+/**
+ * Regenerate itinerary for an existing trip shape.
+ */
+export async function regenerate(prefs = {}, options = {}) {
+  return generate(prefs, {
+    ...options,
+    regenerateByInterest: options.mode === 'interests',
+    budgetMode: options.mode === 'budget' ? 'lower' : options.budgetMode,
+  });
+}
+
+export {
+  scoreDestinations,
+  checkFeasibility,
+  optimizeRoute,
+  generateItinerary,
+};

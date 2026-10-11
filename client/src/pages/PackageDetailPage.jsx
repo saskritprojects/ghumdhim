@@ -1,0 +1,464 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  Check,
+  Clock,
+  Heart,
+  MapPin,
+  MessageCircle,
+  Mountain,
+  Share2,
+  Star,
+  X,
+} from 'lucide-react'
+import Navbar from '../components/layout/Navbar'
+import Footer from '../components/layout/Footer'
+import Container from '../components/ui/Container'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import { addToWishlist, canUseWishlist } from '../utils/wishlist'
+import { apiFetch } from '../utils/api'
+
+function defaultStartDate() {
+  const d = new Date()
+  d.setDate(d.getDate() + 7)
+  return d.toISOString().slice(0, 10)
+}
+
+export default function PackageDetailPage() {
+  const { slug } = useParams()
+  const navigate = useNavigate()
+  const { isAuthenticated, token, user } = useAuth()
+  const toast = useToast()
+  const showWishlist = canUseWishlist(user?.role)
+  const [pkg, setPkg] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [activeDay, setActiveDay] = useState(0)
+  const [bookForm, setBookForm] = useState({
+    startDate: defaultStartDate(),
+    guests: 2,
+    notes: '',
+  })
+  const [booking, setBooking] = useState(false)
+  const [chatBusy, setChatBusy] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      setError('')
+      try {
+        const res = await fetch(`/api/packages/${slug}`)
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.message || 'Not found')
+        if (!cancelled) {
+          setPkg(data)
+          setActiveDay(0)
+          window.scrollTo(0, 0)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPkg(null)
+          setError(err.message || 'Failed to load package')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [slug])
+
+  const saveWishlist = async () => {
+    const res = await addToWishlist({
+      token,
+      itemType: 'package',
+      itemId: pkg?._id || pkg?.id,
+      isAuthenticated,
+      role: user?.role,
+    })
+    if (res.ok) toast.success(res.message)
+    else toast.info(res.message)
+  }
+
+  const sharePackage = async () => {
+    const url = window.location.href
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: pkg?.name, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      toast.success('Link copied')
+    } catch {
+      toast.info('Could not share')
+    }
+  }
+
+  const startChat = async () => {
+    if (!isAuthenticated) {
+      toast.info('Log in to message this package provider')
+      navigate('/login')
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Chat from a tourist account')
+      return
+    }
+    if (!pkg?._id || chatBusy) return
+
+    setChatBusy(true)
+    const { ok, data } = await apiFetch('/api/chat/conversations', {
+      method: 'POST',
+      token,
+      body: { packageId: pkg._id },
+    })
+    setChatBusy(false)
+    if (!ok) {
+      toast.error(data?.message || 'Could not start chat')
+      return
+    }
+    const conversationId = data?.conversation?._id || data?.conversation?.id
+    navigate(
+      conversationId
+        ? `/tourist/chat?conversation=${encodeURIComponent(conversationId)}`
+        : '/tourist/chat'
+    )
+  }
+
+  const requestBooking = async (e) => {
+    e.preventDefault()
+    if (!isAuthenticated) {
+      toast.info('Log in as a tourist to book')
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Booking is available on tourist accounts')
+      return
+    }
+    const packageId = pkg?._id
+    if (!packageId) {
+      toast.error('This package cannot be booked (missing id)')
+      return
+    }
+
+    setBooking(true)
+    try {
+      const qs = bookForm.startDate
+        ? `?startDate=${encodeURIComponent(bookForm.startDate)}`
+        : ''
+      const avail = await apiFetch(`/api/packages/${packageId}/availability${qs}`, {
+        token,
+      })
+      if (!avail.ok || avail.data?.available === false) {
+        toast.error(avail.data?.message || 'Package is not available')
+        return
+      }
+
+      const { ok, data, status } = await apiFetch('/api/bookings', {
+        method: 'POST',
+        token,
+        body: {
+          type: 'package',
+          packageId,
+          startDate: bookForm.startDate,
+          travellers: Number(bookForm.guests) || 1,
+          notes: bookForm.notes,
+        },
+      })
+      if (!ok) {
+        throw new Error(
+          data?.message ||
+            (status === 404
+              ? 'Booking API is not available yet'
+              : 'Could not submit booking')
+        )
+      }
+      toast.success(data?.message || 'Booking request submitted')
+    } catch (err) {
+      toast.error(err.message || 'Booking failed')
+    } finally {
+      setBooking(false)
+    }
+  }
+
+  const itinerary = pkg?.itinerary || []
+  const day = itinerary[activeDay] || itinerary[0]
+
+  return (
+    <div className="gd-folio">
+      <Navbar />
+      <main>
+        {loading ? (
+          <div className="animate-pulse">
+            <div className="h-[420px] bg-[#22252b]" />
+            <div className="h-16 bg-white" />
+          </div>
+        ) : error || !pkg ? (
+          <div className="gd-folio-empty">
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem' }}>
+              Package not found
+            </h1>
+            <p className="mt-2 text-[14px] text-[var(--folio-muted)]">{error}</p>
+            <Link to="/packages" className="gd-folio-login">
+              Back to packages
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="gd-folio-mast">
+              <Container wide>
+                <div className="gd-folio-mast-inner">
+                  <nav>
+                    <Link to="/">Home</Link>
+                    <span className="mx-2 opacity-40">/</span>
+                    <Link to="/packages">Packages</Link>
+                    <span className="mx-2 opacity-40">/</span>
+                    <span>{pkg.name}</span>
+                  </nav>
+                  <span>Itinerary folio</span>
+                </div>
+              </Container>
+            </div>
+
+            <section className="gd-folio-cover">
+              <div className="gd-folio-still">
+                <img src={pkg.image} alt={pkg.name} />
+                <div className="gd-folio-tools">
+                  {showWishlist ? (
+                    <button
+                      type="button"
+                      className="gd-folio-icon"
+                      aria-label="Save package"
+                      onClick={saveWishlist}
+                    >
+                      <Heart className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="gd-folio-icon"
+                    aria-label="Share package"
+                    onClick={sharePackage}
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="gd-folio-title">
+                <p className="gd-folio-kicker">
+                  {pkg.badge || pkg.tripType} · {pkg.destination}
+                </p>
+                <h1>{pkg.name}</h1>
+                <p className="gd-folio-title-lead">{pkg.description}</p>
+                <p className="gd-folio-price">
+                  NPR {Number(pkg.price || 0).toLocaleString()}
+                  <small>per person</small>
+                </p>
+              </div>
+            </section>
+
+            <div className="gd-folio-specs">
+              <div className="gd-folio-spec">
+                <span>
+                  <MapPin className="mr-1 inline h-3 w-3" />
+                  Location
+                </span>
+                <strong>{pkg.location}</strong>
+              </div>
+              <div className="gd-folio-spec">
+                <span>
+                  <Clock className="mr-1 inline h-3 w-3" />
+                  Duration
+                </span>
+                <strong>{pkg.durationLabel}</strong>
+              </div>
+              <div className="gd-folio-spec">
+                <span>
+                  <Mountain className="mr-1 inline h-3 w-3" />
+                  Difficulty
+                </span>
+                <strong>{pkg.difficulty}</strong>
+              </div>
+              <div className="gd-folio-spec">
+                <span>
+                  <Star className="mr-1 inline h-3 w-3" />
+                  Rating
+                </span>
+                <strong>
+                  {Number(pkg.rating || 0).toFixed(1)} ({pkg.reviewCount || 0})
+                </strong>
+              </div>
+            </div>
+
+            <section className="gd-folio-body">
+              <Container wide>
+                <div className="gd-folio-overview">
+                  <h2>The journey</h2>
+                  <p>
+                    A {pkg.durationLabel?.toLowerCase()} {pkg.tripType?.toLowerCase()}{' '}
+                    route through {pkg.destination}
+                    {pkg.location ? ` · ${pkg.location}` : ''}. Pace is{' '}
+                    {pkg.difficulty?.toLowerCase()}, with coordination support
+                    for the days on this folio.
+                  </p>
+                </div>
+
+                {itinerary.length > 0 ? (
+                  <>
+                    <div className="gd-folio-days-head">
+                      <h2>Run of show</h2>
+                      <p>{itinerary.length} days on the folio</p>
+                    </div>
+                    <div className="gd-folio-rail" role="tablist">
+                      {itinerary.map((item, i) => (
+                        <button
+                          key={item.day}
+                          type="button"
+                          role="tab"
+                          aria-selected={i === activeDay}
+                          className={`gd-folio-day-tab ${
+                            i === activeDay ? 'is-on' : ''
+                          }`}
+                          onClick={() => setActiveDay(i)}
+                        >
+                          <b>Day {item.day}</b>
+                          <span>{item.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {day ? (
+                      <div className="gd-folio-day-stage">
+                        <b>Day {day.day}</b>
+                        <h3>{day.title}</h3>
+                        <p>{day.summary}</p>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+
+                <div className="gd-folio-ledger">
+                  <div>
+                    <h2>Packed in</h2>
+                    <ul>
+                      {(pkg.inclusions || []).map((item) => (
+                        <li key={item}>
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-accent)]" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <h2>Left out</h2>
+                    <ul>
+                      {(pkg.exclusions || []).map((item) => (
+                        <li key={item}>
+                          <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-mark)]" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="gd-folio-dock">
+                  <div>
+                    <h2>Hold a departure</h2>
+                    <p>
+                      NPR {Number(pkg.price || 0).toLocaleString()} per person ·
+                      track requests in{' '}
+                      <Link
+                        to="/tourist/bookings"
+                        className="font-bold text-white underline"
+                      >
+                        My Bookings
+                      </Link>
+                    </p>
+                    {!isAuthenticated ? (
+                      <Link to="/login" className="gd-folio-login">
+                        Log in to book
+                      </Link>
+                    ) : user?.role !== 'tourist' ? (
+                      <p className="mt-3 text-[13px]">
+                        Booking is available on tourist accounts.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {isAuthenticated && user?.role === 'tourist' ? (
+                    <form onSubmit={requestBooking}>
+                      <label>
+                        Start date
+                        <input
+                          type="date"
+                          required
+                          value={bookForm.startDate}
+                          onChange={(e) =>
+                            setBookForm((p) => ({
+                              ...p,
+                              startDate: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      <label>
+                        Travellers
+                        <input
+                          type="number"
+                          min="1"
+                          max="20"
+                          value={bookForm.guests}
+                          onChange={(e) =>
+                            setBookForm((p) => ({
+                              ...p,
+                              guests: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      <label>
+                        Notes
+                        <textarea
+                          rows={1}
+                          value={bookForm.notes}
+                          onChange={(e) =>
+                            setBookForm((p) => ({
+                              ...p,
+                              notes: e.target.value,
+                            }))
+                          }
+                          placeholder="Optional"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="gd-folio-book"
+                        disabled={booking || !pkg._id}
+                      >
+                        {booking ? 'Sending…' : 'Request booking'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startChat}
+                        disabled={chatBusy || !pkg._id}
+                        className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/60 bg-transparent text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        {chatBusy ? 'Opening…' : 'Chat with provider'}
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+              </Container>
+            </section>
+          </>
+        )}
+      </main>
+      <Footer />
+    </div>
+  )
+}

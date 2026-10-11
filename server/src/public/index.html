@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GhumDhim API</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Outfit:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #132018;
+        --muted: #4d6356;
+        --cream: #f4f7f2;
+        --line: rgba(19, 32, 24, 0.12);
+        --brand: #2f7a45;
+        --brand-deep: #1d5230;
+        --glow: rgba(90, 168, 110, 0.35);
+        --glass: rgba(255, 255, 255, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+        height: 100%;
+      }
+
+      body {
+        font-family: Outfit, system-ui, sans-serif;
+        color: var(--cream);
+        background: #0c1610;
+        overflow-x: hidden;
+      }
+
+      .stage {
+        position: relative;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: clamp(1.25rem, 4vw, 3rem);
+        isolation: isolate;
+      }
+
+      .stage::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        background:
+          radial-gradient(ellipse 80% 60% at 15% 20%, rgba(47, 122, 69, 0.45), transparent 55%),
+          radial-gradient(ellipse 70% 50% at 85% 75%, rgba(34, 84, 120, 0.35), transparent 50%),
+          linear-gradient(165deg, #0a140e 0%, #13261a 42%, #0d1a22 100%);
+      }
+
+      .stage::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        opacity: 0.35;
+        background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        pointer-events: none;
+      }
+
+      .ridge {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: min(28vh, 220px);
+        z-index: -1;
+        background: linear-gradient(180deg, transparent, rgba(8, 14, 10, 0.85));
+        clip-path: polygon(
+          0% 100%,
+          0% 55%,
+          12% 48%,
+          22% 62%,
+          34% 40%,
+          48% 58%,
+          61% 35%,
+          74% 52%,
+          86% 28%,
+          100% 45%,
+          100% 100%
+        );
+        background-color: rgba(18, 36, 26, 0.65);
+        animation: rise 1.2s ease-out both;
+      }
+
+      @keyframes rise {
+        from {
+          transform: translateY(24px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+
+      @keyframes fade-up {
+        from {
+          opacity: 0;
+          transform: translateY(18px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes pulse-dot {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 var(--glow);
+        }
+        50% {
+          box-shadow: 0 0 0 10px transparent;
+        }
+      }
+
+      .shell {
+        width: min(920px, 100%);
+        animation: fade-up 0.8s ease-out both;
+      }
+
+      .brand {
+        font-family: Fraunces, Georgia, serif;
+        font-size: clamp(2.8rem, 9vw, 5.5rem);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 0.95;
+        text-wrap: balance;
+      }
+
+      .tag {
+        margin-top: 0.85rem;
+        max-width: 28ch;
+        font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+        font-weight: 500;
+        color: rgba(244, 247, 242, 0.78);
+        line-height: 1.45;
+        animation: fade-up 0.9s 0.1s ease-out both;
+      }
+
+      .status-row {
+        margin-top: 1.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+        animation: fade-up 0.9s 0.18s ease-out both;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.55rem 0.95rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: var(--glass);
+        backdrop-filter: blur(10px);
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .dot {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        background: #7dcea0;
+        animation: pulse-dot 2s ease-in-out infinite;
+      }
+
+      .dot.warn {
+        background: #e6b84d;
+      }
+
+      .dot.bad {
+        background: #e07a6a;
+        animation: none;
+      }
+
+      .actions {
+        margin-top: 1.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        animation: fade-up 0.9s 0.26s ease-out both;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-height: 3rem;
+        padding: 0.75rem 1.35rem;
+        border-radius: 0.85rem;
+        border: 1px solid transparent;
+        font: inherit;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, var(--brand), var(--brand-deep));
+        color: #fff;
+        box-shadow: 0 12px 30px rgba(29, 82, 48, 0.45);
+      }
+
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.18);
+        color: var(--cream);
+      }
+
+      .panel {
+        margin-top: 2.25rem;
+        padding: 1.25rem 1.35rem;
+        border-radius: 1.15rem;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(10, 18, 13, 0.45);
+        backdrop-filter: blur(16px);
+        animation: fade-up 1s 0.34s ease-out both;
+      }
+
+      .panel h2 {
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: rgba(244, 247, 242, 0.55);
+        margin-bottom: 0.9rem;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.75rem;
+      }
+
+      .endpoint {
+        display: block;
+        padding: 0.85rem 0.95rem;
+        border-radius: 0.75rem;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: inherit;
+        text-decoration: none;
+        transition: border-color 0.2s ease, background 0.2s ease;
+      }
+
+      .endpoint:hover {
+        border-color: rgba(125, 206, 160, 0.45);
+        background: rgba(47, 122, 69, 0.18);
+      }
+
+      .endpoint code {
+        display: block;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.8rem;
+        color: #9fd4b0;
+        margin-bottom: 0.25rem;
+      }
+
+      .endpoint span {
+        font-size: 0.84rem;
+        color: rgba(244, 247, 242, 0.65);
+      }
+
+      .meta {
+        margin-top: 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.25rem;
+        font-size: 0.85rem;
+        color: rgba(244, 247, 242, 0.55);
+      }
+
+      .meta strong {
+        color: rgba(244, 247, 242, 0.88);
+        font-weight: 600;
+      }
+
+      .foot {
+        margin-top: 1.5rem;
+        font-size: 0.8rem;
+        color: rgba(244, 247, 242, 0.4);
+        animation: fade-up 1s 0.42s ease-out both;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <div class="ridge" aria-hidden="true"></div>
+      <div class="shell">
+        <p class="brand">GhumDhim</p>
+        <p class="tag">Plan. Explore. Experience Nepal. — API gateway for the Smart Travel Planner.</p>
+
+        <div class="status-row">
+          <div class="pill" id="apiPill">
+            <span class="dot" id="apiDot"></span>
+            <span id="apiLabel">Checking API…</span>
+          </div>
+          <div class="pill" id="dbPill">
+            <span class="dot warn" id="dbDot"></span>
+            <span id="dbLabel">Database…</span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="http://localhost:5173" id="appLink">
+            Open web app
+          </a>
+          <a class="btn btn-ghost" href="/api/health">Health JSON</a>
+        </div>
+
+        <section class="panel">
+          <h2>Quick routes</h2>
+          <div class="grid">
+            <a class="endpoint" href="/api/destinations">
+              <code>GET /api/destinations</code>
+              <span>Places across Nepal</span>
+            </a>
+            <a class="endpoint" href="/api/hotels">
+              <code>GET /api/hotels</code>
+              <span>Stays & rooms</span>
+            </a>
+            <a class="endpoint" href="/api/guides">
+              <code>GET /api/guides</code>
+              <span>Licensed guides</span>
+            </a>
+            <a class="endpoint" href="/api/festivals">
+              <code>GET /api/festivals</code>
+              <span>Events & festivals</span>
+            </a>
+          </div>
+          <div class="meta">
+            <span>DB: <strong id="dbName">—</strong></span>
+            <span>Mail: <strong id="mailStatus">—</strong></span>
+            <span>Port: <strong id="portLabel">5000</strong></span>
+          </div>
+        </section>
+
+        <p class="foot">
+          Use the React client on :5173 for the full product. This page is the API home.
+        </p>
+      </div>
+    </main>
+    <script>
+      const apiDot = document.getElementById('apiDot')
+      const apiLabel = document.getElementById('apiLabel')
+      const dbDot = document.getElementById('dbDot')
+      const dbLabel = document.getElementById('dbLabel')
+      const dbName = document.getElementById('dbName')
+      const mailStatus = document.getElementById('mailStatus')
+      const portLabel = document.getElementById('portLabel')
+      const appLink = document.getElementById('appLink')
+
+      portLabel.textContent = location.port || '5000'
+      try {
+        const client = new URL(location.origin)
+        client.port = '5173'
+        appLink.href = client.toString()
+      } catch {}
+
+      async function refresh() {
+        try {
+          const res = await fetch('/api/health')
+          const data = await res.json()
+          if (!res.ok) throw new Error('bad health')
+
+          apiDot.className = 'dot'
+          apiLabel.textContent = 'API online'
+          const dbOk = data.database?.status === 'connected'
+          dbDot.className = dbOk ? 'dot' : 'dot warn'
+          dbLabel.textContent = dbOk
+            ? 'MongoDB connected'
+            : `DB ${data.database?.status || 'unknown'}`
+          dbName.textContent = data.database?.name || 'GhumDhim'
+          mailStatus.textContent = data.email?.configured
+            ? 'configured'
+            : 'not configured'
+        } catch {
+          apiDot.className = 'dot bad'
+          apiLabel.textContent = 'API unreachable'
+          dbDot.className = 'dot bad'
+          dbLabel.textContent = 'Database unknown'
+        }
+      }
+
+      refresh()
+      setInterval(refresh, 15000)
+    </script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "ghumdhim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GhumDhim — Smart Nepal Travel Planner (MERN)",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "dev:ml": "concurrently \"npm run server\" \"npm run client\" \"npm run ml:serve\"",
+    "client": "npm run dev --prefix client",
+    "server": "npm run dev --prefix server",
+    "install:all": "npm install && npm install --prefix client && npm install --prefix server",
+    "seed:ml": "npm run ml:status --prefix server",
+    "ml:bootstrap": "npm run ml:bootstrap --prefix server",
+    "ml:dataset": "python ml/scripts/build_destination_dataset.py --output ml/datasets/destination_dataset.csv",
+    "ml:entities": "python ml/scripts/build_entity_datasets.py && python ml/scripts/train_entity_model.py",
+    "ml:train": "python ml/scripts/train_destination_model.py",
+    "ml:kaggle": "python ml/scripts/download_kaggle_datasets.py",
+    "ml:pipeline": "npm run ml:status --prefix server && npm run ml:dataset && npm run ml:train && npm run ml:entities",
+    "ml:serve": "python -m uvicorn ml.service.app:app --reload --host 127.0.0.1 --port 8001",
+    "ml:cleanup-synthetic": "npm run ml:cleanup-synthetic --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

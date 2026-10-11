@@ -1,0 +1,33 @@
+{
+  "name": "ghumdhim-server",
+  "version": "1.0.0",
+  "description": "GhumDhim Smart Nepal Travel Planner API",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "seed": "node src/seed/seedAll.js",
+    "seed:force": "node src/seed/seedAll.js --force",
+    "ml:status": "node src/seed/mlLabelStatus.js",
+    "ml:bootstrap": "node src/seed/seedMlBootstrapLabels.js",
+    "ml:cleanup-synthetic": "node src/seed/cleanupSyntheticMlLabels.js",
+    "test": "node --test src/services/khalti.test.js src/services/invoiceAndListingCopy.test.js src/services/homeSearchNumeric.test.js src/services/offers/offerPricing.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "google-auth-library": "^11.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.6.0",
+    "multer": "^2.2.0",
+    "nodemailer": "^9.0.5",
+    "pdfkit": "^0.19.1",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10"
+  }
+}
