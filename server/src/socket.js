@@ -2,14 +2,9 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 
 export function attachSocket(httpServer, app) {
-  const clientUrlEnv = process.env.CLIENT_URL;
-  const allowedOrigin = clientUrlEnv
-    ? (clientUrlEnv.includes(',') ? clientUrlEnv.split(',').map((s) => s.trim().replace(/\/+$/, '')) : clientUrlEnv.trim().replace(/\/+$/, ''))
-    : true;
-
   const io = new Server(httpServer, {
     cors: {
-      origin: allowedOrigin,
+      origin: (origin, callback) => callback(null, true),
       methods: ['GET', 'POST'],
       credentials: true,
     },

@@ -6,6 +6,7 @@ import HotelsHero from '../components/hotels/HotelsHero'
 import HotelFilters from '../components/hotels/HotelFilters'
 import HotelGrid from '../components/hotels/HotelGrid'
 import NewsletterBanner from '../components/destinations/NewsletterBanner'
+import { resolveApiUrl } from '../utils/api'
 
 export default function HotelsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -64,7 +65,7 @@ export default function HotelsPage() {
       if (search.checkIn) params.set('availableFrom', search.checkIn)
       if (search.checkOut) params.set('availableTo', search.checkOut)
 
-      const res = await fetch(`/api/hotels?${params.toString()}`)
+      const res = await fetch(resolveApiUrl(`/api/hotels?${params.toString()}`))
       if (!res.ok) throw new Error('Failed to load hotels')
       const json = await res.json()
       setData({

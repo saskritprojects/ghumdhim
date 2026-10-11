@@ -6,6 +6,7 @@ import ActivitiesHero from '../components/activities/ActivitiesHero'
 import ActivityFilters from '../components/activities/ActivityFilters'
 import ActivityGrid from '../components/activities/ActivityGrid'
 import NewsletterBanner from '../components/destinations/NewsletterBanner'
+import { resolveApiUrl } from '../utils/api'
 
 export default function ActivitiesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -57,7 +58,7 @@ export default function ActivitiesPage() {
         params.set('duration', selectedDurations.join(','))
       }
 
-      const res = await fetch(`/api/activities?${params.toString()}`)
+      const res = await fetch(resolveApiUrl(`/api/activities?${params.toString()}`))
       if (!res.ok) throw new Error('Failed to load activities')
       const json = await res.json()
       setData({

@@ -6,6 +6,7 @@ import PackagesHero from '../components/packages/PackagesHero'
 import PackageFilters from '../components/packages/PackageFilters'
 import PackageGrid from '../components/packages/PackageGrid'
 import CustomTripBanner from '../components/packages/CustomTripBanner'
+import { resolveApiUrl } from '../utils/api'
 
 export default function PackagesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -72,7 +73,7 @@ export default function PackagesPage() {
         params.set('tripType', selectedTripTypes.join(','))
       }
 
-      const res = await fetch(`/api/packages?${params.toString()}`)
+      const res = await fetch(resolveApiUrl(`/api/packages?${params.toString()}`))
       if (!res.ok) throw new Error('Failed to load packages')
       const json = await res.json()
       setData({

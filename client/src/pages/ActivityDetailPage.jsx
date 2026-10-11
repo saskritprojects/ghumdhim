@@ -21,7 +21,7 @@ import Container from '../components/ui/Container'
 import Button from '../components/ui/Button'
 import ActivityBookingModal from '../components/bookings/ActivityBookingModal'
 import TripMap from '../components/maps/TripMap'
-import { apiFetch } from '../utils/api'
+import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useUserLocation } from '../context/LocationContext'
@@ -104,7 +104,7 @@ export default function ActivityDetailPage() {
       setLoading(true)
       setError('')
       try {
-        const res = await fetch(`/api/activities/${slug}`)
+        const res = await fetch(resolveApiUrl(`/api/activities/${slug}`))
         const data = await res.json()
         if (!res.ok) throw new Error(data.message || 'Not found')
         if (!cancelled) {

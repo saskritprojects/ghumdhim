@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
-import { apiFetch } from '../../utils/api'
+import { apiFetch, resolveApiUrl } from '../../utils/api'
 
 function listFrom(data, keys = ['items']) {
   if (!data) return []
@@ -71,7 +71,7 @@ export default function CustomPackagePage() {
 
   useEffect(() => {
     async function loadDest() {
-      const res = await fetch('/api/destinations?limit=50&page=1')
+      const res = await fetch(resolveApiUrl('/api/destinations?limit=50&page=1'))
       const data = await res.json()
       setDestinations(listFrom(data, ['items', 'destinations']))
     }
@@ -107,9 +107,9 @@ export default function CustomPackagePage() {
     async function loadRelated() {
       const q = encodeURIComponent(selectedDest.name)
       const [h, g, a] = await Promise.all([
-        fetch(`/api/hotels?destination=${q}&limit=20`).then((r) => r.json()),
-        fetch(`/api/guides?limit=20`).then((r) => r.json()),
-        fetch(`/api/activities?destination=${q}&limit=30`).then((r) =>
+        fetch(resolveApiUrl(`/api/hotels?destination=${q}&limit=20`)).then((r) => r.json()),
+        fetch(resolveApiUrl(`/api/guides?limit=20`)).then((r) => r.json()),
+        fetch(resolveApiUrl(`/api/activities?destination=${q}&limit=30`)).then((r) =>
           r.json()
         ),
       ])

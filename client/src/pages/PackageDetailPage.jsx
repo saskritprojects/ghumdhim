@@ -17,7 +17,7 @@ import Container from '../components/ui/Container'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
-import { apiFetch } from '../utils/api'
+import { apiFetch, resolveApiUrl } from '../utils/api'
 
 function defaultStartDate() {
   const d = new Date()
@@ -49,7 +49,7 @@ export default function PackageDetailPage() {
       setLoading(true)
       setError('')
       try {
-        const res = await fetch(`/api/packages/${slug}`)
+        const res = await fetch(resolveApiUrl(`/api/packages/${slug}`))
         const data = await res.json()
         if (!res.ok) throw new Error(data.message || 'Not found')
         if (!cancelled) {

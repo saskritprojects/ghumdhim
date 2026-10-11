@@ -17,7 +17,7 @@ import DestinationDetailSidebar, {
   SeasonGrid,
   WhyVisitList,
 } from '../components/destinations/DestinationDetailSidebar'
-import { apiFetch } from '../utils/api'
+import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
 import { useUserLocation } from '../context/LocationContext'
 import { useToast } from '../context/ToastContext'
@@ -80,7 +80,7 @@ export default function DestinationDetailPage() {
       setLoading(true)
       setError('')
       try {
-        const res = await fetch(`/api/destinations/${slug}`)
+        const res = await fetch(resolveApiUrl(`/api/destinations/${slug}`))
         const data = await res.json()
         if (!res.ok) throw new Error(data.message || 'Not found')
         if (!cancelled) {

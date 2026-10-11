@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Mail } from 'lucide-react'
 import Container from '../ui/Container'
 import Button from '../ui/Button'
+import { resolveApiUrl } from '../../utils/api'
 
 /** Cartoon travel globe — Icons8 Clouds style */
 const HERO_IMAGE =
@@ -38,7 +39,7 @@ export default function NewsletterBanner() {
     setStatus('sending')
     setMessage('')
     try {
-      const res = await fetch('/api/newsletter/subscribe', {
+      const res = await fetch(resolveApiUrl('/api/newsletter/subscribe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim() }),
@@ -66,7 +67,7 @@ export default function NewsletterBanner() {
 
     setUnsubscribing(true)
     try {
-      const res = await fetch('/api/newsletter/unsubscribe', {
+      const res = await fetch(resolveApiUrl('/api/newsletter/unsubscribe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: targetEmail.trim() }),

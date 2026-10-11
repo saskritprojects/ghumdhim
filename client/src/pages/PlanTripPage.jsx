@@ -26,7 +26,7 @@ import DateRangeCalendar, {
 } from '../components/plan/DateRangeCalendar'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { apiFetch } from '../utils/api'
+import { apiFetch, resolveApiUrl } from '../utils/api'
 
 const INTERESTS = [
   { id: 'trekking', label: 'Trekking' },
@@ -463,9 +463,11 @@ export default function PlanTripPage() {
         toast.success('Recommendations ready')
       } else {
         const destRes = await fetch(
-          `/api/destinations?limit=8&page=1&sort=popular&q=${encodeURIComponent(
-            form.interests[0] || ''
-          )}`
+          resolveApiUrl(
+            `/api/destinations?limit=8&page=1&sort=popular&q=${encodeURIComponent(
+              form.interests[0] || ''
+            )}`
+          )
         )
         const destData = await destRes.json()
         setResults(destData.items || [])

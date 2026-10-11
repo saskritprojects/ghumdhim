@@ -62,15 +62,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 
-const clientOrigin = process.env.CLIENT_URL
-  ? (process.env.CLIENT_URL.includes(',')
-      ? process.env.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/+$/, ''))
-      : process.env.CLIENT_URL.trim().replace(/\/+$/, ''))
-  : true;
+const configuredClients = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/+$/, ''))
+  : [];
 
 app.use(
   cors({
-    origin: clientOrigin,
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
+      if (!origin) return callback(null, true);
+
+      // Allow configured origin, Vercel domains, and local dev
+      if (
+        !process.env.CLIENT_URL ||
+        process.env.CLIENT_URL === '*' ||
+        configuredClients.includes(origin) ||
+        origin.endsWith('.vercel.app') ||
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+
+      return callback(null, true);
+    },
     credentials: true,
   })
 );

@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { isProviderRole, ROLE_LABELS } from '../utils/roles'
 import { uploadImageFile } from '../utils/uploadImage'
+import { resolveApiUrl } from '../utils/api'
 import { useUserLocation } from '../context/LocationContext'
 import GuideListingSection from '../components/profile/GuideListingSection'
 
@@ -364,7 +365,7 @@ export default function ProfilePage() {
     setNewsletterStatus('sending')
     setNewsletterMessage('')
     try {
-      const res = await fetch('/api/newsletter/subscribe', {
+      const res = await fetch(resolveApiUrl('/api/newsletter/subscribe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -396,7 +397,7 @@ export default function ProfilePage() {
     setNewsletterMessage('')
 
     try {
-      const res = await fetch('/api/newsletter/unsubscribe', {
+      const res = await fetch(resolveApiUrl('/api/newsletter/unsubscribe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -458,7 +459,7 @@ export default function ProfilePage() {
         return
       }
 
-      const res = await fetch('/api/auth/password', {
+      const res = await fetch(resolveApiUrl('/api/auth/password'), {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

@@ -6,6 +6,7 @@ import DestinationsHero from '../components/destinations/DestinationsHero'
 import DestinationFilters from '../components/destinations/DestinationFilters'
 import DestinationGrid from '../components/destinations/DestinationGrid'
 import NewsletterBanner from '../components/destinations/NewsletterBanner'
+import { resolveApiUrl } from '../utils/api'
 
 const defaultFilters = {
   provinces: [],
@@ -60,7 +61,7 @@ export default function DestinationsPage() {
       if (maxBudget) params.set('maxBudget', maxBudget)
       if (month) params.set('month', month)
 
-      const res = await fetch(`/api/destinations?${params.toString()}`)
+      const res = await fetch(resolveApiUrl(`/api/destinations?${params.toString()}`))
       if (!res.ok) throw new Error('Failed to load destinations')
       const json = await res.json()
       setData({

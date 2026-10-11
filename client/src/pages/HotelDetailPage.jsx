@@ -26,7 +26,7 @@ import HotelDetailRail, {
 } from '../components/hotels/HotelDetailRail'
 import BookingRequestModal from '../components/bookings/BookingRequestModal'
 import RoomPhotoViewer from '../components/hotels/RoomPhotoViewer'
-import { apiFetch } from '../utils/api'
+import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
@@ -134,7 +134,7 @@ export default function HotelDetailPage() {
       setLoading(true)
       setError('')
       try {
-        const res = await fetch(`/api/hotels/${slug}`)
+        const res = await fetch(resolveApiUrl(`/api/hotels/${slug}`))
         const data = await res.json()
         if (!res.ok) throw new Error(data.message || 'Not found')
         if (!cancelled) {

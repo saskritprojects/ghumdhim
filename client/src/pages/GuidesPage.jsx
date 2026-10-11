@@ -6,6 +6,7 @@ import GuidesHero from '../components/guides/GuidesHero'
 import GuideFilters from '../components/guides/GuideFilters'
 import GuideGrid from '../components/guides/GuideGrid'
 import GuidesContactBanner from '../components/guides/GuidesContactBanner'
+import { resolveApiUrl } from '../utils/api'
 
 const FALLBACK_SPECS = [
   { name: 'Trekking', label: 'Trekking Guides', count: 0 },
@@ -96,7 +97,7 @@ export default function GuidesPage() {
       if (maxPrice) params.set('maxPrice', maxPrice)
       if (minRating) params.set('minRating', minRating)
 
-      const res = await fetch(`/api/guides?${params.toString()}`)
+      const res = await fetch(resolveApiUrl(`/api/guides?${params.toString()}`))
       if (!res.ok) throw new Error('Failed to load guides')
       const json = await res.json()
       setData({
