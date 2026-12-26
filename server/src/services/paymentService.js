@@ -22,7 +22,10 @@ import { appendOfferHistory } from './offers/offerPricing.js';
 const ACTIVE_ATTEMPT = ['initiated', 'booked', 'pending'];
 
 function getClientUrl() {
-  return (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const first = String(process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim();
+  return first.replace(/\/$/, '') || 'http://localhost:5173';
 }
 
 function getServerUrl() {

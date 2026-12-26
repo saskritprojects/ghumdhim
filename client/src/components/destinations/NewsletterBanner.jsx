@@ -95,9 +95,9 @@ export default function NewsletterBanner() {
   return (
     <section className="bg-surface py-6 sm:py-8">
       <Container wide>
-        <div className="overflow-hidden rounded-xl border border-line bg-white">
+        <div className="overflow-hidden rounded-xl border border-line bg-panel">
           <div className="flex flex-col items-center gap-4 px-4 py-4 sm:flex-row sm:gap-5 sm:px-5 sm:py-4">
-            <div className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-xl bg-[#f3f8f1] sm:h-[100px] sm:w-[100px]">
+            <div className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-xl bg-brand-soft sm:h-[100px] sm:w-[100px]">
               <img
                 src={HERO_IMAGE}
                 alt=""
@@ -124,7 +124,7 @@ export default function NewsletterBanner() {
 
             <div className="w-full min-w-0 sm:max-w-sm">
               {status === 'done' ? (
-                <div className="flex flex-col gap-2 rounded-lg border border-line bg-[#fafaf8] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 rounded-lg border border-line bg-subtle px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-start gap-2 text-left">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                     <div className="min-w-0">
@@ -163,7 +163,7 @@ export default function NewsletterBanner() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Your email"
-                    className="h-9 w-full flex-1 rounded-lg border border-line bg-white px-3 text-[13px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
+                    className="h-9 w-full flex-1 rounded-lg border border-line bg-panel px-3 text-[13px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
                     aria-invalid={status === 'error'}
                   />
                   <Button

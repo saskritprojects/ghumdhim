@@ -4,6 +4,7 @@ import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { optionalAuth } from '../utils/auth.js';
 import { sendTicketCreatedEmails } from '../utils/mailer.js';
+import { attachmentDocs, ticketLabel } from '../utils/ticketHelpers.js';
 
 const router = Router();
 
@@ -64,6 +65,12 @@ function publicTicket(ticket, { includeKey = false } = {}) {
       createdAt: plain.updatedAt || plain.resolvedAt || plain.createdAt,
     });
   }
+  if (plain.attachments?.length) {
+    const firstUser = replies.find((reply) => reply.role === 'user');
+    if (firstUser && !(firstUser.attachments || []).length) {
+      firstUser.attachments = plain.attachments;
+    }
+  }
 
   return {
     _id: plain._id,
@@ -75,11 +82,13 @@ function publicTicket(ticket, { includeKey = false } = {}) {
     message: plain.message,
     guestName: plain.guestName,
     guestEmail: plain.guestEmail,
+    attachments: plain.attachments || [],
     replies: replies.map((r) => ({
       _id: r._id,
       authorName: r.authorName,
       role: r.role,
       body: r.body,
+      attachments: r.attachments || [],
       createdAt: r.createdAt,
     })),
     lastActivityAt: plain.lastActivityAt,
@@ -137,6 +146,7 @@ router.post('/', optionalAuth, optionalLoadUser, async (req, res) => {
       .toLowerCase();
     const subject = String(req.body.subject || '').trim();
     const message = String(req.body.message || '').trim();
+    const files = attachmentDocs(req.body.attachments);
     const errors = {};
 
     if (name.length < 2) errors.name = 'Name is required';
@@ -163,6 +173,7 @@ router.post('/', optionalAuth, optionalLoadUser, async (req, res) => {
       category: normalizeCategory(req.body.category),
       priority: normalizePriority(req.body.priority),
       message: message.slice(0, 4000),
+      attachments: files,
       lastActivityAt: now,
       replies: [
         {
@@ -171,6 +182,7 @@ router.post('/', optionalAuth, optionalLoadUser, async (req, res) => {
           authorEmail: email,
           role: 'user',
           body: message.slice(0, 4000),
+          attachments: files,
           createdAt: now,
         },
       ],
@@ -185,6 +197,7 @@ router.post('/', optionalAuth, optionalLoadUser, async (req, res) => {
         ticketNumber: ticket.ticketNumber,
         accessToken: ticket.accessToken,
         message: ticket.message,
+        attachments: ticket.attachments,
       });
     } catch (mailErr) {
       console.error('Ticket create email failed:', mailErr.message);
@@ -192,11 +205,11 @@ router.post('/', optionalAuth, optionalLoadUser, async (req, res) => {
 
     await notifyAdmins(
       'New support ticket',
-      `${ticket.ticketNumber}: ${ticket.subject} (${email})`
+      `${ticketLabel(ticket)} (${email})`
     );
 
     res.status(201).json({
-      message: `Ticket ${ticket.ticketNumber} created. Check your email for the tracking link.`,
+      message: `Ticket ${ticketLabel(ticket)} created. Check your email for the tracking link.`,
       ticket: publicTicket(ticket, { includeKey: true }),
       trackUrl: `/tickets/${ticket.ticketNumber}?key=${ticket.accessToken}`,
     });
@@ -305,7 +318,7 @@ router.post('/:ticketNumber/replies', async (req, res) => {
 
     await notifyAdmins(
       'Ticket reply',
-      `${ticket.ticketNumber}: new reply from ${ticket.guestEmail}`
+      `${ticketLabel(ticket)}: new reply from ${ticket.guestEmail}`
     );
 
     res.json({

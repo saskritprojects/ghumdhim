@@ -1,0 +1,9 @@
+A short note for the host 	=>	आयोजक (host) को लागि एउटा सानो नोट
+Complete KYC Verify and wait for admin approval before adding rooms. 	=>	कोठा थप्नु अघि KYC प्रमाणीकरण पूरा गर्नुहोस् र प्रशासक (admin) को स्वीकृतिको प्रतीक्षा गर्नुहोस्।
+Message sent! Check your email for confirmation. 	=>	सन्देश पठाइयो! पुष्टिको लागि आफ्नो email जाँच गर्नुहोस्।
+No worries — enter your email and we’ll send a reset link. 	=>	चिन्ता नगरма — आफ्नो email हाल्नुहोस् र हामी रिसेट लिंक पठाउनेछौं।
+Search name, email, business… 	=>	नाम, email, व्यवसाय खोज्नुहोस्...
+Search name, email, subject… 	=>	नाम, email, विषय खोज्नुहोस्...
+Update email 	=>	email अपडेट गर्नुहोस्
+Update your email, password, and newsletter subscription. 	=>	तपाईंको email, पासवर्ड र न्युजलेटर सदस्यता अपडेट गर्नुहोस्।
+View All FAQs → 	=>	सबै FAQ हरू हेर्नुहोस् →

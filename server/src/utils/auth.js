@@ -71,13 +71,8 @@ export async function loadUser(req, res, next) {
         email: user.email,
       });
     }
-    if (user.verificationStatus === 'suspended') {
-      return res.status(403).json({
-        message: 'Account suspended. Contact support.',
-        code: 'ACCOUNT_SUSPENDED',
-      });
-    }
     req.user = user;
+    req.accountSuspended = user.verificationStatus === 'suspended';
     return next();
   } catch (error) {
     return res.status(500).json({ message: 'Could not load user' });
@@ -95,6 +90,24 @@ export function requireRole(...roles) {
     }
     return next();
   };
+}
+
+export function requireActiveAccount(req, res, next) {
+  if (req.user?.verificationStatus === 'suspended') {
+    return res.status(403).json({
+      message: 'Your account is suspended. Contact support.',
+      code: 'ACCOUNT_SUSPENDED',
+      verificationStatus: 'suspended',
+      verificationNotes: req.user.verificationNotes || '',
+      suspensionReason: req.user.suspensionReason || '',
+    });
+  }
+  return next();
+}
+
+export function blockWritesIfSuspended(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  return requireActiveAccount(req, res, next);
 }
 
 export function requireVerifiedProvider(req, res, next) {

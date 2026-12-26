@@ -23,7 +23,7 @@ export default function AuthField({
         <input
           id={id}
           type={type}
-          className={`h-11 w-full rounded-gd-lg border bg-white px-3.5 text-[14px] text-ink outline-none transition placeholder:text-muted/70 ${
+          className={`h-11 w-full rounded-gd-lg border bg-panel px-3.5 text-[14px] text-ink outline-none transition placeholder:text-muted/70 ${
             error
               ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-100'
               : 'border-line focus:border-brand focus:ring-2 focus:ring-brand-soft'

@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, MapPin, Globe2 } from 'lucide-react'
+import { ArrowLeft, MapPin, Globe2, MessageCircle } from 'lucide-react'
 import Navbar from '../components/layout/Navbar'
-import Container from '../components/ui/Container'
 import AvatarImage from '../components/ui/AvatarImage'
-import Button from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
 import { apiFetch } from '../utils/api'
 import { ROLE_LABELS } from '../utils/roles'
 
 export default function TravellerProfilePage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { token, isAuthenticated, loading: authLoading } = useAuth()
+  const { token, user: viewer, isAuthenticated, loading: authLoading } = useAuth()
+  const toast = useToast()
   const [user, setUser] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [messaging, setMessaging] = useState(false)
 
   useEffect(() => {
     if (authLoading) return undefined
@@ -41,122 +42,146 @@ export default function TravellerProfilePage() {
     }
   }, [id, token, isAuthenticated, authLoading, navigate])
 
+  const chatBase =
+    viewer?.role === 'guide' ? '/guide/chat' : viewer?.role === 'hotel' ? '/hotel/chat' : ''
+  const canMessageTourist =
+    Boolean(chatBase) && user?.role === 'tourist'
+
+  const messageTourist = async () => {
+    if (!canMessageTourist || messaging) return
+    setMessaging(true)
+    const { ok, data } = await apiFetch('/api/chat/conversations', {
+      method: 'POST',
+      token,
+      body: { touristId: user.id || id },
+    })
+    setMessaging(false)
+    if (!ok) {
+      toast.error(data?.message || 'Could not start chat')
+      return
+    }
+    const conversationId = data?.conversation?._id || data?.conversation?.id
+    navigate(
+      conversationId
+        ? `${chatBase}?conversation=${encodeURIComponent(conversationId)}`
+        : chatBase
+    )
+  }
+
   return (
-    <div className="min-h-screen bg-surface">
+    <div className="gd-tprof">
       <Navbar />
-      <Container className="py-gd-10">
-        <Button
+      <div className="gd-tprof-wrap">
+        <button
           type="button"
-          variant="ghost"
-          size="sm"
-          className="mb-gd-4"
+          className="gd-tprof-back"
           onClick={() => navigate(-1)}
         >
           <ArrowLeft className="h-4 w-4" />
           Back
-        </Button>
+        </button>
 
         {loading || authLoading ? (
-          <div className="mx-auto max-w-lg animate-pulse rounded-gd-xl border border-line bg-white p-gd-8">
-            <div className="mx-auto h-20 w-20 rounded-full bg-surface" />
-            <div className="mx-auto mt-4 h-6 w-40 rounded bg-surface" />
+          <div className="gd-tprof-card is-loading">
+            <div className="gd-tprof-skel is-avatar" />
+            <div className="gd-tprof-skel is-name" />
           </div>
         ) : error ? (
-          <div className="mx-auto max-w-lg rounded-gd-xl border border-line bg-white p-gd-8 text-center">
-            <p className="gd-h4 text-ink">{error}</p>
-            <Button
+          <div className="gd-tprof-card">
+            <p className="gd-tprof-error">{error}</p>
+            <button
               type="button"
-              className="mt-gd-4"
-              size="sm"
+              className="gd-tprof-btn"
               onClick={() => navigate(-1)}
             >
-              Back to messages
-            </Button>
+              Back
+            </button>
           </div>
         ) : (
-          <div className="mx-auto max-w-lg rounded-gd-xl border border-line bg-white p-gd-8 text-center shadow-gd-card">
+          <div className="gd-tprof-card">
             <AvatarImage
               src={user.avatar}
               name={user.name}
-              className="mx-auto h-20 w-20 rounded-full object-cover"
+              className="gd-tprof-avatar"
             />
-            <h1 className="gd-h3 mt-gd-4 text-ink">
+            <h1 className="gd-tprof-name">
               {user.businessName || user.name}
             </h1>
-            <p className="gd-body-sm mt-1 text-muted">
+            <p className="gd-tprof-role">
               {ROLE_LABELS[user.role] || user.role}
             </p>
 
-            <dl className="mt-gd-6 space-y-3 text-left">
+            <dl className="gd-tprof-details">
               {user.nationality ? (
-                <div className="flex items-start gap-2">
-                  <Globe2 className="mt-0.5 h-4 w-4 text-brand" />
+                <div className="gd-tprof-row">
+                  <Globe2 className="gd-tprof-icon" />
                   <div>
-                    <dt className="gd-caption text-muted">Nationality</dt>
-                    <dd className="gd-body-sm font-semibold text-ink">
-                      {user.nationality}
-                    </dd>
+                    <dt>Nationality</dt>
+                    <dd>{user.nationality}</dd>
                   </div>
                 </div>
               ) : null}
               {user.location ? (
-                <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 text-brand" />
+                <div className="gd-tprof-row">
+                  <MapPin className="gd-tprof-icon" />
                   <div>
-                    <dt className="gd-caption text-muted">Location</dt>
-                    <dd className="gd-body-sm font-semibold text-ink">
-                      {user.location}
-                    </dd>
+                    <dt>Location</dt>
+                    <dd>{user.location}</dd>
                   </div>
                 </div>
               ) : null}
               {user.interests?.length ? (
-                <div>
-                  <dt className="gd-caption text-muted">Interests</dt>
-                  <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="gd-tprof-block">
+                  <dt>Interests</dt>
+                  <dd className="gd-tprof-chips">
                     {user.interests.map((item) => (
-                      <span
-                        key={item}
-                        className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-dark"
-                      >
-                        {item}
-                      </span>
+                      <span key={item}>{item}</span>
                     ))}
                   </dd>
                 </div>
               ) : null}
               {user.travelStyle ? (
-                <div>
-                  <dt className="gd-caption text-muted">Travel style</dt>
-                  <dd className="gd-body-sm font-semibold capitalize text-ink">
-                    {user.travelStyle}
-                  </dd>
+                <div className="gd-tprof-block">
+                  <dt>Travel style</dt>
+                  <dd className="gd-tprof-style">{user.travelStyle}</dd>
                 </div>
               ) : null}
               {!user.nationality &&
               !user.location &&
               !user.interests?.length &&
               !user.travelStyle ? (
-                <p className="gd-body-sm text-muted">
+                <p className="gd-tprof-empty">
                   This traveller has not added extra profile details yet.
                 </p>
               ) : null}
             </dl>
 
-            <p className="gd-caption mt-gd-6 text-muted">
+            <p className="gd-tprof-note">
               Contact details stay private. Continue in chat to message them.
             </p>
-            <Button
-              type="button"
-              className="mt-gd-4"
-              size="sm"
-              onClick={() => navigate(-1)}
-            >
-              Back to chat
-            </Button>
+            <div className="gd-tprof-actions">
+              {canMessageTourist ? (
+                <button
+                  type="button"
+                  className="gd-tprof-btn"
+                  disabled={messaging}
+                  onClick={messageTourist}
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  {messaging ? 'Opening chat…' : 'Message'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`gd-tprof-btn${canMessageTourist ? ' is-ghost' : ''}`}
+                onClick={() => navigate(-1)}
+              >
+                {canMessageTourist ? 'Back' : 'Back to chat'}
+              </button>
+            </div>
           </div>
         )}
-      </Container>
+      </div>
     </div>
   )
 }

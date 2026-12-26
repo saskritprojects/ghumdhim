@@ -6,7 +6,6 @@ import GenerateListingCopyButton from '../../components/ui/GenerateListingCopyBu
 import { ROLE_LABELS } from '../../utils/roles'
 import {
   AdmShell,
-  AdmMast,
   AdmTable,
   AdmPager,
   AdmBadge,
@@ -29,6 +28,7 @@ export default function AdminAnnouncementsPage() {
     message: '',
     link: '',
     roles: [],
+    sendEmail: false,
   })
 
   const load = useCallback(async () => {
@@ -73,7 +73,7 @@ export default function AdminAnnouncementsPage() {
       return
     }
     toast.success(data?.message || 'Announcement sent')
-    setForm({ title: '', message: '', link: '', roles: [] })
+    setForm({ title: '', message: '', link: '', roles: [], sendEmail: false })
     load()
   }
 
@@ -104,6 +104,7 @@ export default function AdminAnnouncementsPage() {
                 ? r.roles.map((x) => ROLE_LABELS[x] || x).join(', ')
                 : 'Everyone'}{' '}
               · {r.audienceCount || 0} recipients
+              {r.sendEmail ? ` · emailed ${r.emailedCount || 0}` : ' · in-app only'}
             </div>
           </div>
         ),
@@ -143,10 +144,6 @@ export default function AdminAnnouncementsPage() {
 
   return (
     <AdmShell>
-      <AdmMast
-        title="Announcements"
-        subtitle="Broadcast platform updates to selected roles and keep a send history"
-      />
       <div className="gd-adm-body">
         <div className="gd-adm-grid cols-2">
           <form className="gd-adm-panel" onSubmit={send}>
@@ -215,6 +212,25 @@ export default function AdminAnnouncementsPage() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="gd-adm-announce-mail">
+              <span>Email</span>
+              <button
+                type="button"
+                className={`gd-adm-announce-mail-btn${
+                  form.sendEmail ? ' is-on' : ''
+                }`}
+                onClick={() =>
+                  setForm((p) => ({ ...p, sendEmail: !p.sendEmail }))
+                }
+              >
+                {form.sendEmail ? 'On' : 'Off'}
+              </button>
+              <p>
+                {form.sendEmail
+                  ? 'Users will also receive this announcement by email.'
+                  : 'Users will see this announcement in the web app only.'}
+              </p>
             </div>
             <button type="submit" className="gd-adm-btn" disabled={busy}>
               {busy ? 'Sending…' : 'Send announcement'}

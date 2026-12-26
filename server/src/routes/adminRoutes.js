@@ -15,20 +15,56 @@ import Package from '../models/Package.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
 import HotelOffer from '../models/HotelOffer.js';
 import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { publicReviewMatch } from '../services/reviewStats.js';
 import { createTokenPair } from '../utils/tokens.js';
 import {
   sendPasswordResetEmail,
   sendTicketReplyEmail,
+  sendTicketClosedEmail,
+  sendGenericEmail,
 } from '../utils/mailer.js';
+import {
+  appendTicketClosedMessage,
+  ticketLabel,
+} from '../utils/ticketHelpers.js';
+import { emitToUser } from '../utils/realtime.js';
 import { PUBLIC_ROLES, isProviderRole } from '../utils/roles.js';
 import { reconcileAttempt } from '../services/paymentService.js';
 import { syncProviderListings } from '../services/providerVerification.js';
+import { isKycComplete } from '../utils/kyc.js';
+import { findOwnHotel } from '../utils/ownerHotel.js';
+import { deleteUserAccount } from '../services/deleteUserAccount.js';
+import { geocodePlace, searchPlaces } from '../services/weatherService.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('admin'));
 
 const ALL_ROLES = [...PUBLIC_ROLES, 'admin'];
 const VERIFY_STATUSES = ['none', 'pending', 'verified', 'rejected', 'suspended'];
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function readSuspensionReason(body) {
+  const reason = String(body?.reason || body?.notes || '').trim();
+  if (!reason) return { error: 'A suspension reason is required' };
+  if (reason.length < 5) {
+    return { error: 'Please give a clearer suspension reason' };
+  }
+  if (reason.length > 500) {
+    return { error: 'Suspension reason must be 500 characters or fewer' };
+  }
+  return { reason };
+}
+
+function suspensionNotice(reason) {
+  return `Your account has been suspended. Reason: ${reason}`;
+}
 const REPORT_STATUSES = ['open', 'reviewed', 'resolved', 'dismissed'];
 const CONTACT_STATUSES = ['new', 'read', 'replied', 'archived'];
 
@@ -143,7 +179,7 @@ router.patch('/home-content/:type/:id', async (req, res) => {
 
 async function recomputeTargetRating(targetType, targetId) {
   const stats = await Review.aggregate([
-    { $match: { targetType, targetId } },
+    { $match: publicReviewMatch({ targetType, targetId }) },
     {
       $group: {
         _id: null,
@@ -176,7 +212,12 @@ function serializeUser(u) {
     role: u.role,
     verificationStatus: u.verificationStatus || 'none',
     verificationNotes: u.verificationNotes || '',
+    suspensionReason: u.suspensionReason || '',
     businessName: u.businessName || '',
+    kycCitizenshipPhoto: u.kycCitizenshipPhoto || '',
+    kycBusinessPhoto: u.kycBusinessPhoto || '',
+    kycBusinessDocType: u.kycBusinessDocType || '',
+    kycSubmittedAt: u.kycSubmittedAt || null,
     isEmailVerified: Boolean(u.isEmailVerified),
     authProviders: u.authProviders || [],
     nationality: u.nationality || '',
@@ -184,6 +225,39 @@ function serializeUser(u) {
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
   };
+}
+
+async function hotelNamesByOwner(ownerIds) {
+  const names = new Map();
+  if (!ownerIds.length) return names;
+  const hotels = await Hotel.find({ owner: { $in: ownerIds } })
+    .sort({ createdAt: 1 })
+    .select('owner name')
+    .lean();
+  for (const hotel of hotels) {
+    const key = String(hotel.owner);
+    if (!names.has(key) && String(hotel.name || '').trim()) {
+      names.set(key, String(hotel.name).trim());
+    }
+  }
+  return names;
+}
+
+async function serializeAdminUser(u) {
+  const serialized = serializeUser(u);
+  if (u.role === 'hotel') {
+    const hotel = await findOwnHotel(u._id);
+    const hotelName = String(hotel?.name || '').trim();
+    if (hotelName) serialized.businessName = hotelName;
+  }
+  return serialized;
+}
+
+async function hotelOwnerIdsMatching(query) {
+  const hotels = await Hotel.find({ name: new RegExp(query, 'i') })
+    .select('owner')
+    .lean();
+  return hotels.map((hotel) => hotel.owner).filter(Boolean);
 }
 
 /* ─── Stats / queues ─────────────────────────────────────────────── */
@@ -290,26 +364,85 @@ router.get('/stats', async (_req, res) => {
   }
 });
 
-router.get('/queues', async (_req, res) => {
+const QUEUE_KEYS = [
+  'verifications',
+  'reports',
+  'support',
+  'contacts',
+  'hotelOffers',
+];
+
+function unseenSince(seenAt) {
+  return seenAt ? { $gt: seenAt } : null;
+}
+
+async function countAdminQueues(admin) {
+  const seen = admin?.adminQueueSeen || {};
+  const verificationSeen = unseenSince(seen.verifications);
+  const reportSeen = unseenSince(seen.reports);
+  const supportSeen = unseenSince(seen.support);
+  const contactSeen = unseenSince(seen.contacts);
+  const offerSeen = unseenSince(seen.hotelOffers);
+
+  const verificationFilter = {
+    role: { $in: ['hotel', 'guide', 'activity'] },
+    verificationStatus: 'pending',
+  };
+  if (verificationSeen) {
+    verificationFilter.$or = [
+      { kycSubmittedAt: verificationSeen },
+      { kycSubmittedAt: null, updatedAt: verificationSeen },
+    ];
+  }
+
+  const supportFilter = { status: { $in: ['open', 'in_progress'] } };
+  if (supportSeen) supportFilter.lastActivityAt = supportSeen;
+
+  const reportFilter = { status: 'open' };
+  if (reportSeen) reportFilter.createdAt = reportSeen;
+
+  const contactFilter = { status: 'new' };
+  if (contactSeen) contactFilter.createdAt = contactSeen;
+
+  const offerFilter = { status: 'pending_admin_review' };
+  if (offerSeen) offerFilter.createdAt = offerSeen;
+
+  const [verifications, support, reports, contacts, hotelOffers] =
+    await Promise.all([
+      User.countDocuments(verificationFilter),
+      SupportTicket.countDocuments(supportFilter),
+      Report.countDocuments(reportFilter),
+      Contact.countDocuments(contactFilter),
+      HotelOffer.countDocuments(offerFilter),
+    ]);
+
+  return { verifications, support, reports, contacts, hotelOffers };
+}
+
+router.get('/queues', async (req, res) => {
   try {
-    const [verifications, support, reports, contacts, hotelOffers] =
-      await Promise.all([
-        User.countDocuments({
-          role: { $in: ['hotel', 'guide', 'activity'] },
-          verificationStatus: 'pending',
-        }),
-        SupportTicket.countDocuments({
-          status: { $in: ['open', 'in_progress'] },
-        }),
-        Report.countDocuments({ status: 'open' }),
-        Contact.countDocuments({ status: 'new' }),
-        HotelOffer.countDocuments({ status: 'pending_admin_review' }),
-      ]);
-    res.json({
-      queues: { verifications, support, reports, contacts, hotelOffers },
-    });
+    res.json({ queues: await countAdminQueues(req.user) });
   } catch {
     res.status(500).json({ message: 'Could not load queues' });
+  }
+});
+
+router.post('/queues/seen', async (req, res) => {
+  try {
+    const key = String(req.body?.key || '').trim();
+    if (!QUEUE_KEYS.includes(key)) {
+      return res.status(400).json({ message: 'Unknown queue' });
+    }
+    const admin = await User.findById(req.user._id);
+    if (!admin) return res.status(404).json({ message: 'Admin not found' });
+    admin.adminQueueSeen = {
+      ...(admin.adminQueueSeen?.toObject?.() || admin.adminQueueSeen || {}),
+      [key]: new Date(),
+    };
+    await admin.save();
+    res.json({ queues: await countAdminQueues(admin) });
+  } catch {
+    res.status(500).json({ message: 'Could not update queue' });
   }
 });
 
@@ -336,15 +469,25 @@ router.get('/users', async (req, res) => {
         { businessName: new RegExp(q, 'i') },
         { phone: new RegExp(q, 'i') },
       ];
+      const hotelOwnerIds = await hotelOwnerIdsMatching(q);
+      if (hotelOwnerIds.length) filter.$or.push({ _id: { $in: hotelOwnerIds } });
     }
 
     const [total, items] = await Promise.all([
       User.countDocuments(filter),
       User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     ]);
+    const hotelNames = await hotelNamesByOwner(
+      items.filter((u) => u.role === 'hotel').map((u) => u._id)
+    );
 
     res.json({
-      items: items.map(serializeUser),
+      items: items.map((u) => {
+        const serialized = serializeUser(u);
+        const hotelName = hotelNames.get(String(u._id));
+        if (u.role === 'hotel' && hotelName) serialized.businessName = hotelName;
+        return serialized;
+      }),
       pagination: {
         page,
         limit,
@@ -364,7 +507,8 @@ router.get('/users/:id', async (req, res) => {
 
     let listing = null;
     if (user.role === 'hotel') {
-      listing = await Hotel.findOne({ owner: user._id }).lean();
+      listing = await findOwnHotel(user._id);
+      if (listing) listing = listing.toObject();
     } else if (user.role === 'guide') {
       listing = await Guide.findOne({ owner: user._id }).lean();
     } else if (user.role === 'activity') {
@@ -379,7 +523,7 @@ router.get('/users/:id', async (req, res) => {
     ]);
 
     res.json({
-      user: serializeUser(user),
+      user: await serializeAdminUser(user),
       listing,
       stats: { bookingCount, ticketCount },
     });
@@ -411,8 +555,17 @@ router.patch('/users/:id', async (req, res) => {
       user.name = clean;
     }
     if (phone !== undefined) user.phone = String(phone).trim();
-    if (businessName !== undefined) {
+    if (user.role === 'guide') {
+      user.businessName = String(user.name || '').trim().slice(0, 120);
+    } else if (businessName !== undefined) {
       user.businessName = String(businessName).trim();
+      if (user.role === 'hotel' && user.businessName) {
+        const hotel = await findOwnHotel(user._id);
+        if (hotel && hotel.name !== user.businessName) {
+          hotel.name = user.businessName.slice(0, 120);
+          await hotel.save();
+        }
+      }
     }
     if (nationality !== undefined) user.nationality = String(nationality).trim();
     if (location !== undefined) user.location = String(location).trim();
@@ -451,7 +604,7 @@ router.patch('/users/:id', async (req, res) => {
     }
 
     await user.save();
-    res.json({ message: 'User updated', user: serializeUser(user) });
+    res.json({ message: 'User updated', user: await serializeAdminUser(user) });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Update failed' });
   }
@@ -476,16 +629,33 @@ router.post('/users/:id/suspend', async (req, res) => {
           .json({ message: 'Cannot suspend the last active admin' });
       }
     }
+    const parsed = readSuspensionReason(req.body);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
     user.verificationStatus = 'suspended';
-    if (req.body?.notes) user.verificationNotes = String(req.body.notes).trim();
-    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    user.suspensionReason = parsed.reason;
     await user.save();
     await syncProviderListings(user, 'suspended');
+    const suspendMessage = suspensionNotice(parsed.reason);
     await Notification.notify(user._id, {
       title: 'Account suspended',
-      message: 'Your account has been suspended by an administrator.',
+      message: suspendMessage,
       type: 'system',
       link: '/profile',
+    });
+    emitToUser(user._id, 'account:status', {
+      verificationStatus: 'suspended',
+      verificationNotes: user.verificationNotes || '',
+      suspensionReason: parsed.reason,
+      title: 'Account suspended',
+      message: suspendMessage,
+    });
+    await sendGenericEmail({
+      to: user.email,
+      name: user.name,
+      subject: 'Your GhumDhim account has been suspended',
+      title: 'Account suspended',
+      text: `Hi ${user.name},\n\n${suspendMessage}\n\nYou can still sign in to view this notice and contact support.\n\n— GhumDhim Team`,
+      bodyHtml: `<p>Hi ${escapeHtml(user.name)},</p><p>Your account has been suspended.</p><p><strong>Reason:</strong> ${escapeHtml(parsed.reason)}</p><p>You can still sign in to view this notice and contact support.</p>`,
     });
     res.json({ message: 'User suspended', user: serializeUser(user) });
   } catch (error) {
@@ -501,13 +671,29 @@ router.post('/users/:id/reactivate', async (req, res) => {
       return res.status(400).json({ message: 'User is not suspended' });
     }
     user.verificationStatus = isProviderRole(user.role) ? 'pending' : 'none';
+    user.suspensionReason = '';
     await user.save();
     await syncProviderListings(user, user.verificationStatus);
     await Notification.notify(user._id, {
       title: 'Account reactivated',
-      message: 'Your account has been reactivated. You can sign in again.',
+      message: 'Your account has been reactivated. You can use GhumDhim again.',
       type: 'system',
       link: '/profile',
+    });
+    emitToUser(user._id, 'account:status', {
+      verificationStatus: user.verificationStatus,
+      verificationNotes: user.verificationNotes || '',
+      suspensionReason: '',
+      title: 'Account reactivated',
+      message: 'Your account has been reactivated. You can use GhumDhim again.',
+    });
+    await sendGenericEmail({
+      to: user.email,
+      name: user.name,
+      subject: 'Your GhumDhim account has been reactivated',
+      title: 'Account reactivated',
+      text: `Hi ${user.name},\n\nYour account has been reactivated. You can use GhumDhim again.\n\n— GhumDhim Team`,
+      bodyHtml: `<p>Hi ${user.name},</p><p>Your account has been reactivated. You can use GhumDhim again.</p>`,
     });
     res.json({ message: 'User reactivated', user: serializeUser(user) });
   } catch (error) {
@@ -524,6 +710,38 @@ router.post('/users/:id/revoke-sessions', async (req, res) => {
     res.json({ message: 'All sessions revoked', user: serializeUser(user) });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Revoke failed' });
+  }
+});
+
+router.delete('/users/:id', async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (String(user._id) === String(req.user._id)) {
+      return res.status(400).json({ message: 'You cannot delete your own account' });
+    }
+    if (user.role === 'admin') {
+      const otherAdmins = await User.countDocuments({
+        role: 'admin',
+        _id: { $ne: user._id },
+        verificationStatus: { $ne: 'suspended' },
+      });
+      if (otherAdmins === 0) {
+        return res
+          .status(400)
+          .json({ message: 'Cannot delete the last active admin' });
+      }
+    }
+
+    const deleted = await deleteUserAccount(user._id);
+    res.json({
+      message: `${deleted.email} was deleted`,
+      user: deleted,
+    });
+  } catch (error) {
+    res
+      .status(error.status || 500)
+      .json({ message: error.message || 'Delete failed' });
   }
 });
 
@@ -579,6 +797,8 @@ router.get('/verifications', async (req, res) => {
         { email: new RegExp(q, 'i') },
         { businessName: new RegExp(q, 'i') },
       ];
+      const hotelOwnerIds = await hotelOwnerIdsMatching(q);
+      if (hotelOwnerIds.length) filter.$or.push({ _id: { $in: hotelOwnerIds } });
     }
 
     const [total, items] = await Promise.all([
@@ -591,6 +811,7 @@ router.get('/verifications', async (req, res) => {
         let listing = null;
         if (u.role === 'hotel') {
           listing = await Hotel.findOne({ owner: u._id })
+            .sort({ createdAt: 1 })
             .select('name slug listingStatus verified image destination')
             .lean();
         } else if (u.role === 'guide') {
@@ -602,7 +823,11 @@ router.get('/verifications', async (req, res) => {
             .select('name slug listingStatus image destination')
             .lean();
         }
-        return { ...serializeUser(u), listing };
+        const serialized = serializeUser(u);
+        if (u.role === 'hotel' && listing?.name) {
+          serialized.businessName = listing.name;
+        }
+        return { ...serialized, listing };
       })
     );
 
@@ -632,34 +857,94 @@ async function applyVerification(req, res, status) {
     if (!VERIFY_STATUSES.includes(status) || status === 'none') {
       return res.status(400).json({ message: 'Invalid status' });
     }
-    if (status === 'verified' && !String(user.businessName || '').trim()) {
+    if (status === 'verified') {
+      if (user.role === 'hotel') {
+        const hotel = await findOwnHotel(user._id);
+        const hotelName = String(hotel?.name || '').trim();
+        if (hotelName) user.businessName = hotelName.slice(0, 120);
+      }
+      if (user.role === 'guide') {
+        user.businessName = String(user.name || '').trim().slice(0, 120);
+      }
+      if (user.role === 'activity' && !String(user.businessName || '').trim()) {
+        user.businessName = String(user.name || '').trim().slice(0, 120);
+      }
+      if (user.role === 'hotel' && !String(user.businessName || '').trim()) {
+        return res.status(400).json({
+          message: 'The hotel owner must add a hotel name before approval',
+        });
+      }
+    }
+    if (status === 'verified' && !isKycComplete(user)) {
       return res.status(400).json({
         message:
-          'The provider must add a business or professional name before approval',
+          'KYC Verify documents are required: citizenship photo and business document photo',
       });
     }
 
-    user.verificationStatus = status;
-    if (req.body?.notes !== undefined) {
-      user.verificationNotes = String(req.body.notes || '').trim();
-    }
+    let suspensionReason = '';
     if (status === 'suspended') {
-      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      const parsed = readSuspensionReason(req.body);
+      if (parsed.error) return res.status(400).json({ message: parsed.error });
+      suspensionReason = parsed.reason;
+      user.suspensionReason = suspensionReason;
+    } else {
+      user.suspensionReason = '';
+    }
+    user.verificationStatus = status;
+    if (status === 'rejected') {
+      const rejectionNote = String(
+        req.body?.notes || req.body?.reason || ''
+      ).trim();
+      if (!rejectionNote) {
+        return res.status(400).json({
+          message: 'Add a rejection reason the provider will see',
+        });
+      }
+      user.verificationNotes = rejectionNote;
+    } else if (req.body?.notes !== undefined) {
+      user.verificationNotes = String(req.body.notes || '').trim();
     }
     await user.save();
     await syncProviderListings(user, status);
+    const statusMessage =
+      status === 'suspended'
+        ? suspensionNotice(suspensionReason)
+        : status === 'rejected'
+          ? `Your KYC was rejected. Reason: ${user.verificationNotes}`
+          : `Your provider account is now: ${status}`;
     await Notification.notify(user._id, {
-      title: 'Verification update',
-      message: `Your provider account is now: ${status}`,
-      type: 'verification',
+      title: status === 'suspended' ? 'Account suspended' : 'Verification update',
+      message: statusMessage,
+      type: status === 'suspended' ? 'system' : 'verification',
       link:
         user.role === 'hotel'
-          ? '/hotel'
+          ? '/hotel/kyc'
           : user.role === 'guide'
-            ? '/guide'
-            : '/provider',
+            ? '/guide/kyc'
+            : '/provider/kyc',
     });
-    res.json({ message: `Provider marked ${status}`, user: serializeUser(user) });
+    emitToUser(user._id, 'account:status', {
+      verificationStatus: status,
+      verificationNotes: user.verificationNotes || '',
+      suspensionReason: user.suspensionReason || '',
+      title: status === 'suspended' ? 'Account suspended' : 'Verification update',
+      message: statusMessage,
+    });
+    if (status === 'suspended') {
+      await sendGenericEmail({
+        to: user.email,
+        name: user.name,
+        subject: 'Your GhumDhim account has been suspended',
+        title: 'Account suspended',
+        text: `Hi ${user.name},\n\n${statusMessage}\n\nYou can still sign in to view this notice and contact support.\n\n— GhumDhim Team`,
+        bodyHtml: `<p>Hi ${escapeHtml(user.name)},</p><p>Your account has been suspended.</p><p><strong>Reason:</strong> ${escapeHtml(suspensionReason)}</p><p>You can still sign in to view this notice and contact support.</p>`,
+      });
+    }
+    res.json({
+      message: `Provider marked ${status}`,
+      user: await serializeAdminUser(user),
+    });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Verification failed' });
   }
@@ -873,12 +1158,116 @@ router.post('/payments/:id/reconcile', async (req, res) => {
 
 /* ─── Destinations ───────────────────────────────────────────────── */
 
+router.get('/geocode', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      return res.status(400).json({ message: 'Enter a place name to search' });
+    }
+    const items = await searchPlaces(q);
+    if (!items.length) {
+      return res.status(404).json({
+        message: `No Nepal location found for "${q}"`,
+      });
+    }
+    res.json({ items, best: items[0] });
+  } catch (error) {
+    res.status(500).json({ message: error.message || 'Could not search location' });
+  }
+});
+
 function slugifyDest(text) {
   return String(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '')
     .slice(0, 60);
+}
+
+function uniqueImageList(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list || []) {
+    const src = String(item || '').trim();
+    if (!src || seen.has(src)) continue;
+    seen.add(src);
+    out.push(src);
+  }
+  return out;
+}
+
+function sanitizeAttractions(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((item) => {
+      const lat =
+        item?.latitude === '' || item?.latitude == null
+          ? null
+          : Number(item.latitude);
+      const lng =
+        item?.longitude === '' || item?.longitude == null
+          ? null
+          : Number(item.longitude);
+      return {
+        name: String(item?.name || '').trim(),
+        description: String(item?.description || '').trim(),
+        image: String(item?.image || '').trim(),
+        mapQuery: String(item?.mapQuery || '').trim(),
+        latitude: Number.isFinite(lat) ? lat : null,
+        longitude: Number.isFinite(lng) ? lng : null,
+      };
+    })
+    .filter((item) => item.name);
+}
+
+async function pinDestination(dest, mapQuery) {
+  const query =
+    String(mapQuery || dest.mapQuery || '').trim() ||
+    [dest.name, dest.region, dest.province, 'Nepal'].filter(Boolean).join(', ');
+  const pin = await geocodePlace(query);
+  if (!pin) {
+    const error = new Error(`Could not find "${query}" on the map`);
+    error.status = 400;
+    throw error;
+  }
+  dest.mapQuery = query;
+  dest.latitude = pin.latitude;
+  dest.longitude = pin.longitude;
+  return pin;
+}
+
+async function pinAttractions(list, destName) {
+  const attractions = sanitizeAttractions(list);
+  const pinned = [];
+  for (const item of attractions) {
+    const query =
+      item.mapQuery ||
+      [item.name, destName, 'Nepal'].filter(Boolean).join(', ');
+    const pin = await geocodePlace(query);
+    pinned.push({
+      ...item,
+      mapQuery: query,
+      latitude: pin?.latitude ?? item.latitude,
+      longitude: pin?.longitude ?? item.longitude,
+    });
+  }
+  return pinned;
+}
+
+function applyDestinationImages(dest, { image, gallery } = {}) {
+  const previousCover = String(dest.image || '').trim();
+  if (image !== undefined) {
+    const nextCover = String(image || '').trim();
+    if (nextCover) dest.image = nextCover;
+  }
+  const cover = String(dest.image || '').trim();
+  if (gallery !== undefined) {
+    dest.gallery = uniqueImageList([cover, ...gallery]);
+    return;
+  }
+  const current = uniqueImageList(dest.gallery || []).map((src) =>
+    previousCover && src === previousCover ? cover : src
+  );
+  dest.gallery = uniqueImageList([cover, ...current]);
 }
 
 router.get('/destinations', async (req, res) => {
@@ -931,8 +1320,6 @@ router.post('/destinations', async (req, res) => {
       region,
       province,
       image,
-      latitude,
-      longitude,
       estimatedDailyBudget,
     } = req.body;
     if (!name?.trim()) {
@@ -947,19 +1334,30 @@ router.post('/destinations', async (req, res) => {
       region: region || 'Nepal',
       province: province || 'Bagmati',
       image:
-        image ||
+        String(image || '').trim() ||
         'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=800',
-      latitude: latitude != null && latitude !== '' ? Number(latitude) : null,
-      longitude:
-        longitude != null && longitude !== '' ? Number(longitude) : null,
-      estimatedDailyBudget: Number(estimatedDailyBudget) || 5000,
+      gallery: uniqueImageList([
+        String(image || '').trim() ||
+          'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=800',
+        ...(Array.isArray(req.body.gallery) ? req.body.gallery : []),
+      ]),
+      latitude: null,
+      longitude: null,
+      mapQuery: String(req.body.mapQuery || '').trim(),
+      estimatedDailyBudget:
+        Number(estimatedDailyBudget) > 0 ? Number(estimatedDailyBudget) : null,
       isPopular: Boolean(req.body.isPopular),
       isFeatured: Boolean(req.body.isFeatured),
-      attractions: Array.isArray(req.body.attractions) ? req.body.attractions : [],
+      attractions: [],
     });
+    await pinDestination(dest, req.body.mapQuery);
+    dest.attractions = await pinAttractions(req.body.attractions, dest.name);
+    await dest.save();
     res.status(201).json({ message: 'Destination created', destination: dest });
   } catch (error) {
-    res.status(500).json({ message: error.message || 'Create failed' });
+    res
+      .status(error.status || 500)
+      .json({ message: error.message || 'Create failed' });
   }
 });
 
@@ -972,30 +1370,40 @@ router.patch('/destinations/:id', async (req, res) => {
       'isFeatured',
       'estimatedDailyBudget',
       'bestMonths',
-      'latitude',
-      'longitude',
-      'attractions',
       'name',
       'tagline',
       'description',
       'category',
       'region',
       'province',
-      'image',
       'slug',
-      'gallery',
+      'mapQuery',
     ];
     for (const f of fields) {
       if (req.body[f] !== undefined) dest[f] = req.body[f];
     }
+    if (
+      req.body.mapQuery !== undefined ||
+      req.body.name !== undefined ||
+      req.body.region !== undefined ||
+      dest.latitude == null ||
+      dest.longitude == null
+    ) {
+      await pinDestination(dest, req.body.mapQuery);
+    }
+    if (req.body.image !== undefined || req.body.gallery !== undefined) {
+      applyDestinationImages(dest, {
+        image: req.body.image,
+        gallery: req.body.gallery,
+      });
+    }
+    if (req.body.attractions !== undefined) {
+      dest.attractions = await pinAttractions(req.body.attractions, dest.name);
+    }
     if (req.body.attraction?.name) {
       dest.attractions = [
         ...(dest.attractions || []),
-        {
-          name: String(req.body.attraction.name).trim(),
-          image: req.body.attraction.image || '',
-          description: req.body.attraction.description || '',
-        },
+        ...sanitizeAttractions([req.body.attraction]),
       ];
     }
     if (req.body.removeAttractionId) {
@@ -1006,21 +1414,57 @@ router.patch('/destinations/:id', async (req, res) => {
     if (req.body.updateAttraction?.id) {
       const atr = (dest.attractions || []).id(req.body.updateAttraction.id);
       if (atr) {
-        if (req.body.updateAttraction.name !== undefined) {
-          atr.name = req.body.updateAttraction.name;
-        }
-        if (req.body.updateAttraction.description !== undefined) {
-          atr.description = req.body.updateAttraction.description;
-        }
-        if (req.body.updateAttraction.image !== undefined) {
-          atr.image = req.body.updateAttraction.image;
+        const [next] = sanitizeAttractions([
+          {
+            name:
+              req.body.updateAttraction.name !== undefined
+                ? req.body.updateAttraction.name
+                : atr.name,
+            description:
+              req.body.updateAttraction.description !== undefined
+                ? req.body.updateAttraction.description
+                : atr.description,
+            image:
+              req.body.updateAttraction.image !== undefined
+                ? req.body.updateAttraction.image
+                : atr.image,
+            latitude:
+              req.body.updateAttraction.latitude !== undefined
+                ? req.body.updateAttraction.latitude
+                : atr.latitude,
+            longitude:
+              req.body.updateAttraction.longitude !== undefined
+                ? req.body.updateAttraction.longitude
+                : atr.longitude,
+          },
+        ]);
+        if (next) {
+          const [pinned] = await pinAttractions(
+            [
+              {
+                ...next,
+                mapQuery:
+                  String(req.body.updateAttraction.mapQuery || next.mapQuery || '').trim() ||
+                  [next.name, dest.name, 'Nepal'].filter(Boolean).join(', '),
+              },
+            ],
+            dest.name
+          );
+          atr.name = pinned?.name || next.name;
+          atr.description = pinned?.description ?? next.description;
+          atr.image = pinned?.image ?? next.image;
+          atr.mapQuery = pinned?.mapQuery || next.mapQuery;
+          atr.latitude = pinned?.latitude ?? next.latitude;
+          atr.longitude = pinned?.longitude ?? next.longitude;
         }
       }
     }
     await dest.save();
     res.json({ message: 'Destination updated', destination: dest });
   } catch (error) {
-    res.status(500).json({ message: error.message || 'Update failed' });
+    res
+      .status(error.status || 500)
+      .json({ message: error.message || 'Update failed' });
   }
 });
 
@@ -1224,22 +1668,58 @@ router.get('/support', async (req, res) => {
   }
 });
 
+function supportLinkForOwner(role, ticketId) {
+  if (role === 'activity') return `/provider/support/${ticketId}`;
+  if (role === 'admin') return '/admin/support';
+  return `/${role || 'tourist'}/support/${ticketId}`;
+}
+
+async function notifyTicketClosed(ticket, replyBody = '') {
+  const label = ticketLabel(ticket);
+  if (ticket.user) {
+    const owner = await User.findById(ticket.user).select('role').lean();
+    await Notification.notify(ticket.user, {
+      title: `Ticket closed: ${label}`,
+      message:
+        'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem.',
+      type: 'support',
+      link: supportLinkForOwner(owner?.role, ticket._id),
+    });
+  }
+  if (ticket.guestEmail && ticket.accessToken) {
+    try {
+      await sendTicketClosedEmail({
+        name: ticket.guestName || 'there',
+        email: ticket.guestEmail,
+        subject: ticket.subject,
+        ticketNumber: ticket.ticketNumber,
+        accessToken: ticket.accessToken,
+        category: ticket.category,
+        replyBody,
+      });
+    } catch (mailErr) {
+      console.error('Ticket close email failed:', mailErr.message);
+    }
+  }
+}
+
 router.patch('/support/:id', async (req, res) => {
   try {
     const ticket = await SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
 
+    const wasClosed = ticket.status === 'closed';
     if (req.body.status) ticket.status = req.body.status;
     if (req.body.priority) ticket.priority = req.body.priority;
+    const replyBody = String(req.body.adminReply || '').trim();
     if (req.body.adminReply !== undefined) {
-      const body = String(req.body.adminReply || '').trim();
-      ticket.adminReply = body;
-      if (body) {
+      ticket.adminReply = replyBody;
+      if (replyBody) {
         ticket.replies.push({
           author: req.user._id,
           authorName: req.user.name || 'Support team',
           role: 'admin',
-          body: body.slice(0, 4000),
+          body: replyBody.slice(0, 4000),
         });
         ticket.lastActivityAt = new Date();
         if (ticket.status === 'open') ticket.status = 'in_progress';
@@ -1252,30 +1732,29 @@ router.patch('/support/:id', async (req, res) => {
       ticket.resolvedAt = new Date();
     }
     const replyJustAdded =
-      req.body.adminReply !== undefined &&
-      String(req.body.adminReply || '').trim().length > 0;
+      req.body.adminReply !== undefined && replyBody.length > 0;
+    const justClosed = ticket.status === 'closed' && !wasClosed;
 
-    if (replyJustAdded && !ticket.accessToken) {
+    if (justClosed) {
+      appendTicketClosedMessage(ticket, req.user);
+    }
+
+    if ((replyJustAdded || justClosed) && !ticket.accessToken) {
       ticket.accessToken = SupportTicket.createAccessToken();
     }
 
     await ticket.save();
 
-    if (replyJustAdded) {
+    if (justClosed) {
+      await notifyTicketClosed(ticket, replyJustAdded ? replyBody : '');
+    } else if (replyJustAdded) {
       if (ticket.user) {
         const owner = await User.findById(ticket.user).select('role').lean();
-        const role = owner?.role || 'tourist';
-        const supportLink =
-          role === 'activity'
-            ? '/provider/support'
-            : role === 'admin'
-              ? '/admin/support'
-              : `/${role}/support`;
         await Notification.notify(ticket.user, {
-          title: `Reply on ${ticket.ticketNumber || 'your ticket'}`,
+          title: `Reply on ${ticketLabel(ticket)}`,
           message: `Admin replied to “${ticket.subject}”`,
           type: 'support',
-          link: supportLink,
+          link: supportLinkForOwner(owner?.role, ticket._id),
         });
       }
 
@@ -1287,8 +1766,9 @@ router.patch('/support/:id', async (req, res) => {
             subject: ticket.subject,
             ticketNumber: ticket.ticketNumber,
             accessToken: ticket.accessToken,
-            replyBody: String(req.body.adminReply || '').trim(),
+            replyBody,
             status: ticket.status,
+            category: ticket.category,
           });
         } catch (mailErr) {
           console.error('Ticket reply email failed:', mailErr.message);
@@ -1299,7 +1779,10 @@ router.patch('/support/:id', async (req, res) => {
     const populated = await SupportTicket.findById(ticket._id)
       .populate('user', 'name email role avatar')
       .lean();
-    res.json({ message: 'Ticket updated', ticket: populated });
+    res.json({
+      message: justClosed ? 'Ticket closed' : 'Ticket updated',
+      ticket: populated,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Update failed' });
   }
@@ -1309,9 +1792,17 @@ router.post('/support/:id/close', async (req, res) => {
   try {
     const ticket = await SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
+    const wasClosed = ticket.status === 'closed';
     ticket.status = 'closed';
     ticket.resolvedAt = new Date();
+    if (!wasClosed) {
+      appendTicketClosedMessage(ticket, req.user);
+      if (!ticket.accessToken) {
+        ticket.accessToken = SupportTicket.createAccessToken();
+      }
+    }
     await ticket.save();
+    if (!wasClosed) await notifyTicketClosed(ticket);
     res.json({ message: 'Ticket closed', ticket });
   } catch {
     res.status(500).json({ message: 'Could not close ticket' });
@@ -1420,7 +1911,7 @@ router.get('/announcements', async (req, res) => {
 
 router.post('/announcements', async (req, res) => {
   try {
-    const { title, message, roles, link } = req.body;
+    const { title, message, roles, link, sendEmail } = req.body;
     if (!title?.trim() || !message?.trim()) {
       return res.status(400).json({ message: 'Title and message required' });
     }
@@ -1428,7 +1919,8 @@ router.post('/announcements', async (req, res) => {
       ? roles.filter((r) => ALL_ROLES.includes(r))
       : [];
     const filter = targetRoles.length ? { role: { $in: targetRoles } } : {};
-    const users = await User.find(filter).select('_id');
+    const users = await User.find(filter).select('_id name email');
+    const shouldEmail = Boolean(sendEmail);
 
     const announcement = await Announcement.create({
       title: title.trim(),
@@ -1437,23 +1929,59 @@ router.post('/announcements', async (req, res) => {
       link: String(link || '').trim(),
       status: 'active',
       audienceCount: users.length,
+      sendEmail: shouldEmail,
       createdBy: req.user._id,
     });
 
+    const viewLink = `/announcements/${announcement._id}`;
     if (users.length) {
-      await Notification.insertMany(
+      const created = await Notification.insertMany(
         users.map((u) => ({
           user: u._id,
           title: announcement.title,
           message: announcement.message,
           type: 'announcement',
-          link: announcement.link || '',
+          link: viewLink,
+          meta: { announcementId: String(announcement._id) },
         }))
       );
+      created.forEach((note) => {
+        emitToUser(note.user, 'notification:new', note);
+        emitToUser(note.user, 'announcement:new', {
+          id: String(announcement._id),
+          title: announcement.title,
+          message: announcement.message,
+        });
+      });
+    }
+
+    let emailedCount = 0;
+    if (shouldEmail && users.length) {
+      const results = await Promise.allSettled(
+        users
+          .filter((u) => u.email)
+          .map((u) =>
+            sendGenericEmail({
+              to: u.email,
+              name: u.name,
+              subject: announcement.title,
+              title: announcement.title,
+              text: `Hi ${u.name},\n\n${announcement.message}\n\nOpen GhumDhim to read this announcement.\n\n— GhumDhim Team`,
+              bodyHtml: `<p>Hi ${u.name},</p><p>${String(announcement.message).replace(/\n/g, '<br/>')}</p><p>Open GhumDhim to read the full announcement.</p>`,
+            })
+          )
+      );
+      emailedCount = results.filter(
+        (r) => r.status === 'fulfilled' && r.value
+      ).length;
+      announcement.emailedCount = emailedCount;
+      await announcement.save();
     }
 
     res.status(201).json({
-      message: `Announcement sent to ${users.length} users`,
+      message: shouldEmail
+        ? `Announcement sent to ${users.length} users and emailed to ${emailedCount}`
+        : `Announcement sent to ${users.length} users`,
       announcement,
     });
   } catch (error) {

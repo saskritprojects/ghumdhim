@@ -13,6 +13,7 @@ import {
   formatWhen,
   toneForStatus,
 } from '../../components/admin/AdminPrimitives'
+import TicketAttachmentList from '../../components/support/TicketAttachmentList'
 
 function ticketCode(t) {
   return t?.ticketNumber || `GD-${String(t?._id || '').slice(-4).toUpperCase()}`
@@ -28,6 +29,7 @@ function threadMessages(ticket) {
       role: 'user',
       authorName: ticket.user?.name || 'User',
       body: ticket.message,
+      attachments: ticket.attachments || [],
       createdAt: ticket.createdAt,
     },
   ]
@@ -243,11 +245,15 @@ export default function AdminSupportPage() {
                 {messages.map((r, idx) => (
                   <article
                     key={r._id || `${r.role}-${idx}`}
-                    className={`gd-tk-bubble ${r.role === 'admin' ? 'is-admin' : 'is-user'}`}
+                    className={`gd-tk-bubble ${
+                      r.role === 'admin' || r.role === 'system'
+                        ? 'is-admin'
+                        : 'is-user'
+                    }`}
                   >
                     <header>
                       <strong>
-                        {r.role === 'admin'
+                        {r.role === 'admin' || r.role === 'system'
                           ? r.authorName || 'Support team'
                           : r.authorName ||
                             selected.user?.name ||
@@ -257,6 +263,15 @@ export default function AdminSupportPage() {
                       <span>{formatWhen(r.createdAt)}</span>
                     </header>
                     <p>{r.body}</p>
+                    <TicketAttachmentList
+                      items={
+                        r.attachments?.length
+                          ? r.attachments
+                          : r.role === 'user'
+                            ? selected.attachments
+                            : []
+                      }
+                    />
                   </article>
                 ))}
               </div>

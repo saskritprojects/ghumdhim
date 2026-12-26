@@ -1,10 +1,17 @@
 const INTEREST_CATEGORY_MAP = {
   trekking: ['trekking', 'adventure', 'nature'],
+  hiking: ['trekking', 'nature', 'adventure'],
   adventure: ['adventure', 'trekking', 'nature'],
   nature: ['nature', 'wildlife', 'trekking'],
   culture: ['cultural', 'popular'],
   food: ['cultural', 'popular'],
   wildlife: ['wildlife', 'nature'],
+  photography: ['nature', 'cultural', 'popular'],
+  historical: ['cultural', 'popular'],
+  mountains: ['trekking', 'adventure', 'nature'],
+  lakes: ['nature', 'popular'],
+  waterfalls: ['nature', 'adventure'],
+  festivals: ['cultural', 'popular'],
 };
 
 const STYLE_BUDGET_FACTOR = {
@@ -13,6 +20,14 @@ const STYLE_BUDGET_FACTOR = {
   balanced: 1,
   comfort: 1.3,
   luxury: 1.8,
+  adventure: 1,
+  nature: 1,
+  cultural: 1,
+  religious: 0.9,
+  relaxation: 1.1,
+  romantic: 1.2,
+  family: 1.05,
+  solo: 0.95,
 };
 
 const MONTH_MAP = {
@@ -106,11 +121,11 @@ function tfidfSimProxy(interests, dest) {
 }
 
 function budgetFit(dest, prefs) {
-  const days = Math.max(1, Number(prefs.days) || 7);
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
   const budget = Number(prefs.budget) || 0;
   const style = normalize(prefs.travelStyle) || 'balanced';
   const styleFactor = STYLE_BUDGET_FACTOR[style] || 1;
-  const estDaily = Number(dest.estimatedDailyBudget) || 5000;
+  const estDaily = Number(dest.estimatedDailyBudget) || 0;
   const tripCostEst = estDaily * days * styleFactor;
 
   if (budget > 0 && tripCostEst > 0) {
@@ -130,8 +145,8 @@ function seasonFit(dest, prefs) {
 }
 
 function qualityComp(dest) {
-  const quality = Number(dest.rating) || 4.7;
-  const reviewCount = Number(dest.reviewCount) || 120;
+  const quality = Number(dest.rating) || 0;
+  const reviewCount = Number(dest.reviewCount) || 0;
   return (
     0.7 * (quality / 5) +
     0.3 * (Math.log1p(reviewCount) / Math.log1p(5000))

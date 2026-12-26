@@ -13,7 +13,7 @@ import AuthField from '../components/auth/AuthField'
 import Button from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { dashboardPathForRole, isProviderRole } from '../utils/roles'
+import { dashboardPathForRole, isProviderRole, kycPathForRole } from '../utils/roles'
 
 const features = [
   {
@@ -62,7 +62,7 @@ export default function VerifyEmailPage() {
           () =>
             navigate(
               isProviderRole(data.user?.role)
-                ? '/profile?setup=business'
+                ? kycPathForRole(data.user?.role)
                 : dashboardPathForRole(data.user?.role)
             ),
           1200
@@ -119,7 +119,7 @@ export default function VerifyEmailPage() {
         () =>
           navigate(
             isProviderRole(data.user?.role)
-              ? '/profile?setup=business'
+              ? kycPathForRole(data.user?.role)
               : dashboardPathForRole(data.user?.role)
           ),
         900

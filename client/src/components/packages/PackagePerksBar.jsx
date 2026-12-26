@@ -15,7 +15,7 @@ const perks = [
 
 export default function PackagePerksBar() {
   return (
-    <section className="border-b border-line bg-white py-gd-5">
+    <section className="border-b border-line bg-panel py-gd-5">
       <Container wide>
         <div className="grid grid-cols-2 gap-gd-4 lg:grid-cols-4">
           {perks.map(({ icon: Icon, label }) => (

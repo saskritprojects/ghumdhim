@@ -145,7 +145,11 @@ export function AdmConfirm(props) {
 export function formatWhen(value) {
   if (!value) return '—'
   try {
-    return new Date(value).toLocaleString(undefined, {
+    const locale =
+      typeof localStorage !== 'undefined' && localStorage.getItem('ghumdhim_lang') === 'ne'
+        ? 'ne-NP'
+        : undefined
+    return new Date(value).toLocaleString(locale, {
       dateStyle: 'medium',
       timeStyle: 'short',
     })

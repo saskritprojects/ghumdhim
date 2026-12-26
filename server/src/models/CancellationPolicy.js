@@ -41,6 +41,34 @@ const cancellationPolicySchema = new mongoose.Schema(
 
 cancellationPolicySchema.index({ owner: 1, appliesTo: 1 });
 
+export function sanitizeCancellationPolicy(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const free = Number(src.freeCancellationHours);
+  const close = Number(src.nonRefundableWithinHours);
+  const rules = (Array.isArray(src.partialRefundRules) ? src.partialRefundRules : [])
+    .map((rule) => ({
+      hoursBeforeStart: Number(rule?.hoursBeforeStart),
+      refundPercent: Number(rule?.refundPercent),
+    }))
+    .filter(
+      (rule) =>
+        Number.isFinite(rule.hoursBeforeStart) &&
+        rule.hoursBeforeStart >= 0 &&
+        Number.isFinite(rule.refundPercent) &&
+        rule.refundPercent >= 0 &&
+        rule.refundPercent <= 100
+    )
+    .sort((a, b) => b.hoursBeforeStart - a.hoursBeforeStart);
+
+  return {
+    name: String(src.name || 'Standard policy').trim().slice(0, 80) || 'Standard policy',
+    freeCancellationHours: Number.isFinite(free) && free >= 0 ? free : 0,
+    partialRefundRules: rules,
+    nonRefundableWithinHours: Number.isFinite(close) && close >= 0 ? close : 0,
+    notes: String(src.notes || '').trim().slice(0, 500),
+  };
+}
+
 export function toPolicySnapshot(policy) {
   if (!policy) {
     return {

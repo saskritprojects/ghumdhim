@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import Booking from '../models/Booking.js';
 import Guide from '../models/Guide.js';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
+import { pinFromPlace } from '../services/weatherService.js';
 
 const router = Router();
-router.use(requireAuth, loadUser, requireRole('guide'));
+router.use(requireAuth, loadUser, requireRole('guide'), blockWritesIfSuspended);
 
 /** A guide account maps to exactly one listing; always resolve the original. */
 function findOwnGuide(userId) {
@@ -77,13 +78,44 @@ router.get('/analytics', async (req, res) => {
     if (!guide) return res.json({ stats: {} });
     const bookings = await Booking.find({ guide: guide._id });
     const completed = bookings.filter((b) => b.status === 'completed');
+    const revenue = completed.reduce((s, b) => s + (b.totalAmount || 0), 0);
+
+    // Count upcoming available days (next 90 days excluding unavailable dates)
+    const today = new Date();
+    const in90 = new Date(today); in90.setDate(today.getDate() + 90);
+    const unavailable = new Set(
+      (guide.unavailableDates || []).map((d) => new Date(d).toDateString())
+    );
+    let availableDays = 0;
+    for (let d = new Date(today); d <= in90; d.setDate(d.getDate() + 1)) {
+      if (!unavailable.has(d.toDateString())) availableDays++;
+    }
+
+    // Monthly booking aggregation (last 6 months)
+    const monthly = await Booking.aggregate([
+      { $match: { guide: guide._id } },
+      {
+        $group: {
+          _id: { y: { $year: '$createdAt' }, m: { $month: '$createdAt' } },
+          count: { $sum: 1 },
+          revenue: { $sum: '$totalAmount' },
+        },
+      },
+      { $sort: { '_id.y': -1, '_id.m': -1 } },
+      { $limit: 6 },
+    ]);
+
     res.json({
       stats: {
+        bookings: bookings.length,
         totalBookings: bookings.length,
         completed: completed.length,
         pending: bookings.filter((b) => b.status === 'pending').length,
-        earnings: completed.reduce((s, b) => s + (b.totalAmount || 0), 0),
+        revenue,
+        earnings: revenue,
         rating: guide.rating,
+        availableDays,
+        monthly: monthly.reverse(),
       },
     });
   } catch {
@@ -147,6 +179,15 @@ router.put('/me', async (req, res) => {
     ];
     for (const f of fields) {
       if (req.body[f] !== undefined) guide[f] = req.body[f];
+    }
+    const pin = await pinFromPlace(
+      guide.meetingPointDefault,
+      guide.location,
+      guide.name
+    );
+    if (pin) {
+      guide.latitude = pin.latitude;
+      guide.longitude = pin.longitude;
     }
     await guide.save();
     res.json({ message: 'Guide updated', guide });

@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import AvatarImage from '../ui/AvatarImage'
 
 function defaultDates() {
   const start = new Date()
@@ -114,7 +115,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
   }
 
   const fieldClass =
-    'h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] text-ink outline-none transition focus:border-brand'
+    'h-9 w-full rounded-lg border border-line bg-panel px-2.5 text-[12px] text-ink outline-none transition focus:border-brand'
 
   const shiftEnd = (delta) => {
     setForm((p) => {
@@ -143,16 +144,14 @@ export default function GuideBookingModal({ open, onClose, guide }) {
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-line bg-[#f7f6f3] shadow-[0_20px_56px_-28px_rgba(15,26,40,0.55)] sm:rounded-xl">
-        <div className="shrink-0 border-b border-line bg-white px-3.5 py-2.5">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-line bg-bg shadow-[0_20px_56px_-28px_rgba(15,26,40,0.55)] sm:rounded-xl">
+        <div className="shrink-0 border-b border-line bg-panel px-3.5 py-2.5">
           <div className="flex items-center gap-2.5">
-            {guide.image ? (
-              <img
-                src={guide.image}
-                alt=""
-                className="h-10 w-10 shrink-0 rounded-full object-cover object-top"
-              />
-            ) : null}
+            <AvatarImage
+              src={guide.image}
+              name={guide.name}
+              className="h-10 w-10 shrink-0 rounded-full object-cover object-top"
+            />
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-brand">
                 Book a guide
@@ -170,7 +169,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f3f1ec] text-muted transition hover:bg-line hover:text-ink"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition hover:bg-line hover:text-ink"
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" />
@@ -180,7 +179,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
           {!isAuthenticated ? (
-            <div className="rounded-xl border border-line bg-white p-3.5">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
               <p className="text-[13px] font-semibold text-ink">Sign in to book</p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Log in as a tourist to request this guide.
@@ -190,7 +189,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
               </Button>
             </div>
           ) : user?.role !== 'tourist' ? (
-            <div className="rounded-xl border border-line bg-white p-3.5">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
               <p className="text-[13px] font-semibold text-ink">
                 Tourist account required
               </p>
@@ -207,7 +206,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
               onSubmit={handleSubmit}
               className="space-y-3"
             >
-              <section className="rounded-xl border border-line bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
                   Dates
                 </h3>
@@ -244,7 +243,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                   </label>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-[#fafaf8] px-2.5 py-1.5">
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-2.5 py-1.5">
                   <div>
                     <p className="text-[12px] font-semibold text-ink">Days</p>
                     <p className="text-[10px] text-muted">Adjust end date</p>
@@ -254,7 +253,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                       type="button"
                       aria-label="Fewer days"
                       onClick={() => shiftEnd(-1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-ink transition hover:border-brand hover:text-brand"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
@@ -265,7 +264,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                       type="button"
                       aria-label="More days"
                       onClick={() => shiftEnd(1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-ink transition hover:border-brand hover:text-brand"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -273,7 +272,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-line bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <label className="flex flex-col gap-1">
                   <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
                     Notes
@@ -288,7 +287,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                       setForm((p) => ({ ...p, notes: e.target.value }))
                     }
                     placeholder="Trail, language preference, group size…"
-                    className="min-h-[52px] w-full resize-none rounded-lg border border-line bg-white px-2.5 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
+                    className="min-h-[52px] w-full resize-none rounded-lg border border-line bg-panel px-2.5 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
                   />
                 </label>
               </section>
@@ -297,7 +296,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
         </div>
 
         {canBook ? (
-          <div className="shrink-0 border-t border-line bg-white px-3.5 py-2.5">
+          <div className="shrink-0 border-t border-line bg-panel px-3.5 py-2.5">
             <div className="mb-2 flex items-end justify-between gap-2">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">

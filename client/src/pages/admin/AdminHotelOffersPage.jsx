@@ -91,23 +91,38 @@ export default function AdminHotelOffersPage() {
     note: '',
   })
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const params = new URLSearchParams()
-    if (lane && lane !== 'all') params.set('status', lane)
-    if (query.trim()) params.set('q', query.trim())
-    const { ok, data } = await apiFetch(`/api/admin/hotel-offers?${params}`, {
-      token,
-    })
-    if (ok) {
-      setItems(data?.items || [])
-      setCounts(data?.counts || {})
-    }
-    setLoading(false)
-  }, [token, lane, query])
+  const load = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true)
+      const params = new URLSearchParams()
+      if (lane && lane !== 'all') params.set('status', lane)
+      if (query.trim()) params.set('q', query.trim())
+      const { ok, data } = await apiFetch(`/api/admin/hotel-offers?${params}`, {
+        token,
+      })
+      if (ok) {
+        setItems(data?.items || [])
+        setCounts(data?.counts || {})
+      }
+      setLoading(false)
+    },
+    [token, lane, query]
+  )
 
   useEffect(() => {
     load()
+  }, [load])
+
+  useEffect(() => {
+    const refresh = () => load({ silent: true })
+    const id = window.setInterval(refresh, 8000)
+    window.addEventListener('gd:offers-updated', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('gd:offers-updated', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [load])
 
   useEffect(() => {
@@ -297,7 +312,7 @@ export default function AdminHotelOffersPage() {
                   <h2>{selected.roomName}</h2>
                   <p>
                     {selected.hotelName || selected.hotel?.name} ·{' '}
-                    {selected.owner?.name || 'Owner'}
+                    {selected.owner?.name || selected.ownerName || 'Owner'}
                   </p>
                 </div>
                 <span
@@ -486,7 +501,7 @@ export default function AdminHotelOffersPage() {
                   <dl className="gd-adx-meta">
                     <div>
                       <dt>Owner</dt>
-                      <dd>{selected.owner?.email || '—'}</dd>
+                      <dd>{selected.owner?.email || selected.ownerEmail || '—'}</dd>
                     </div>
                     <div>
                       <dt>Requested</dt>

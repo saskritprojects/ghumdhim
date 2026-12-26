@@ -229,12 +229,30 @@ export function applyOffersToHotel(hotel, offers = []) {
   };
 }
 
+export function offerCancelledByRole(offer) {
+  if (offer?.cancelledByRole) return String(offer.cancelledByRole);
+  const history = Array.isArray(offer?.history) ? offer.history : [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i]?.toStatus === 'cancelled') {
+      return String(history[i].actorRole || '');
+    }
+  }
+  return '';
+}
+
+export function isAdminVisibleOffer(offer) {
+  if (!offer) return false;
+  if (offer.status !== 'cancelled') return true;
+  return offerCancelledByRole(offer) === 'admin';
+}
+
 export async function expireStaleOffers(now = new Date()) {
   const stale = await HotelOffer.find({
     status: 'active',
     offerTill: { $lte: now },
   });
   let count = 0;
+  const { publishOfferChange } = await import('./offerEvents.js');
   for (const offer of stale) {
     appendOfferHistory(offer, {
       actorRole: 'system',
@@ -243,22 +261,46 @@ export async function expireStaleOffers(now = new Date()) {
     });
     offer.expiredAt = now;
     await offer.save();
+    await publishOfferChange(offer);
     count += 1;
   }
   return count;
 }
 
+function serializeRef(value, keys = []) {
+  if (!value) return '';
+  if (typeof value === 'object' && value._id) {
+    const out = { _id: String(value._id) };
+    keys.forEach((key) => {
+      if (value[key] != null) out[key] = value[key];
+    });
+    return out;
+  }
+  return String(value);
+}
+
 export function serializeOffer(offer) {
   if (!offer) return null;
   const doc = typeof offer.toObject === 'function' ? offer.toObject() : offer;
+  const hotel = serializeRef(doc.hotel, [
+    'name',
+    'slug',
+    'destination',
+    'location',
+  ]);
+  const owner = serializeRef(doc.owner, ['name', 'email', 'phone']);
   return {
     ...doc,
     id: String(doc._id),
     _id: String(doc._id),
-    hotel: doc.hotel?._id ? String(doc.hotel._id) : String(doc.hotel || ''),
-    hotelName: doc.hotel?.name || doc.hotelName || '',
-    owner: doc.owner?._id ? String(doc.owner._id) : String(doc.owner || ''),
+    hotel,
+    hotelName:
+      (typeof hotel === 'object' ? hotel.name : '') || doc.hotelName || '',
+    owner,
+    ownerName: typeof owner === 'object' ? owner.name || '' : '',
+    ownerEmail: typeof owner === 'object' ? owner.email || '' : '',
     roomId: String(doc.roomId),
+    cancelledByRole: offerCancelledByRole(doc),
     isExpired: isOfferExpired(doc),
   };
 }

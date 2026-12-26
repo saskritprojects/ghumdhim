@@ -54,8 +54,8 @@ const hotelSchema = new mongoose.Schema(
     gallery: [{ type: String }],
     pricePerNight: { type: Number, required: true, min: 0 },
     stars: { type: Number, required: true, min: 1, max: 5 },
-    rating: { type: Number, required: true, min: 0, max: 5 },
-    reviewCount: { type: Number, default: 100 },
+    rating: { type: Number, required: true, min: 0, max: 5, default: 0 },
+    reviewCount: { type: Number, default: 0 },
     propertyType: {
       type: String,
       enum: ['Hotel', 'Resort', 'Boutique Hotel', 'Guest House', 'Homestay'],

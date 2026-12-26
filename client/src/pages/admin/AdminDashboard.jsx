@@ -5,7 +5,7 @@ import { apiFetch } from '../../utils/api'
 import {
   Users,
   BookOpen,
-  DollarSign,
+  Banknote,
   Building2,
   BadgeCheck,
   RefreshCw,
@@ -26,6 +26,7 @@ import {
   AdmLineChart,
   formatChartLabel,
 } from '../../components/admin/AdminCharts'
+import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 
 export default function AdminDashboard() {
   const { token } = useAuth()
@@ -48,27 +49,13 @@ export default function AdminDashboard() {
   const byRole = useMemo(() => stats.byRole || [], [stats.byRole])
   const byStatus = useMemo(() => stats.byStatus || [], [stats.byStatus])
 
-  const dateParts = useMemo(() => {
-    const d = new Date()
-    const dayName = d.toLocaleDateString(undefined, { weekday: 'long' })
-    const dayNum = d.toLocaleDateString(undefined, { day: 'numeric' })
-    const monthName = d.toLocaleDateString(undefined, { month: 'long' })
-    return { dayName, dayNum, monthName }
-  }, [])
-
   return (
     <AdmShell>
       {/* Hello Mast - Authentic Nepal design system matching TouristDashboard */}
       <section className="gd-tdash-hello">
         {/* Top: Sharp rectangular date badge */}
         <div className="gd-tdash-hello-top">
-          <div className="gd-tdash-date-badge" title="Today">
-            <span className="gd-tdash-date-fg">
-              <span className="gd-tdash-date-green">{dateParts.dayName}</span>
-              <span className="gd-tdash-date-green">{dateParts.dayNum}</span>
-              <span className="gd-tdash-date-blue">{dateParts.monthName}</span>
-            </span>
-          </div>
+          <DashboardDateBadge />
         </div>
 
         {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
@@ -126,7 +113,7 @@ export default function AdminDashboard() {
             <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : `NPR ${Number(stats.revenue || 0).toLocaleString()}`}</b>
             <small>Revenue</small>
           </div>
-          <i><DollarSign className="h-4 w-4" /></i>
+          <i><Banknote className="h-4 w-4" /></i>
         </div>
         <div className="gd-tdash-stat is-green">
           <div>

@@ -168,22 +168,30 @@ export default function HotelDetailPage() {
   }, [hotel])
 
   useEffect(() => {
-    if (hotel?.latitude == null || hotel?.longitude == null) {
+    if (
+      (hotel?.latitude == null || hotel?.longitude == null) &&
+      !hotel?.location &&
+      !hotel?.destination
+    ) {
       setWeather(null)
       return undefined
     }
     let cancelled = false
     async function loadWeather() {
-      const { ok, data } = await apiFetch(
-        `/api/weather?lat=${hotel.latitude}&lng=${hotel.longitude}`
-      )
+      const params = new URLSearchParams()
+      if (hotel.latitude != null && hotel.longitude != null) {
+        params.set('lat', String(hotel.latitude))
+        params.set('lng', String(hotel.longitude))
+      }
+      params.set('place', hotel.destination || hotel.location || hotel.name || '')
+      const { ok, data } = await apiFetch(`/api/weather?${params}`)
       if (!cancelled && ok) setWeather(data)
     }
     loadWeather()
     return () => {
       cancelled = true
     }
-  }, [hotel?.latitude, hotel?.longitude])
+  }, [hotel?.latitude, hotel?.longitude, hotel?.location, hotel?.destination, hotel?.name])
 
   useEffect(() => {
     if (!hotel?._id) {
@@ -214,14 +222,9 @@ export default function HotelDetailPage() {
     }
     let cancelled = false
     async function loadSimilar() {
-      const budget = Math.max(
-        15000,
-        Number(hotel.pricePerNight || 0) * 5 || 50000
-      )
       const style = user?.travelStyle || 'balanced'
       const month = new Date().toLocaleString('en-US', { month: 'long' })
       const params = new URLSearchParams({
-        budget: String(budget),
         destination: hotel.destination,
         month,
         travelStyle: style,
@@ -456,14 +459,14 @@ export default function HotelDetailPage() {
   const activeImage = gallery[galleryIndex] || gallery[0]
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f6f3]">
+    <div className="gd-stay-page flex min-h-screen flex-col">
       <Navbar />
       <main className="flex-1">
         {loading ? (
           <div className="animate-pulse">
             <div className="h-[380px] bg-[#0f1a28]/10" />
             <Container wide className="py-10">
-              <div className="h-40 rounded-2xl bg-white" />
+              <div className="h-40 rounded-2xl bg-panel" />
             </Container>
           </div>
         ) : error || !hotel ? (
@@ -478,7 +481,7 @@ export default function HotelDetailPage() {
           <>
             {/* Hero gallery */}
             <section className="relative isolate overflow-hidden bg-[#0f1a28]">
-              <div className="relative h-[min(62vh,560px)] min-h-[360px] w-full">
+              <div className="relative h-[min(72vh,620px)] min-h-[480px] w-full sm:h-[min(62vh,560px)] sm:min-h-[400px]">
                 {activeImage ? (
                   <img
                     key={activeImage}
@@ -489,7 +492,7 @@ export default function HotelDetailPage() {
                 ) : (
                   <div className="absolute inset-0 bg-[#1a2a38]" />
                 )}
-                <div className="pointer-events-none absolute inset-0 bg-[#0f1a28]/55" />
+                <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(15,26,40,0.42)_0%,rgba(15,26,40,0.28)_40%,rgba(15,26,40,0.84)_100%)]" />
 
                 <Container
                   wide
@@ -538,7 +541,7 @@ export default function HotelDetailPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-5 pb-1 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+                  <div className="flex flex-col gap-5 pb-1 max-sm:px-11 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
                     <div className="min-w-0 max-w-3xl">
                       <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-white/75">
                         <span className="inline-flex items-center gap-1.5">
@@ -567,6 +570,11 @@ export default function HotelDetailPage() {
                             {hotel.stars}-star {hotel.propertyType || 'Hotel'}
                           </span>
                         ) : null}
+                        {Number(hotel.effectivePrice || hotel.pricePerNight) > 0 ? (
+                          <span className="rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold text-white">
+                            NPR {Number(hotel.effectivePrice || hotel.pricePerNight).toLocaleString()} / night
+                          </span>
+                        ) : null}
                         {gallery.length > 1 ? (
                           <span className="text-[12px] font-medium text-white/60">
                             Photo {galleryIndex + 1} of {gallery.length}
@@ -575,7 +583,7 @@ export default function HotelDetailPage() {
                       </div>
                     </div>
 
-                    <div className="relative z-20 flex w-full shrink-0 flex-col gap-2.5 sm:w-auto sm:min-w-[220px] lg:mb-1">
+                    <div className="relative z-20 grid w-full shrink-0 grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:min-w-[220px] sm:flex-col lg:mb-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -610,7 +618,7 @@ export default function HotelDetailPage() {
                       type="button"
                       aria-label="Previous photo"
                       onClick={() => cycle(-1)}
-                      className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow transition hover:bg-white sm:left-6"
+                      className="absolute left-3 top-[28%] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-panel text-ink shadow transition hover:bg-panel sm:left-6 sm:top-1/2"
                     >
                       <ChevronLeft className="h-5 w-5" />
                     </button>
@@ -618,7 +626,7 @@ export default function HotelDetailPage() {
                       type="button"
                       aria-label="Next photo"
                       onClick={() => cycle(1)}
-                      className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow transition hover:bg-white sm:right-6"
+                      className="absolute right-3 top-[28%] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-panel text-ink shadow transition hover:bg-panel sm:right-6 sm:top-1/2"
                     >
                       <ChevronRight className="h-5 w-5" />
                     </button>
@@ -654,14 +662,14 @@ export default function HotelDetailPage() {
               ) : null}
             </section>
 
-            <div className="sticky top-[var(--gd-nav-h,64px)] z-20 border-b border-line/80 bg-[#f7f6f3]/95 backdrop-blur">
+            <div className="gd-stay-subnav sticky top-[var(--gd-nav-h,64px)] z-20 border-b border-line/80 backdrop-blur">
               <Container wide>
                 <nav className="flex gap-1 overflow-x-auto py-2">
                   {navItems.map((item) => (
                     <a
                       key={item.id}
                       href={`#${item.id}`}
-                      className="shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted transition hover:bg-white hover:text-ink"
+                      className="shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted transition hover:bg-panel hover:text-ink"
                     >
                       {item.label}
                     </a>
@@ -835,7 +843,7 @@ export default function HotelDetailPage() {
                         {nearby.map((item) => (
                           <li
                             key={item.name}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-3"
+                            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-panel px-3.5 py-3"
                           >
                             <span className="inline-flex items-center gap-2 text-[14px] font-medium text-ink">
                               <MapPin className="h-4 w-4 text-brand" />
@@ -851,20 +859,6 @@ export default function HotelDetailPage() {
                       </ul>
                     </Section>
                   ) : null}
-
-                  <FrequentlyVisitingAi
-                    type="hotel"
-                    current={hotel}
-                    token={token}
-                    seedPrefs={{
-                      destination: hotel.destination,
-                      budget: Math.max(
-                        15000,
-                        Number(hotel.pricePerNight || 0) * 5 || 50000
-                      ),
-                      travelStyle: user?.travelStyle || 'balanced',
-                    }}
-                  />
 
                   {similar.length ? (
                     <Section
@@ -900,7 +894,7 @@ export default function HotelDetailPage() {
                         {reviews.map((r) => (
                           <li
                             key={r._id || `${r.user}-${r.createdAt}`}
-                            className="rounded-2xl border border-line bg-white p-4"
+                            className="rounded-2xl border border-line bg-panel p-4"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-[14px] font-semibold text-ink">
@@ -924,7 +918,7 @@ export default function HotelDetailPage() {
                     {isAuthenticated && user?.role === 'tourist' ? (
                       <form
                         onSubmit={submitReview}
-                        className="mt-6 rounded-2xl border border-line bg-white p-4"
+                        className="mt-6 rounded-2xl border border-line bg-panel p-4"
                       >
                         <p className="text-[14px] font-semibold text-ink">
                           Write a review
@@ -934,7 +928,7 @@ export default function HotelDetailPage() {
                           <select
                             value={reviewRating}
                             onChange={(e) => setReviewRating(e.target.value)}
-                            className="mt-1.5 h-10 w-full rounded-xl border border-line px-3 text-[14px] outline-none focus:border-brand"
+                            className="mt-1.5 h-10 w-full rounded-xl border border-line bg-panel px-3 text-[14px] text-ink outline-none focus:border-brand"
                           >
                             {[5, 4, 3, 2, 1].map((n) => (
                               <option key={n} value={String(n)}>
@@ -950,7 +944,7 @@ export default function HotelDetailPage() {
                             onChange={(e) => setReviewComment(e.target.value)}
                             rows={3}
                             required
-                            className="mt-1.5 w-full rounded-xl border border-line px-3 py-2 text-[14px] outline-none focus:border-brand"
+                            className="mt-1.5 w-full rounded-xl border border-line bg-panel px-3 py-2 text-[14px] text-ink outline-none focus:border-brand"
                             placeholder="How was your stay?"
                           />
                         </label>
@@ -970,6 +964,16 @@ export default function HotelDetailPage() {
                       </p>
                     )}
                   </Section>
+
+                  <FrequentlyVisitingAi
+                    type="hotel"
+                    current={hotel}
+                    token={token}
+                    seedPrefs={{
+                      destination: hotel.destination,
+                      travelStyle: user?.travelStyle || '',
+                    }}
+                  />
                 </div>
 
                 <div className="lg:sticky lg:top-[calc(var(--gd-nav-h,4rem)+3.25rem)] lg:self-start">

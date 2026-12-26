@@ -8,7 +8,7 @@ import { rankWithMlService } from './mlServiceClient.js';
 
 function buildReasons(dest, prefs, interests) {
   const reasons = [];
-  const days = Math.max(1, Number(prefs.days) || 3);
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
   const budget = Number(prefs.budget) || 0;
   const month = prefs.month ? Number(prefs.month) : null;
   const style = normalize(prefs.travelStyle) || 'balanced';
@@ -35,9 +35,9 @@ function buildReasons(dest, prefs, interests) {
     );
   }
 
-  const daily = Number(dest.estimatedDailyBudget) || 5000;
+  const daily = Number(dest.estimatedDailyBudget) || 0;
   const tripCost = daily * days * styleFactor;
-  if (budget > 0) {
+  if (budget > 0 && daily > 0 && days > 0) {
     const ratio = tripCost / budget;
     if (ratio <= 0.85) {
       reasons.push('Fits comfortably within your budget');
@@ -76,7 +76,7 @@ function ruleBasedScore(dest, prefs, interests) {
   const category = normalize(dest.category);
   const tags = (dest.tags || []).map(normalize);
   const popularFor = (dest.popularFor || []).map(normalize);
-  const days = Math.max(1, Number(prefs.days) || 3);
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
   const budget = Number(prefs.budget) || 0;
   const month = prefs.month ? Number(prefs.month) : null;
   const style = normalize(prefs.travelStyle) || 'balanced';
@@ -99,9 +99,9 @@ function ruleBasedScore(dest, prefs, interests) {
     score += 10;
   }
 
-  const daily = Number(dest.estimatedDailyBudget) || 5000;
+  const daily = Number(dest.estimatedDailyBudget) || 0;
   const tripCost = daily * days * styleFactor;
-  if (budget > 0) {
+  if (budget > 0 && daily > 0 && days > 0) {
     const ratio = tripCost / budget;
     if (ratio <= 0.85) score += 20;
     else if (ratio <= 1.1) score += 12;
@@ -120,8 +120,18 @@ function ruleBasedScore(dest, prefs, interests) {
   if (style === 'adventure' || interests.includes('adventure')) {
     if (['adventure', 'trekking'].includes(category)) score += 5;
   }
+  if (style === 'nature' && ['nature', 'wildlife'].includes(category)) score += 5;
+  if (style === 'cultural' && category === 'cultural') score += 5;
+  if (style === 'religious' && (category === 'cultural' || tags.includes('religious'))) {
+    score += 5;
+  }
+  if (style === 'family' && (popularFor.includes('family') || tags.includes('family'))) {
+    score += 4;
+  }
   if (style === 'luxury' && dest.rating >= 4.7) score += 5;
   if (dest.isPopular) score += 5;
+  const preferred = (prefs.destinationIds || []).map(String);
+  if (preferred.includes(String(dest._id))) score += 12;
 
   return Math.max(0, Math.min(100, Math.round(score)));
 }
@@ -199,10 +209,15 @@ export async function scoreDestinations(destinations, prefs = {}) {
       const hit = byId.get(String(dest._id));
       const reasons = buildReasons(dest, prefs, interests);
       if (hit?.mlActive) reasons.push('Ranked by Python ML recommendation service');
+      const preferred = (prefs.destinationIds || []).map(String);
+      const baseScore = hit?.score ?? ruleBasedScore(dest, prefs, interests);
+      const score = preferred.includes(String(dest._id))
+        ? Math.min(100, Number(baseScore) + 12)
+        : baseScore;
       return {
         destination: dest._id,
         destinationDoc: dest,
-        score: hit?.score ?? ruleBasedScore(dest, prefs, interests),
+        score,
         mlProbability: hit?.mlProbability ?? null,
         mlActive: Boolean(hit?.mlActive),
         provider: 'python-ml',

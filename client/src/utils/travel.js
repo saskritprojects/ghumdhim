@@ -80,14 +80,9 @@ export async function estimateTravelTime({
     /* fall through */
   }
 
-  // Nepal mountain/road fallback ~35 km/h average on winding routes
-  const straight = haversineMeters(a, b, c, d)
-  const roadFactor = 1.45
-  const distanceMeters = straight * roadFactor
-  const durationSeconds = (distanceMeters / 1000 / 35) * 3600
   return {
-    durationSeconds,
-    distanceMeters,
-    source: 'estimate',
+    durationSeconds: null,
+    distanceMeters: haversineMeters(a, b, c, d),
+    source: 'straight-line',
   }
 }

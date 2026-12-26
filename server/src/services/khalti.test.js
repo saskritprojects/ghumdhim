@@ -5,6 +5,7 @@ import {
   isKhaltiPaidStatus,
   isKhaltiPendingStatus,
   isKhaltiRefundedStatus,
+  khaltiUnreachableError,
   looksLikeKhaltiSecretKey,
   normalizeCustomerInfo,
   toPaisa,
@@ -64,5 +65,15 @@ describe('Khalti helpers', () => {
     // Landlines and malformed numbers fall back rather than failing the request.
     assert.equal(normalizeCustomerInfo({ phone: '01-4444444' }).phone, '9800000001');
     assert.equal(normalizeCustomerInfo({ phone: '+977 9812345678' }).phone, '9812345678');
+  });
+
+  it('maps sandbox connection failures to a 503', () => {
+    const err = khaltiUnreachableError(
+      Object.assign(new Error('fetch failed'), {
+        cause: { code: 'UND_ERR_CONNECT_TIMEOUT' },
+      })
+    );
+    assert.equal(err.status, 503);
+    assert.match(err.message, /Could not reach Khalti/);
   });
 });

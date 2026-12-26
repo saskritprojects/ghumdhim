@@ -6,7 +6,7 @@ import { scoreDestinations } from './scoreDestinations.js';
 import { checkFeasibility } from './feasibility.js';
 import { optimizeRoute } from './routeOptimize.js';
 import { generateItinerary } from './generateItinerary.js';
-import { publicListingFilter } from '../../utils/listingFilter.js';
+import { publicListingFilter, publicHotelFilter } from '../../utils/listingFilter.js';
 import {
   enrichDestinationRecommendations,
   enrichItineraryDays,
@@ -18,9 +18,22 @@ import {
 export async function recommend(prefs = {}, options = {}) {
   const destinations = await Destination.find({}).lean();
   const scored = await scoreDestinations(destinations, prefs);
-  const top = scored.slice(0, 8);
+  const preferred = (prefs.destinationIds || []).map(String);
+  const ranked = preferred.length
+    ? [
+        ...scored.filter((row) => preferred.includes(String(row.destination))),
+        ...scored.filter((row) => !preferred.includes(String(row.destination))),
+      ]
+    : scored;
+  const top = ranked.slice(0, 8);
 
-  const selected = top.slice(0, Math.min(3, top.length)).map((s) => s.destinationDoc);
+  const selected = (
+    preferred.length
+      ? ranked.filter((row) => preferred.includes(String(row.destination)))
+      : top
+  )
+    .slice(0, Math.min(3, preferred.length || top.length))
+    .map((s) => s.destinationDoc);
   const feasibility = checkFeasibility({
     destinations: selected,
     days: prefs.days,
@@ -81,22 +94,36 @@ export async function generate(prefs = {}, options = {}) {
     budgetMode = null,
   } = options;
 
+  const dayCount = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
+  const maxDests = Math.max(1, Math.min(3, dayCount || 3));
+
   let destinations;
   if (destinationIds.length) {
-    destinations = await Destination.find({
+    const found = await Destination.find({
       _id: { $in: destinationIds },
     }).lean();
+    const byId = new Map(found.map((dest) => [String(dest._id), dest]));
+    destinations = destinationIds
+      .map((id) => byId.get(String(id)))
+      .filter(Boolean);
   } else {
     const { recommendations } = await recommend(prefs, { ai: false });
-    const ids = recommendations.slice(0, 3).map((r) => r.destination);
-    destinations = await Destination.find({ _id: { $in: ids } }).lean();
+    const ids = recommendations.slice(0, maxDests).map((r) => r.destination);
+    const found = await Destination.find({ _id: { $in: ids } }).lean();
+    const byId = new Map(found.map((dest) => [String(dest._id), dest]));
+    destinations = ids.map((id) => byId.get(String(id))).filter(Boolean);
+  }
+
+  if (destinations.length > maxDests) {
+    destinations = destinations.slice(0, maxDests);
   }
 
   // Budget mode: prefer cheaper destinations
   if (budgetMode === 'lower' && destinations.length > 1) {
     destinations = [...destinations].sort(
       (a, b) =>
-        (a.estimatedDailyBudget || 5000) - (b.estimatedDailyBudget || 5000)
+        (Number(a.estimatedDailyBudget) || Number.POSITIVE_INFINITY) -
+        (Number(b.estimatedDailyBudget) || Number.POSITIVE_INFINITY)
     );
   }
 
@@ -107,8 +134,12 @@ export async function generate(prefs = {}, options = {}) {
       prefs
     );
     destinations = scored
-      .slice(0, Math.min(3, scored.length))
+      .slice(0, Math.min(maxDests, scored.length))
       .map((s) => s.destinationDoc);
+  }
+
+  if (destinations.length > maxDests) {
+    destinations = destinations.slice(0, maxDests);
   }
 
   const ordered = optimizeRoute(destinations);
@@ -121,7 +152,7 @@ export async function generate(prefs = {}, options = {}) {
   const destNames = ordered.map((d) => d.name);
   const [hotels, activities, festivals] = await Promise.all([
     Hotel.find(
-      publicListingFilter({ destination: { $in: destNames } })
+      await publicHotelFilter({ destination: { $in: destNames } })
     )
       .sort({ rating: -1 })
       .limit(20)
@@ -139,7 +170,7 @@ export async function generate(prefs = {}, options = {}) {
 
   const itinerary = generateItinerary({
     destinations: ordered,
-    days: prefs.days || 3,
+    days: prefs.days,
     travellers: prefs.travellers || 1,
     interests: prefs.interests || [],
     budget: prefs.budget || 0,

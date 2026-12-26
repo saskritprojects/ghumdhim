@@ -33,7 +33,7 @@ const perks = [
 export default function HotelSidePanel({ popularDestinations = [] }) {
   return (
     <aside className="space-y-gd-4">
-      <div className="rounded-gd-xl border border-line bg-white p-gd-5">
+      <div className="rounded-gd-xl border border-line bg-panel p-gd-5">
         <h3 className="gd-h4 text-ink">Why book with us</h3>
         <div className="mt-gd-4 space-y-gd-4">
           {perks.map(({ icon: Icon, title, text }) => (
@@ -50,7 +50,7 @@ export default function HotelSidePanel({ popularDestinations = [] }) {
         </div>
       </div>
 
-      <div className="rounded-gd-xl border border-line bg-white p-gd-5">
+      <div className="rounded-gd-xl border border-line bg-panel p-gd-5">
         <h3 className="gd-h4 text-ink">Popular Destinations</h3>
         <div className="mt-gd-4 space-y-gd-3">
           {popularDestinations.slice(0, 4).map((place) => (

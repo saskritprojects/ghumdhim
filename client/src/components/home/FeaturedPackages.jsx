@@ -14,7 +14,8 @@ function packageHighlights(pkg) {
 
 function peopleLabel(pkg, t) {
   if (pkg.people) return t(pkg.people, pkg.people)
-  return t('2–6 travellers', '2–6 travellers')
+  if (pkg.maxTravellers) return `${pkg.maxTravellers} ${t('travellers', 'travellers')}`
+  return ''
 }
 
 export default function FeaturedPackages() {
@@ -56,6 +57,7 @@ export default function FeaturedPackages() {
       <Reveal delay={80} stagger className="gd-grid-cards gd-grid-cards-3">
         {packages.map((pkg) => {
           const highlights = pkg.highlights || packageHighlights(pkg)
+          const travellers = peopleLabel(pkg, t)
           const dCount = pkg.durationDays || 3
           const nCount = Math.max(1, dCount - 1)
           const days =
@@ -94,10 +96,12 @@ export default function FeaturedPackages() {
                     <CalendarDays className="h-3.5 w-3.5 text-brand" />
                     {days}
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5 text-brand" />
-                    {peopleLabel(pkg, t)}
-                  </span>
+                  {travellers ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-brand" />
+                      {travellers}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="mt-gd-4 flex items-center justify-between border-t border-line pt-gd-4">
                   <p className="gd-body-sm font-bold text-ink">

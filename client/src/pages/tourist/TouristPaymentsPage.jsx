@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import { bookingDisplayName, bookingTypeLabel } from '../../utils/bookingDisplayName'
 import {
   hasInvoice,
   invoiceLabel,
@@ -45,14 +46,7 @@ function formatWhen(value) {
 }
 
 function listingName(b) {
-  return (
-    b.title ||
-    b.hotel?.name ||
-    b.guide?.name ||
-    b.activity?.name ||
-    b.package?.name ||
-    `${b.type || 'booking'}`
-  )
+  return bookingDisplayName(b)
 }
 
 function canPay(b) {
@@ -194,7 +188,7 @@ export default function TouristPaymentsPage() {
                   <div>
                     <h2>{listingName(booking)}</h2>
                     <p>
-                      {booking.type} · {booking.status} · {invoiceLabel(booking)}
+                      {bookingTypeLabel(booking.type)} · {booking.status} · {invoiceLabel(booking)}
                     </p>
                     {refundNote(booking) ? (
                       <p className="gd-paymgmt-meta">{refundNote(booking)}</p>

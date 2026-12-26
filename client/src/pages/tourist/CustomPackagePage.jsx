@@ -62,9 +62,9 @@ export default function CustomPackagePage() {
     hotelId: '',
     guideId: '',
     activityIds: [],
-    days: '4',
-    travellers: '2',
-    budget: '50000',
+    days: '',
+    travellers: '',
+    budget: '',
     title: '',
     groupNotes: '',
   })
@@ -133,7 +133,7 @@ export default function CustomPackagePage() {
     }))
   }
 
-  const days = Number(form.days) || 1
+  const days = Number(form.days) || 0
   const hotelNight = selectedHotel?.pricePerNight || 0
   const guideDay = selectedGuide?.pricePerDay || selectedGuide?.dailyRate || 0
   const activityCost = selectedActs.reduce((s, a) => s + (a.price || 0), 0)
@@ -350,7 +350,11 @@ export default function CustomPackagePage() {
                       key={idOf(g)}
                       item={g}
                       selected={form.guideId === idOf(g)}
-                      price={`NPR ${Number(g.pricePerDay || g.dailyRate || 0).toLocaleString()}/day`}
+                      price={
+                        Number(g.pricePerDay || g.dailyRate) > 0
+                          ? `NPR ${Number(g.pricePerDay || g.dailyRate).toLocaleString()}/day`
+                          : 'Rate not listed'
+                      }
                       onClick={() =>
                         setForm((p) => ({ ...p, guideId: idOf(g) }))
                       }

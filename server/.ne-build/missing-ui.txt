@@ -1,0 +1,65 @@
+, error:	context\ToastContext.jsx
+, info:	context\ToastContext.jsx
+, we sent password reset instructions. The link expires in 1 hour.	pages\ForgotPasswordPage.jsx
+( // eslint-disable-next-line react/no-array-index-key	components\trips\FestivalMiniCalendar.jsx
+) : !day ? (	pages\tourist\TripDetailPage.jsx
+) : !items.length ? (	pages\tourist\TouristPaymentsPage.jsx
+) : ( // eslint-disable-next-line react/no-array-index-key	components\trips\FestivalMiniCalendar.jsx
+) : done ? (	pages\ResetPasswordPage.jsx
+) : error ? (	components\dashboard\LiveWeatherSection.jsx
+) : hasCoords ? (	pages\ActivityDetailPage.jsx
+) : hasPlaceCoords ? (	components\destinations\DestinationDetailSidebar.jsx
+) : hotel.propertyType ? (	components\hotels\HotelCard.jsx
+) : refunded ? (	pages\tourist\BookingPaymentPage.jsx
+) : travel ? (	components\destinations\DestinationDetailSidebar.jsx
+) : travelEta ? (	pages\ActivityDetailPage.jsx
+) return (	components\ui\Select.jsx
+) return to ?	components\destinations\DestinationDetailHero.jsx
+['confirmed', 'pending', 'accepted', 'upcoming'].includes( String(b.status).toLowerCase() ) ).length, [bookings] ) return (	pages\tourist\TouristAnalyticsPage.jsx
+['confirmed', 'pending', 'accepted'].includes(String(b.status).toLowerCase())).length, [bookings] ) return (	pages\tourist\TouristDashboard.jsx
+[Number(m.lat), Number(m.lng)]) : [] return (	components\maps\TripMap.jsx
+/ day	pages\GuideDetailPage.jsx
+/ person	pages\ActivityDetailPage.jsx
+/person	pages\provider\ProviderDashboard.jsx
+/tourist or https://…	pages\admin\AdminAnnouncementsPage.jsx
++ Add First Experience	pages\provider\ProviderDashboard.jsx
++ Add First Room	pages\hotel\HotelDashboard.jsx
+0 ? Math.round((val / displayTotal) * 100) : 0 return (	components\dashboard\DashCharts.jsx
+0) if (!filtered.length) return	components\dashboard\DashCharts.jsx
+1 return (	components\destinations\DestinationDetailHero.jsx
+Become Nepal’s go-to companion for exploring and experiencing.	components\contact\ContactAboutSection.jsx
+Connect with verified local guides who know Nepal’s trails, culture, and hidden stories — so every journey feels personal.	components\guides\GuidesHero.jsx
+d.value)) return (	components\dashboard\DashCharts.jsx
+d[valueKey])) return (	components\admin\AdminCharts.jsx
+day	pages\tourist\CalendarPage.jsx
+Discover Nepal’s most loved places — from lakeside cities to Himalayan trails.	components\home\PopularDestinations.jsx
+Editing is on. Change this day’s stops, then save. Confirm when the plan is ready.	pages\tourist\TripDetailPage.jsx
+en	pages\tourist\CalendarPage.jsx
+event	pages\tourist\CalendarPage.jsx
+GD-1001	pages\TicketDetailPage.jsx
+Guide\nSafety gear\nHotel pickup	pages\provider\ProviderActivitiesPage.jsx
+item.selected).length return (	pages\admin\AdminHomeContentPage.jsx
+Itinerary highlights and what’s included	pages\provider\ProviderPackagesPage.jsx
+Khalti did not return a payment link	pages\hotel\HotelOffersPage.jsx
+Need a trip that doesn't exist yet?	components\packages\CustomTripBanner.jsx
+new Date(prev.getFullYear(), prev.getMonth() + delta, 1)) return (	pages\guide\GuideAvailabilityPage.jsx
+No hotel — I'll arrange stay	pages\tourist\CustomPackagePage.jsx
+np	pages\tourist\CalendarPage.jsx
+occupancy	pages\hotel\HotelDashboard.jsx
+optional	components\bookings\ActivityBookingModal.jsx
+Personal expenses\nTravel insurance\nTips	pages\provider\ProviderActivitiesPage.jsx
+Reach us anytime — we're happy to help with bookings, itineraries and travel questions.	components\contact\ContactInfo.jsx
+return	components\auth\ProtectedRoute.jsx
+specialday	pages\tourist\CalendarPage.jsx
+Sunrise viewpoint stop\nGuided village walk\nPhoto time at the lake	pages\provider\ProviderActivitiesPage.jsx
+Tell us your dates, pace, and must-sees — we'll shape a custom Nepal itinerary around you.	components\packages\CustomTripBanner.jsx
+tithi	pages\tourist\CalendarPage.jsx
+Travel with verified local guides who know Nepal’s trails, culture and stories.	components\home\RecommendedGuides.jsx
+unsaved	pages\tourist\TripDetailPage.jsx
+We’re Here to Help!	components\contact\ContactHero.jsx
+You haven't listed any rooms yet. Add your rooms to start receiving guest bookings.	pages\hotel\HotelDashboard.jsx
+You will continue to Khalti’s secure payment page. By paying, you agree to the booking’s cancellation policy.	pages\tourist\BookingPaymentPage.jsx
+You're subscribed	components\destinations\NewsletterBanner.jsx
+you@email.com	components\home\ContactSection.jsx
+you@example.com	pages\LoginPage.jsx
+zonedParts(now, timeZone), [now, timeZone]) return (	components\dashboard\DashboardDateBadge.jsx

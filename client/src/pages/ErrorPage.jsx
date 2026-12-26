@@ -6,7 +6,7 @@ import PropTypes from 'prop-types'
 export default function ErrorPage({ title = 'Something went wrong' }) {
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-gd-10">
-      <div className="w-full max-w-xl rounded-gd-2xl border border-line bg-white/80 p-gd-6 text-center shadow-gd-card backdrop-blur-[2px]">
+      <div className="w-full max-w-xl rounded-gd-2xl border border-line bg-panel/80 p-gd-6 text-center shadow-gd-card backdrop-blur-[2px]">
         <div className="flex items-center justify-center gap-3">
           <img
             src={logo}

@@ -6,12 +6,14 @@ import Reveal from '../ui/Reveal'
 import SectionHeader from './SectionHeader'
 import { useLanguage } from '../../context/LanguageContext'
 import { resolveApiUrl } from '../../utils/api'
+import { hasPublicRating, publicRatingLabel } from '../../utils/ratings'
+import AvatarImage from '../ui/AvatarImage'
 
 function languageLabel(languages, t) {
   if (Array.isArray(languages)) {
     return languages.map((l) => t(l, l)).join(', ')
   }
-  if (!languages) return `${t('English', 'English')}, ${t('Nepali', 'Nepali')}`
+  if (!languages) return ''
   return t(languages, languages)
 }
 
@@ -59,9 +61,9 @@ export default function RecommendedGuides() {
             className="gd-card-border block"
           >
             <div className="flex items-center gap-gd-3">
-              <img
+              <AvatarImage
                 src={guide.image}
-                alt={guide.name}
+                name={guide.name}
                 className="h-14 w-14 rounded-full object-cover"
               />
               <div>
@@ -80,8 +82,14 @@ export default function RecommendedGuides() {
             </p>
             <div className="mt-gd-4 flex items-center justify-between border-t border-line pt-gd-3">
               <span className="gd-body-sm inline-flex items-center gap-1 font-bold text-ink">
-                <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
-                {tNumber(guide.rating)}
+                {hasPublicRating(guide) ? (
+                  <>
+                    <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
+                    {tNumber(publicRatingLabel(guide))}
+                  </>
+                ) : (
+                  t('No reviews yet', 'No reviews yet')
+                )}
               </span>
               <span className="gd-body-sm font-semibold text-brand">
                 {guide.dailyRate ? `${tMoney(guide.dailyRate)}${t('/day', '/day')}` : (guide.rate || '')}

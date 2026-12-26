@@ -20,7 +20,7 @@ export default function AboutPreview() {
             className="h-[340px] w-full object-cover sm:h-[400px]"
           />
           <div className="absolute inset-0 bg-gradient-to-tr from-[#1a2433]/55 via-transparent to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 rounded-gd-xl bg-white/95 p-gd-4 backdrop-blur">
+          <div className="absolute bottom-5 left-5 right-5 rounded-gd-xl bg-panel/95 p-gd-4 backdrop-blur">
             <BrandWordmark size="md" />
             <p className="gd-body-sm mt-gd-1 text-muted">
               {t(

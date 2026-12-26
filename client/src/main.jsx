@@ -11,6 +11,8 @@ import { LanguageProvider } from './context/LanguageContext.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import CookieConsent from './components/CookieConsent.jsx'
 import App from './App.jsx'
+import AccountLiveBridge from './components/AccountLiveBridge.jsx'
+import NepaliDomBridge from './components/NepaliDomBridge.jsx'
 import './index.css'
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -36,6 +38,8 @@ createRoot(document.getElementById('root')).render(
               <AuthProvider>
                 <LocationProvider>
                   <SafeGoogleOAuth>
+                    <AccountLiveBridge />
+                    <NepaliDomBridge />
                     <App />
                   </SafeGoogleOAuth>
                   {/* Outside Google provider so the popup still works if OAuth is blocked */}

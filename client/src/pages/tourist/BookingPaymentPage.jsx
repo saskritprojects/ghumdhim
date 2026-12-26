@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { startKhaltiPayment } from '../../utils/khaltiPay'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 
 function money(value) {
   return `NPR ${Number(value || 0).toLocaleString()}`
@@ -106,7 +107,7 @@ export default function BookingPaymentPage() {
             <ReceiptText size={18} />
             <div>
               <span>{booking.type || 'booking'}</span>
-              <h2>{booking.title || 'GhumDhim booking'}</h2>
+              <h2>{bookingDisplayName(booking)}</h2>
             </div>
           </div>
 

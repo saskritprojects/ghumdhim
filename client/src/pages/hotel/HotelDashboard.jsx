@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
   ChevronRight,
   BedDouble,
   TrendingUp,
-  DollarSign,
+  Banknote,
   Building2,
   Sparkles,
   CheckCircle2,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
+import { formatDashboardSideWhen } from '../../utils/dashboardWhen'
 import { DashboardDonutChart, DashboardBarChart } from '../../components/dashboard/DashCharts'
+import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 import chatbotIcon from '../../assets/chatbot.png'
 
 
@@ -69,14 +72,11 @@ export default function HotelDashboard() {
   }, [token])
 
   const occupancyPct = useMemo(() => {
-    if (analytics?.occupancy != null) return Math.min(100, Number(analytics.occupancy))
-    const confirmed = Number(analytics?.confirmed) || bookings.filter(b => ['confirmed', 'checked_in', 'completed'].includes(String(b.status || '').toLowerCase())).length || 0
-    const total = Number(analytics?.totalBookings) || bookings.length || 0
-    if (!total) return 0
-    return Math.min(100, Math.round((confirmed / total) * 100))
-  }, [analytics, bookings])
+    if (analytics?.occupancy == null) return null
+    return Math.min(100, Number(analytics.occupancy))
+  }, [analytics])
 
-  const occupancyLabel = `${occupancyPct}%`
+  const occupancyLabel = occupancyPct == null ? '—' : `${occupancyPct}%`
 
   const pending = bookings.filter((b) =>
     ['pending', 'requested'].includes(String(b.status || '').toLowerCase())
@@ -131,23 +131,8 @@ export default function HotelDashboard() {
         return { label, value: Number(row.count) || 0, revenue: Number(row.revenue) || 0 }
       })
     }
-    return [
-      { label: 'Oct', value: bookings.length ? 1 : 0 },
-      { label: 'Nov', value: 0 },
-      { label: 'Dec', value: 0 },
-      { label: 'Jan', value: 0 },
-      { label: 'Feb', value: 0 },
-      { label: 'Mar', value: 0 },
-    ]
-  }, [analytics, bookings.length])
-
-  const dateParts = useMemo(() => {
-    const d = new Date()
-    const dayName = d.toLocaleDateString(undefined, { weekday: 'long' })
-    const dayNum = d.toLocaleDateString(undefined, { day: 'numeric' })
-    const monthName = d.toLocaleDateString(undefined, { month: 'long' })
-    return { dayName, dayNum, monthName }
-  }, [])
+    return []
+  }, [analytics])
 
   return (
     <div className="gd-htl-dash">
@@ -155,13 +140,7 @@ export default function HotelDashboard() {
       <section className="gd-tdash-hello">
         {/* Top: Sharp rectangular date badge */}
         <div className="gd-tdash-hello-top">
-          <div className="gd-tdash-date-badge" title="Today">
-            <span className="gd-tdash-date-fg">
-              <span className="gd-tdash-date-green">{dateParts.dayName}</span>
-              <span className="gd-tdash-date-green">{dateParts.dayNum}</span>
-              <span className="gd-tdash-date-blue">{dateParts.monthName}</span>
-            </span>
-          </div>
+          <DashboardDateBadge />
         </div>
 
         {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
@@ -256,7 +235,7 @@ export default function HotelDashboard() {
             <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : fmtMoney(revenue)}</b>
             <small>Total Revenue</small>
           </div>
-          <i><DollarSign className="h-4 w-4" /></i>
+          <i><Banknote className="h-4 w-4" /></i>
         </div>
       </div>
 
@@ -284,7 +263,7 @@ export default function HotelDashboard() {
             <div className="gd-htl-card-head">
               <div>
                 <h3>Occupancy Rate</h3>
-                <p>Confirmed bookings ratio</p>
+                <p>Room-nights booked in the last 30 days</p>
               </div>
             </div>
             <div className="gd-htl-chart-body flex flex-col justify-center gap-2">
@@ -380,7 +359,11 @@ export default function HotelDashboard() {
                   </div>
                   <div className="gd-htl-dash-room-info">
                     <h4>{r.name || r.title || `Room #${idx + 1}`}</h4>
-                    <p>{r.type || 'Standard Room'} · {r.capacity || r.maxGuests || 2} Guests max</p>
+                    <p>
+                      {[r.type || r.name, (r.capacity || r.maxGuests) ? `${r.capacity || r.maxGuests} guests max` : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
                   </div>
                 </Link>
               )
@@ -402,7 +385,12 @@ export default function HotelDashboard() {
             <p className="gd-ops-empty">No reservations received yet. They will appear here in real time.</p>
           ) : (
             <ul className="gd-htl-dash-list">
-              {recent.map((b) => (
+              {recent.map((b) => {
+                const when = formatDashboardSideWhen(
+                  b.checkIn || b.startDate || b.date,
+                  b.createdAt
+                )
+                return (
                 <li key={b.id || b._id}>
                   <span className="gd-htl-dash-guest-avatar">
                     {(b.guestName || b.tourist?.name || 'G').charAt(0).toUpperCase()}
@@ -412,19 +400,21 @@ export default function HotelDashboard() {
                       {b.guestName || b.tourist?.name || b.touristName || b.title || 'Guest'}
                     </strong>
                     <small className="gd-htl-dash-guest-sub">
-                      {b.roomName || b.type || 'Room booking'} · {String(b.status || 'pending').replace(/_/g, ' ')}
+                      {bookingDisplayName(b)} · {String(b.status || 'pending').replace(/_/g, ' ')}
                     </small>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <time className="block text-xs opacity-70">
-                      {String(b.checkIn || b.startDate || b.date || '').slice(0, 10) || '—'}
+                    <time className="gd-htl-dash-when">
+                      <span>{when.date}</span>
+                      {when.time ? <span>{when.time}</span> : null}
                     </time>
                     <span className="gd-htl-dash-status-pill" data-status={b.status}>
                       {b.status || 'pending'}
                     </span>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </section>
@@ -455,7 +445,7 @@ export default function HotelDashboard() {
               </span>
               <ChevronRight className="h-3.5 w-3.5 opacity-60" />
             </Link>
-            <Link to="/hotel/policy">
+            <Link to="/hotel/profile">
               <span className="gd-htl-action-label">
                 <span className="gd-htl-action-icon is-amber">
                   <FileText size={15} />
@@ -489,14 +479,16 @@ export default function HotelDashboard() {
   )
 }
 
-function HotelRing({ pct = 0 }) {
+function HotelRing({ pct = null }) {
   const size = 130
   const strokeWidth = 10
   const r = (size - strokeWidth) / 2
   const circ = 2 * Math.PI * r
-  const dash = ((Math.min(pct, 100) / 100) * circ).toFixed(2)
+  const hasPct = pct != null && Number.isFinite(Number(pct))
+  const value = hasPct ? Math.min(Number(pct), 100) : 0
+  const dash = ((value / 100) * circ).toFixed(2)
   const cx = size / 2, cy = size / 2
-  const color = pct >= 70 ? '#10b981' : pct >= 40 ? '#f59e0b' : '#3b82f6'
+  const color = !hasPct ? '#94a3b8' : value >= 70 ? '#10b981' : value >= 40 ? '#f59e0b' : '#3b82f6'
   return (
     <div className="gd-htl-ring-wrap">
       <svg width={size} height={size} role="img" aria-label="Occupancy ring" className="gd-htl-ring-svg">
@@ -514,7 +506,7 @@ function HotelRing({ pct = 0 }) {
           style={{ transition: 'stroke-dasharray 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
         />
         <text x={cx} y={cy - 2} textAnchor="middle" className="gd-htl-ring-val" style={{ fill: color }}>
-          {pct}%
+          {hasPct ? `${value}%` : '—'}
         </text>
         <text x={cx} y={cy + 15} textAnchor="middle" className="gd-htl-ring-sub">
           occupancy

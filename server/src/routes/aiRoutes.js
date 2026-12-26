@@ -32,6 +32,7 @@ router.post('/chat', optionalAuth, async (req, res) => {
     const result = await assistant.chat({
       message: req.body.message,
       context: req.body.context || {},
+      history: Array.isArray(req.body.history) ? req.body.history : [],
     });
     res.json({ ...result, provider: result.provider || assistant.name });
   } catch (error) {

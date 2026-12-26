@@ -43,7 +43,7 @@ export default function DestinationGrid({
               type="button"
               aria-label="Grid view"
               onClick={() => onViewChange('grid')}
-              className={`p-2 ${view === 'grid' ? 'bg-brand text-white' : 'bg-white text-muted'}`}
+              className={`p-2 ${view === 'grid' ? 'bg-brand text-white' : 'bg-panel text-muted'}`}
             >
               <LayoutGrid className="h-4 w-4" />
             </button>
@@ -51,7 +51,7 @@ export default function DestinationGrid({
               type="button"
               aria-label="List view"
               onClick={() => onViewChange('list')}
-              className={`p-2 ${view === 'list' ? 'bg-brand text-white' : 'bg-white text-muted'}`}
+              className={`p-2 ${view === 'list' ? 'bg-brand text-white' : 'bg-panel text-muted'}`}
             >
               <List className="h-4 w-4" />
             </button>
@@ -69,7 +69,7 @@ export default function DestinationGrid({
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-gd-xl border border-line bg-white p-gd-10 text-center">
+        <div className="rounded-gd-xl border border-line bg-panel p-gd-10 text-center">
           <p className="gd-h4 text-ink">No destinations found</p>
           <p className="gd-body-sm mt-gd-2 text-muted">
             Try adjusting your search or filters.

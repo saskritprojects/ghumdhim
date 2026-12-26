@@ -13,7 +13,6 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch, downloadAuthenticatedFile } from '../../utils/api'
 import { cacheTripOffline, readTripOffline } from '../../utils/tripOffline'
-import TripMap from '../../components/maps/TripMap'
 import FestivalMiniCalendar from '../../components/trips/FestivalMiniCalendar'
 import { EmptyState } from '../../components/dashboard/DashPrimitives'
 import Select from '../../components/ui/Select'
@@ -39,6 +38,85 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function formatHopDuration(km) {
+  if (!(km > 0)) return 'same stop'
+  let minutes
+  if (km < 2.5) minutes = Math.max(8, Math.round((km / 4.5) * 60))
+  else if (km < 20) minutes = Math.max(12, Math.round((km / 25) * 60 + 6))
+  else minutes = Math.max(30, Math.round((km / 40) * 60))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours}h ${rest}m` : `${hours}h`
+}
+
+function dayPlaceName(day) {
+  return day?.destinationName || day?.destination?.name || ''
+}
+
+function dayItemsTotal(day) {
+  return (day?.items || []).reduce(
+    (sum, item) => sum + (Number(item.cost) || 0),
+    0
+  )
+}
+
+function withDayBudget(day) {
+  return { ...day, dayBudget: Math.round(dayItemsTotal(day)) }
+}
+
+function estimateTransportCostNpr(km, travellers = 1) {
+  if (!Number.isFinite(km) || km <= 0) return 0
+  const people = Math.max(1, Number(travellers) || 1)
+  const perPerson = km < 8 ? 400 : Math.max(500, Math.round(km * 12))
+  return perPerson * people
+}
+
+function hydrateTripDays(trip) {
+  const travellers = trip?.travellersCount || trip?.prefs?.travellers || 1
+  const days = (trip?.days || []).map((d) => ({
+    ...d,
+    destinationName: dayPlaceName(d),
+  }))
+  const transportAlreadyPriced = days.some((day) =>
+    (day.items || []).some(
+      (item) =>
+        (item.type === 'transport' || item.type === 'travel') &&
+        Number(item.cost) > 0
+    )
+  )
+  let prevPoint = null
+  const nextDays = days.map((day) => {
+    const items = (day.items || []).map((item) => {
+      const next = { ...item }
+      if (
+        !transportAlreadyPriced &&
+        (item.type === 'transport' || item.type === 'travel') &&
+        !(Number(item.cost) > 0) &&
+        prevPoint &&
+        item.lat != null &&
+        item.lng != null
+      ) {
+        next.cost = estimateTransportCostNpr(
+          haversineKm(
+            Number(prevPoint.lat),
+            Number(prevPoint.lng),
+            Number(item.lat),
+            Number(item.lng)
+          ),
+          travellers
+        )
+      }
+      if (item.lat != null && item.lng != null) {
+        prevPoint = item
+      }
+      return next
+    })
+    return withDayBudget({ ...day, items })
+  })
+  return { ...trip, days: nextDays }
 }
 
 function blankItem() {
@@ -74,8 +152,6 @@ export default function TripDetailPage() {
   const [weather, setWeather] = useState(null)
   const [festivals, setFestivals] = useState([])
   const [festivalDayPick, setFestivalDayPick] = useState({})
-  const [mapDay, setMapDay] = useState('all')
-  const [viewMode, setViewMode] = useState('list')
   const [dirty, setDirty] = useState(false)
   const [activeDay, setActiveDay] = useState(0)
   const [pouch, setPouch] = useState('field')
@@ -89,7 +165,8 @@ export default function TripDetailPage() {
       const { ok, data } = await apiFetch(`/api/trips/${id}`, { token })
       if (cancelled) return
       if (ok) {
-        const t = data?.trip || data
+        const raw = data?.trip || data
+        const t = raw ? hydrateTripDays(raw) : raw
         setTrip(t)
         setTitle(t?.title || '')
         cacheTripOffline(t)
@@ -114,8 +191,9 @@ export default function TripDetailPage() {
       } else {
         const cached = readTripOffline(id)
         if (cached) {
-          setTrip(cached)
-          setTitle(cached?.title || '')
+          const hydrated = hydrateTripDays(cached)
+          setTrip(hydrated)
+          setTitle(hydrated?.title || '')
           setOfflineMode(true)
           setBudget(
             String(cached?.prefs?.budget ?? cached?.estimatedCosts?.total ?? '')
@@ -153,33 +231,22 @@ export default function TripDetailPage() {
   const day = days[dayIndex]
   const dayKey = day ? String(day.dayNumber ?? dayIndex) : '0'
 
-  const markers = useMemo(() => {
-    const list = []
-    days.forEach((day, i) => {
-      const dayNumber = day.dayNumber || i + 1
-      ;(day.items || []).forEach((item, j) => {
+  const firstStop = useMemo(() => {
+    for (const dayItem of days) {
+      for (const item of dayItem.items || []) {
         if (item.lat != null && item.lng != null) {
-          list.push({
-            id: `${i}-${j}`,
-            lat: item.lat,
-            lng: item.lng,
-            label: item.title || `Day ${dayNumber}`,
-            dayNumber,
-          })
+          return item
         }
-      })
-    })
-    return list
+      }
+    }
+    return null
   }, [days])
-
-  const filteredMarkers = useMemo(() => {
-    if (mapDay == null || mapDay === 'all') return markers
-    return markers.filter((m) => Number(m.dayNumber) === Number(mapDay))
-  }, [markers, mapDay])
 
   const transportHops = useMemo(() => {
     const hops = []
-    const points = filteredMarkers.length > 1 ? filteredMarkers : markers
+    const points = [...(day?.items || [])]
+      .filter((item) => item.lat != null && item.lng != null)
+      .sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')))
     for (let i = 0; i < points.length - 1; i += 1) {
       const a = points[i]
       const b = points[i + 1]
@@ -189,36 +256,43 @@ export default function TripDetailPage() {
         Number(b.lat),
         Number(b.lng)
       )
-      if (!Number.isFinite(km)) continue
+      if (!Number.isFinite(km) || km < 0.05) continue
       hops.push({
-        from: a.label,
-        to: b.label,
+        from: a.title || 'Stop',
+        to: b.title || 'Stop',
         km: Math.round(km * 10) / 10,
-        hours: Math.round((km / 40) * 10) / 10,
+        duration: formatHopDuration(km),
       })
     }
     return hops
-  }, [filteredMarkers, markers])
+  }, [day])
 
   useEffect(() => {
     if (!trip || offlineMode) return undefined
     let cancelled = false
     async function loadMeta() {
-      const marker = markers[0]
       const dest = trip.destinations?.[0]
       const lat =
-        marker?.lat ??
+        firstStop?.lat ??
         dest?.latitude ??
         (typeof dest === 'object' ? dest.latitude : null)
       const lng =
-        marker?.lng ??
+        firstStop?.lng ??
         dest?.longitude ??
         (typeof dest === 'object' ? dest.longitude : null)
 
-      if (lat != null && lng != null) {
-        const { ok, data } = await apiFetch(
-          `/api/weather?lat=${lat}&lng=${lng}`
-        )
+      const placeName =
+        (typeof dest === 'object' ? dest.name : dest) ||
+        firstStop?.location ||
+        ''
+      if ((lat != null && lng != null) || placeName) {
+        const params = new URLSearchParams()
+        if (lat != null && lng != null) {
+          params.set('lat', String(lat))
+          params.set('lng', String(lng))
+        }
+        if (placeName) params.set('place', String(placeName))
+        const { ok, data } = await apiFetch(`/api/weather?${params}`)
         if (!cancelled && ok) setWeather(data)
       }
 
@@ -236,7 +310,7 @@ export default function TripDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [trip, offlineMode, markers])
+  }, [trip, offlineMode, firstStop])
 
   useEffect(() => {
     if (!weather || offlineMode) return
@@ -248,6 +322,10 @@ export default function TripDetailPage() {
       })
     }
     if (temp != null && temp >= 28) addIfMissing('Sunscreen & hat')
+    if (temp != null && temp <= 8) addIfMissing('Warm layers')
+    const rainChance = Number(weather.daily?.precipitation_probability_max?.[0])
+    if (rainChance >= 50) addIfMissing('Rain jacket')
+    for (const item of weather.packing || []) addIfMissing(item)
   }, [weather, offlineMode])
 
   const markDirty = () => setDirty(true)
@@ -267,7 +345,7 @@ export default function TripDetailPage() {
         if (di !== dayIndex) return day
         const items = [...(day.items || [])]
         items[itemIndex] = { ...items[itemIndex], ...patch }
-        return { ...day, items }
+        return withDayBudget({ ...day, items })
       })
     )
   }
@@ -276,7 +354,7 @@ export default function TripDetailPage() {
     updateDays((daysList) =>
       daysList.map((day, di) =>
         di === dayIndex
-          ? { ...day, items: [...(day.items || []), blankItem()] }
+          ? withDayBudget({ ...day, items: [...(day.items || []), blankItem()] })
           : day
       )
     )
@@ -286,10 +364,10 @@ export default function TripDetailPage() {
     updateDays((daysList) =>
       daysList.map((day, di) => {
         if (di !== dayIndex) return day
-        return {
+        return withDayBudget({
           ...day,
           items: (day.items || []).filter((_, j) => j !== itemIndex),
-        }
+        })
       })
     )
   }
@@ -311,7 +389,6 @@ export default function TripDetailPage() {
       ]
     })
     setActiveDay(nextIndex)
-    setViewMode('list')
   }
 
   const removeDay = (dayIndex) => {
@@ -334,13 +411,7 @@ export default function TripDetailPage() {
   }
 
   const computedTotal = useMemo(() => {
-    return (trip?.days || []).reduce((sum, day) => {
-      const itemsSum = (day.items || []).reduce(
-        (s, item) => s + (Number(item.cost) || 0),
-        0
-      )
-      return sum + (Number(day.dayBudget) || itemsSum)
-    }, 0)
+    return (trip?.days || []).reduce((sum, day) => sum + dayItemsTotal(day), 0)
   }, [trip])
 
   const actualTotal = (trip?.actualExpenses || []).reduce(
@@ -350,7 +421,7 @@ export default function TripDetailPage() {
 
   const remainingBudget = useMemo(() => {
     const prefsBudget = Number(trip?.prefs?.budget ?? budget) || 0
-    const estimated = Number(trip?.estimatedCosts?.total) || computedTotal || 0
+    const estimated = computedTotal || Number(trip?.estimatedCosts?.total) || 0
     if (!prefsBudget) return null
     return prefsBudget - estimated
   }, [trip, budget, computedTotal])
@@ -363,17 +434,19 @@ export default function TripDetailPage() {
       return
     }
     setSaving(true)
-    const nextDays = (trip.days || []).map((d, i) => ({
-      ...d,
-      notes: dayNotes[String(d.dayNumber ?? i)] ?? d.notes ?? '',
-      items: (d.items || [])
-        .map((item) => ({
-          ...item,
-          title: String(item.title || '').trim() || 'Untitled stop',
-          cost: Number(item.cost) || 0,
-        }))
-        .filter((item) => item.title),
-    }))
+    const nextDays = (trip.days || []).map((d, i) =>
+      withDayBudget({
+        ...d,
+        notes: dayNotes[String(d.dayNumber ?? i)] ?? d.notes ?? '',
+        items: (d.items || [])
+          .map((item) => ({
+            ...item,
+            title: String(item.title || '').trim() || 'Untitled stop',
+            cost: Number(item.cost) || 0,
+          }))
+          .filter((item) => item.title),
+      })
+    )
 
     const packingChecklist = packingItems
       .map((p) => ({
@@ -382,9 +455,29 @@ export default function TripDetailPage() {
       }))
       .filter((p) => p.item)
 
+    const costByType = nextDays.reduce(
+      (acc, day) => {
+        for (const item of day.items || []) {
+          const amount = Number(item.cost) || 0
+          if (item.type === 'hotel') acc.hotel += amount
+          else if (item.type === 'activity') acc.activity += amount
+          else if (item.type === 'transport' || item.type === 'travel') {
+            acc.transport += amount
+          } else if (item.type === 'food' || item.type === 'meal') {
+            acc.food += amount
+          } else if (item.type === 'guide') acc.guide += amount
+        }
+        return acc
+      },
+      { hotel: 0, guide: 0, activity: 0, transport: 0, food: 0 }
+    )
     const estimatedCosts = {
       ...(trip.estimatedCosts || {}),
-      total: computedTotal || Number(trip.estimatedCosts?.total) || 0,
+      ...costByType,
+      total:
+        nextDays.reduce((sum, day) => sum + dayItemsTotal(day), 0) ||
+        Number(trip.estimatedCosts?.total) ||
+        0,
     }
 
     const { ok, data } = await apiFetch(`/api/trips/${id}`, {
@@ -440,9 +533,16 @@ export default function TripDetailPage() {
       toast.error(data?.message || 'Regenerate failed')
       return
     }
-    setTrip(data.trip)
-    setTitle(data.trip?.title || '')
-    cacheTripOffline(data.trip)
+    const nextTrip = data.trip ? hydrateTripDays(data.trip) : data.trip
+    setTrip(nextTrip)
+    setTitle(nextTrip?.title || '')
+    const notes = {}
+    ;(nextTrip?.days || []).forEach((d, i) => {
+      notes[String(d.dayNumber ?? i)] = d.notes || ''
+    })
+    setDayNotes(notes)
+    setActiveDay(0)
+    cacheTripOffline(nextTrip)
     setDirty(false)
     toast.success(data.message || 'Itinerary regenerated')
   }
@@ -458,7 +558,7 @@ export default function TripDetailPage() {
       daysList.map((d, i) => {
         const dayNumber = d.dayNumber || i + 1
         if (Number(dayNumber) !== pick) return d
-        return {
+        return withDayBudget({
           ...d,
           items: [
             ...(d.items || []),
@@ -469,7 +569,7 @@ export default function TripDetailPage() {
               cost: 0,
             },
           ],
-        }
+        })
       })
     )
     toast.success(`Added to day ${pick} — save to keep it`)
@@ -570,14 +670,10 @@ export default function TripDetailPage() {
   const dayBudgets = useMemo(
     () =>
       (trip?.days || []).map((day, i) => {
-        const fromItems = (day.items || []).reduce(
-          (s, item) => s + (Number(item.cost) || 0),
-          0
-        )
         return {
           key: String(day.dayNumber ?? i),
           label: `Day ${day.dayNumber || i + 1}`,
-          amount: Number(day.dayBudget) || fromItems,
+          amount: dayItemsTotal(day),
         }
       }),
     [trip]
@@ -694,11 +790,6 @@ export default function TripDetailPage() {
         </div>
       </header>
 
-      {isEditable ? (
-        <p className="gd-log-banner">
-          Editing is on. Change this day’s stops, then save. Confirm when the plan is ready.
-        </p>
-      ) : null}
       {overBudget ? (
         <p className="gd-log-banner is-alert">
           Budget warning: estimate exceeds NPR{' '}
@@ -718,11 +809,10 @@ export default function TripDetailPage() {
               className={`gd-log-ticket ${i === dayIndex ? 'is-on' : ''}`.trim()}
               onClick={() => {
                 setActiveDay(i)
-                setMapDay(n)
               }}
             >
               <b>{String(n).padStart(2, '0')}</b>
-              <span>{d.destinationName || `Day ${n}`}</span>
+              <span>{dayPlaceName(d) || `Day ${n}`}</span>
             </button>
           )
         })}
@@ -743,15 +833,15 @@ export default function TripDetailPage() {
                   ? `Day ${day.dayNumber || dayIndex + 1}`
                   : 'No days yet'}
               </h2>
-              {day && !isEditable && day.destinationName ? (
+              {day && !isEditable && dayPlaceName(day) ? (
                 <p className="inline-flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" />
-                  {day.destinationName}
+                  {dayPlaceName(day)}
                 </p>
               ) : day && isEditable ? (
                 <input
                   className="gd-log-place"
-                  value={day.destinationName || ''}
+                  value={dayPlaceName(day)}
                   onChange={(e) =>
                     updateDayMeta(dayIndex, { destinationName: e.target.value })
                   }
@@ -762,25 +852,6 @@ export default function TripDetailPage() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="gd-log-toggle">
-                <button
-                  type="button"
-                  className={viewMode === 'list' ? 'is-on' : ''}
-                  onClick={() => setViewMode('list')}
-                >
-                  Page
-                </button>
-                <button
-                  type="button"
-                  className={viewMode === 'map' ? 'is-on' : ''}
-                  onClick={() => {
-                    setViewMode('map')
-                    if (day) setMapDay(day.dayNumber || dayIndex + 1)
-                  }}
-                >
-                  Map
-                </button>
-              </div>
               {isEditable && day ? (
                 <button
                   type="button"
@@ -794,42 +865,7 @@ export default function TripDetailPage() {
             </div>
           </div>
 
-          {viewMode === 'map' ? (
-            <div>
-              <div className="gd-log-inline" style={{ marginBottom: 10 }}>
-                <button
-                  type="button"
-                  className={`gd-log-ticket ${mapDay === 'all' ? 'is-on' : ''}`.trim()}
-                  onClick={() => setMapDay('all')}
-                >
-                  <b>All</b>
-                  <span>Route</span>
-                </button>
-                {days.map((d, i) => {
-                  const n = d.dayNumber || i + 1
-                  return (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`gd-log-ticket ${
-                        Number(mapDay) === Number(n) ? 'is-on' : ''
-                      }`.trim()}
-                      onClick={() => setMapDay(n)}
-                    >
-                      <b>{String(n).padStart(2, '0')}</b>
-                      <span>Pins</span>
-                    </button>
-                  )
-                })}
-              </div>
-              <TripMap
-                markers={filteredMarkers}
-                showRoute
-                showUserLocation
-                className="gd-log-map h-80 w-full"
-              />
-            </div>
-          ) : !day ? (
+          {!day ? (
             <div className="gd-log-empty">
               <p>This logbook has no days yet.</p>
               {isEditable ? (
@@ -977,23 +1013,25 @@ export default function TripDetailPage() {
 
           {pouch === 'field' ? (
             <>
-              <h3>Weather</h3>
-              {weather ? (
-                <>
-                  <p>
-                    {weather.current?.temperature_2m != null
-                      ? `${weather.current.temperature_2m}°C`
-                      : '—'}
-                  </p>
-                  <p style={{ color: 'var(--log-muted)', marginTop: 4 }}>
-                    {weather.suggestion || 'Check local conditions before travel.'}
-                  </p>
-                </>
-              ) : (
-                <p style={{ color: 'var(--log-muted)' }}>No reading yet.</p>
-              )}
+              <section className="gd-log-weather">
+                <h3>Weather</h3>
+                {weather ? (
+                  <>
+                    <strong className="gd-log-weather-temp">
+                      {weather.current?.temperature_2m != null
+                        ? `${weather.current.temperature_2m}°C`
+                        : '—'}
+                    </strong>
+                    <p className="gd-log-weather-note">
+                      {weather.suggestion || 'Check local conditions before travel.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="gd-log-weather-empty">No reading yet.</p>
+                )}
+              </section>
 
-              <h3 style={{ marginTop: 18 }}>Festivals</h3>
+              <h3>Festivals</h3>
               <FestivalMiniCalendar
                 festivals={festivalList}
                 days={days}
@@ -1042,29 +1080,23 @@ export default function TripDetailPage() {
               />
 
               {transportHops.length > 0 ? (
-                <>
-                  <h3 style={{ marginTop: 18 }}>Hops</h3>
-                  <ul>
+                <section className="gd-log-hops">
+                  <h3>Hops</h3>
+                  <ul className="gd-log-hops-list">
                     {transportHops.map((hop, i) => (
-                      <li key={`${hop.from}-${hop.to}-${i}`}>
-                        {hop.from} → {hop.to}: ~{hop.km} km · ~{hop.hours}h
+                      <li key={`${hop.from}-${hop.to}-${i}`} className="gd-log-hops-item">
+                        <span className="gd-log-hops-route">
+                          {hop.from} → {hop.to}
+                        </span>
+                        <em className="gd-log-hops-meta">
+                          ~{hop.km} km · ~{hop.duration}
+                        </em>
                       </li>
                     ))}
                   </ul>
-                </>
+                </section>
               ) : null}
 
-              {viewMode === 'list' ? (
-                <div style={{ marginTop: 18 }}>
-                  <h3>Map</h3>
-                  <TripMap
-                    markers={filteredMarkers}
-                    showRoute
-                    showUserLocation
-                    className="gd-log-map h-44 w-full"
-                  />
-                </div>
-              ) : null}
             </>
           ) : null}
 
@@ -1125,30 +1157,32 @@ export default function TripDetailPage() {
           ) : null}
 
           {pouch === 'kit' ? (
-            <>
-              <h3>Packing</h3>
-              <ul>
+            <section className="gd-log-kit">
+              <h3 className="gd-log-kit-title">Packing</h3>
+              <ul className="gd-log-kit-list">
                 {packingItems.length === 0 ? (
-                  <li style={{ color: 'var(--log-muted)' }}>No packing items yet</li>
+                  <li className="gd-log-kit-empty">No packing items yet</li>
                 ) : (
                   packingItems.map((p, i) => (
-                    <li key={`${p.item}-${i}`}>
+                    <li key={`${p.item}-${i}`} className="gd-log-kit-item">
                       <label
-                        className={`gd-log-check ${p.checked ? 'is-done' : ''}`.trim()}
+                        className={`gd-log-kit-check ${p.checked ? 'is-done' : ''}`.trim()}
                       >
                         <input
+                          className="gd-log-kit-box"
                           type="checkbox"
                           checked={!!p.checked}
                           onChange={() => togglePacking(i)}
                         />
-                        {p.item}
+                        <span>{p.item}</span>
                       </label>
                     </li>
                   ))
                 )}
               </ul>
-              <div className="gd-log-inline">
+              <div className="gd-log-kit-add">
                 <input
+                  className="gd-log-kit-input"
                   value={newPacking}
                   onChange={(e) => setNewPacking(e.target.value)}
                   placeholder="Add item"
@@ -1165,20 +1199,21 @@ export default function TripDetailPage() {
               </div>
               {docs.length > 0 ? (
                 <>
-                  <h3 style={{ marginTop: 18 }}>Documents</h3>
-                  <ul>
+                  <h3 className="gd-log-kit-title is-docs">Documents</h3>
+                  <ul className="gd-log-kit-list">
                     {docs.map((d, i) => {
                       const label = d.item || d
                       const checked = typeof d === 'object' ? !!d.checked : false
                       return (
-                        <li key={i}>
-                          <label className="gd-log-check">
+                        <li key={i} className="gd-log-kit-item">
+                          <label className={`gd-log-kit-check ${checked ? 'is-done' : ''}`.trim()}>
                             <input
+                              className="gd-log-kit-box"
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleDoc(i)}
                             />
-                            {label}
+                            <span>{label}</span>
                           </label>
                         </li>
                       )
@@ -1186,7 +1221,7 @@ export default function TripDetailPage() {
                   </ul>
                 </>
               ) : null}
-            </>
+            </section>
           ) : null}
 
           {pouch === 'crew' ? (

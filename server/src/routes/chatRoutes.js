@@ -5,11 +5,14 @@ import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
 import Package from '../models/Package.js';
+import Booking from '../models/Booking.js';
+import User from '../models/User.js';
 import Notification from '../models/Notification.js';
-import { requireAuth, loadUser } from '../utils/auth.js';
+import { requireAuth, loadUser, blockWritesIfSuspended } from '../utils/auth.js';
+import { findOwnHotel } from '../utils/ownerHotel.js';
 
 const router = Router();
-router.use(requireAuth, loadUser);
+router.use(requireAuth, loadUser, blockWritesIfSuspended);
 
 router.get('/conversations', async (req, res) => {
   try {
@@ -34,6 +37,94 @@ router.get('/conversations', async (req, res) => {
 
 router.post('/conversations', async (req, res) => {
   try {
+    if (req.user.role === 'hotel') {
+      const touristId = String(req.body?.touristId || '').trim();
+      if (!touristId) {
+        return res.status(400).json({ message: 'touristId required' });
+      }
+      const tourist = await User.findById(touristId).lean();
+      if (!tourist || tourist.role !== 'tourist') {
+        return res.status(404).json({ message: 'Tourist not found' });
+      }
+      const hotel = await findOwnHotel(req.user._id);
+      if (!hotel) {
+        return res.status(400).json({ message: 'Hotel profile is required to message a tourist' });
+      }
+
+      let conversation = await Conversation.findOne({
+        tourist: tourist._id,
+        provider: req.user._id,
+        hotel: hotel._id,
+      });
+
+      if (!conversation) {
+        const relatedBooking = await Booking.exists({
+          type: 'hotel',
+          tourist: tourist._id,
+          $or: [{ hotel: hotel._id }, { provider: req.user._id }],
+        });
+        if (!relatedBooking) {
+          return res.status(403).json({
+            message: 'You can message a tourist after a booking or an existing chat',
+          });
+        }
+        conversation = await Conversation.create({
+          tourist: tourist._id,
+          provider: req.user._id,
+          providerRole: 'hotel',
+          hotel: hotel._id,
+        });
+      }
+
+      return res.status(201).json({ conversation });
+    }
+
+    if (req.user.role === 'guide') {
+      const touristId = String(req.body?.touristId || '').trim();
+      if (!touristId) {
+        return res.status(400).json({ message: 'touristId required' });
+      }
+      const tourist = await User.findById(touristId).lean();
+      if (!tourist || tourist.role !== 'tourist') {
+        return res.status(404).json({ message: 'Tourist not found' });
+      }
+      const guide = await Guide.findOne({ owner: req.user._id }).sort({
+        createdAt: 1,
+      });
+      if (!guide) {
+        return res.status(400).json({
+          message: 'Guide profile is required to message a tourist',
+        });
+      }
+
+      let conversation = await Conversation.findOne({
+        tourist: tourist._id,
+        provider: req.user._id,
+        guide: guide._id,
+      });
+
+      if (!conversation) {
+        const relatedBooking = await Booking.exists({
+          type: 'guide',
+          tourist: tourist._id,
+          $or: [{ guide: guide._id }, { provider: req.user._id }],
+        });
+        if (!relatedBooking) {
+          return res.status(403).json({
+            message: 'You can message a tourist after a booking or an existing chat',
+          });
+        }
+        conversation = await Conversation.create({
+          tourist: tourist._id,
+          provider: req.user._id,
+          providerRole: 'guide',
+          guide: guide._id,
+        });
+      }
+
+      return res.status(201).json({ conversation });
+    }
+
     if (req.user.role !== 'tourist') {
       return res.status(403).json({ message: 'Tourists start conversations' });
     }

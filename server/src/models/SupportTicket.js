@@ -1,6 +1,14 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 
+const attachmentSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true, trim: true },
+    filename: { type: String, default: '', trim: true },
+  },
+  { _id: false }
+);
+
 const replySchema = new mongoose.Schema(
   {
     author: {
@@ -16,6 +24,7 @@ const replySchema = new mongoose.Schema(
       default: 'user',
     },
     body: { type: String, required: true, trim: true },
+    attachments: { type: [attachmentSchema], default: [] },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
@@ -64,6 +73,7 @@ const supportTicketSchema = new mongoose.Schema(
       default: 'general',
     },
     message: { type: String, required: true, trim: true },
+    attachments: { type: [attachmentSchema], default: [] },
     status: {
       type: String,
       enum: ['open', 'in_progress', 'resolved', 'closed'],

@@ -263,9 +263,11 @@ const destinations = [
 export async function seedDestinations() {
   for (const place of destinations) {
     const enriched = withDefaults(place);
+    // Insert missing catalog rows only. Admin edits (image, gallery, places)
+    // must stay on that destination and must not be reset on restart.
     await Destination.updateOne(
       { slug: place.slug },
-      { $set: enriched },
+      { $setOnInsert: enriched },
       { upsert: true }
     );
   }

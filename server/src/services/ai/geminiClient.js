@@ -38,6 +38,42 @@ export function isGeminiConfigured() {
   return Boolean(getGeminiConfig().apiKey);
 }
 
+/**
+ * Lightweight key/model check. Uses models.get so startup does not
+ * consume generateContent quota.
+ */
+export async function checkGeminiConnection() {
+  const { apiKey, model } = getGeminiConfig();
+  if (!apiKey) return { configured: false, ok: false, model };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}`,
+      {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey },
+        signal: controller.signal,
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+    return {
+      configured: true,
+      ok: Boolean(response.ok && data?.name),
+      model,
+      status: response.status,
+    };
+  } catch {
+    return { configured: true, ok: false, model };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function extractText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return '';
@@ -53,13 +89,22 @@ function pruneWindow(now = Date.now()) {
   }
 }
 
-function cacheKey({ system, user, temperature, maxOutputTokens, json, model }) {
+function cacheKey({
+  system,
+  user,
+  history,
+  temperature,
+  maxOutputTokens,
+  json,
+  model,
+}) {
   return crypto
     .createHash('sha1')
     .update(
       JSON.stringify({
         system,
         user,
+        history: history || [],
         temperature,
         maxOutputTokens,
         json: Boolean(json),
@@ -67,6 +112,36 @@ function cacheKey({ system, user, temperature, maxOutputTokens, json, model }) {
       })
     )
     .digest('hex');
+}
+
+export function normalizeGeminiHistory(history) {
+  if (!Array.isArray(history)) return [];
+
+  const turns = [];
+  for (const item of history.slice(-16)) {
+    const rawRole = String(item?.role || '').toLowerCase();
+    const role =
+      rawRole === 'assistant' || rawRole === 'model'
+        ? 'model'
+        : rawRole === 'user'
+          ? 'user'
+          : null;
+    const text = String(item?.text || item?.content || '')
+      .trim()
+      .slice(0, 4000);
+    if (!role || !text) continue;
+
+    const last = turns[turns.length - 1];
+    if (last?.role === role) {
+      last.parts[0].text = `${last.parts[0].text}\n${text}`.slice(0, 4000);
+    } else {
+      turns.push({ role, parts: [{ text }] });
+    }
+  }
+
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  if (turns.length && turns[turns.length - 1].role === 'user') turns.pop();
+  return turns;
 }
 
 function readCache(key) {
@@ -114,6 +189,7 @@ function releaseSlot() {
 async function runGenerateContent({
   system,
   user,
+  history = [],
   temperature = 0.5,
   maxOutputTokens = 1024,
   json = false,
@@ -125,9 +201,11 @@ async function runGenerateContent({
     throw error;
   }
 
+  const priorTurns = normalizeGeminiHistory(history);
   const key = cacheKey({
     system,
     user,
+    history: priorTurns,
     temperature,
     maxOutputTokens,
     json,
@@ -158,6 +236,7 @@ async function runGenerateContent({
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: String(system || '') }] },
             contents: [
+              ...priorTurns,
               {
                 role: 'user',
                 parts: [{ text: String(user || '') }],

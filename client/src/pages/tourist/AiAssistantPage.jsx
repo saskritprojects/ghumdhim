@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
+import { aiChatHistory } from '../../utils/aiChatHistory'
 import { MarkdownMessage } from '../../utils/markdownMessage'
 import chatbotIcon from '../../assets/chatbot.png'
 
@@ -146,7 +147,7 @@ export default function AiAssistantPage() {
       const { ok, data } = await apiFetch('/api/ai/chat', {
         method: 'POST',
         token,
-        body: { message: text, context },
+        body: { message: text, context, history: aiChatHistory(messages) },
       })
 
       const reply = ok
@@ -168,7 +169,7 @@ export default function AiAssistantPage() {
       setLoading(false)
       inputRef.current?.focus()
     },
-    [context, loading, token]
+    [context, loading, messages, token]
   )
 
   const onSubmit = (e) => {

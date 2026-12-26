@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiFetch } from '../utils/api'
+import { aiChatHistory } from '../utils/aiChatHistory'
 import { MarkdownMessage } from '../utils/markdownMessage'
 import chatbotIcon from '../assets/chatbot.png'
 
@@ -48,15 +49,6 @@ export default function FloatingAiAssistant({ context = {} }) {
   const hiTimeoutRef = useRef(null)
 
   const canUse = isAuthenticated && Boolean(token)
-  const aiHref = useMemo(() => {
-    if (user?.role === 'tourist') return '/tourist/ai'
-    if (user?.role === 'hotel') return '/hotel/ai'
-    if (user?.role === 'guide') return '/guide/ai'
-    if (user?.role === 'activity') return '/provider/ai'
-    return '/contact'
-  }, [user?.role])
-
-  if (user?.role === 'admin') return null
 
   // When widget is closed, show a gentle "Hi" pop-up every 10 seconds.
   // Once user clicks to open, stop the auto "Hi".
@@ -110,7 +102,7 @@ export default function FloatingAiAssistant({ context = {} }) {
     const { ok, data } = await apiFetch('/api/ai/chat', {
       method: 'POST',
       token,
-      body: { message: text, context },
+      body: { message: text, context, history: aiChatHistory(messages) },
     })
 
     const reply =
@@ -125,11 +117,13 @@ export default function FloatingAiAssistant({ context = {} }) {
     setLoading(false)
   }
 
+  if (user?.role === 'admin') return null
+
   return (
     <>
       <div className="fixed bottom-5 right-5 z-50">
         {showHi ? (
-          <div className="mb-2 inline-flex items-center gap-2 rounded-gd-lg border border-line bg-white px-3 py-2 shadow-gd-card animate-pulse">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-gd-lg border border-line bg-panel px-3 py-2 shadow-gd-card animate-pulse">
             <span className="gd-caption font-semibold text-ink">Hi! Need help?</span>
           </div>
         ) : null}
@@ -137,7 +131,7 @@ export default function FloatingAiAssistant({ context = {} }) {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open AI Assistant"
-          className="flex h-14 w-14 items-center justify-center rounded-full border border-line bg-white shadow-gd-card transition hover:border-brand hover:shadow-lg animate-bounce"
+          className="flex h-14 w-14 items-center justify-center rounded-full border border-line bg-panel shadow-gd-card transition hover:border-brand hover:shadow-lg animate-bounce"
           title="AI Assistant"
         >
           <img src={chatbotIcon} alt="" className="h-full w-full object-cover" />
@@ -145,7 +139,7 @@ export default function FloatingAiAssistant({ context = {} }) {
       </div>
 
       {open ? (
-        <div className="fixed bottom-20 right-5 z-50 w-[360px] max-w-[calc(100vw-40px)] h-[420px] overflow-hidden rounded-gd-xl border border-line bg-white shadow-gd-card flex flex-col">
+        <div className="fixed bottom-20 right-5 z-50 w-[360px] max-w-[calc(100vw-40px)] h-[420px] overflow-hidden rounded-gd-xl border border-line bg-panel shadow-gd-card flex flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 shrink-0">
             <div className="flex items-center gap-2">
               <img
@@ -178,16 +172,16 @@ export default function FloatingAiAssistant({ context = {} }) {
               <div className="mt-3 flex gap-2">
                 <Link
                   to="/login"
-                  className="rounded-gd-lg border border-line bg-white px-3 py-2 text-[13px] font-semibold text-ink hover:border-brand hover:text-brand"
+                  className="rounded-gd-lg border border-line bg-panel px-3 py-2 text-[13px] font-semibold text-ink hover:border-brand hover:text-brand"
                 >
                   Login
                 </Link>
                 <Link
-                  to={aiHref}
+                  to="/contact"
                   className="rounded-gd-lg bg-brand px-3 py-2 text-[13px] font-semibold text-white hover:opacity-95"
                   onClick={() => setOpen(false)}
                 >
-                  Open full page
+                  Contact Us
                 </Link>
               </div>
             </div>
@@ -201,7 +195,7 @@ export default function FloatingAiAssistant({ context = {} }) {
               </div>
               <form
                 onSubmit={send}
-                className="border-t border-line px-3 py-3 flex gap-2 shrink-0 bg-white"
+                className="border-t border-line px-3 py-3 flex gap-2 shrink-0 bg-panel"
               >
                 <input
                   value={input}

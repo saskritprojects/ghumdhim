@@ -1,6 +1,59 @@
 /**
  * Rule-based Nepal travel assistant (no external AI required).
+ * Budget answers use live catalog prices when Mongo is available.
  */
+import Hotel from '../../models/Hotel.js';
+import Activity from '../../models/Activity.js';
+import Guide from '../../models/Guide.js';
+import { publicListingFilter, publicHotelFilter } from '../../utils/listingFilter.js';
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+async function catalogBudgetReply() {
+  try {
+    const [hotels, activities, guides] = await Promise.all([
+      Hotel.find(await publicHotelFilter()).select('pricePerNight').lean(),
+      Activity.find(publicListingFilter()).select('price').lean(),
+      Guide.find(publicListingFilter()).select('dailyRate').lean(),
+    ]);
+    const hotelPrices = hotels
+      .map((item) => Number(item.pricePerNight))
+      .filter((n) => n > 0);
+    const activityPrices = activities
+      .map((item) => Number(item.price))
+      .filter((n) => n > 0);
+    const guideRates = guides
+      .map((item) => Number(item.dailyRate))
+      .filter((n) => n > 0);
+    const parts = [];
+    if (hotelPrices.length) {
+      parts.push(
+        `listed hotel nights currently range from NPR ${Math.min(...hotelPrices).toLocaleString()} to NPR ${Math.max(...hotelPrices).toLocaleString()} (median NPR ${median(hotelPrices).toLocaleString()})`
+      );
+    }
+    if (activityPrices.length) {
+      parts.push(
+        `activity prices range from NPR ${Math.min(...activityPrices).toLocaleString()} to NPR ${Math.max(...activityPrices).toLocaleString()} (median NPR ${median(activityPrices).toLocaleString()})`
+      );
+    }
+    if (guideRates.length) {
+      parts.push(
+        `listed guide daily rates range from NPR ${Math.min(...guideRates).toLocaleString()} to NPR ${Math.max(...guideRates).toLocaleString()} (median NPR ${median(guideRates).toLocaleString()})`
+      );
+    }
+    if (!parts.length) {
+      return 'Live catalog prices are not available right now. Open hotel, activity, and guide listings for current rates.';
+    }
+    return `From the current GhumDhim catalog, ${parts.join('; ')}. Transport, permits, and meals depend on your route — check each listing for the exact rate.`;
+  } catch {
+    return 'Live catalog prices are not available right now. Open hotel, activity, and guide listings for current rates.';
+  }
+}
+
 export async function chat({ message, context = {} }) {
   const text = String(message || '').trim();
   const lower = text.toLowerCase();
@@ -26,9 +79,8 @@ export async function chat({ message, context = {} }) {
     reply =
       'Ask me anything about travelling in Nepal — destinations, seasons, budgets, hotels, or guides.';
   } else if (/budget|cost|price|expensive|cheap|npr|rupee/i.test(lower)) {
-    reply =
-      'Nepal trip budgets vary widely. As a rough daily guide (per person): budget/backpacker NPR 3,000–5,000; mid-range NPR 6,000–12,000; comfort/luxury NPR 15,000+. Include transport between cities, permits for treks (e.g. TIMS/ACAP), and a buffer for weather delays. Pokhara and Kathmandu have the widest lodging range; remote trekking areas cost more for food and rooms.';
-    sources.push({ type: 'tip', label: 'Budget planning' });
+    reply = await catalogBudgetReply();
+    sources.push({ type: 'catalog', label: 'Live listing prices' });
   } else if (/trek|trekking|everest|annapurna|langtang|manaslu/i.test(lower)) {
     reply =
       'Popular treks: Annapurna Circuit / Base Camp (varied difficulty, tea-house lodges), Everest Base Camp (higher altitude, fly into Lukla), and Langtang (closer to Kathmandu). Best seasons are usually March–May and September–November. Pack layers, broken-in boots, and altitude awareness — ascend gradually and consider Diamox after consulting a doctor.';

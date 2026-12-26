@@ -1,7 +1,27 @@
 import { Router } from 'express';
 import Package from '../models/Package.js';
+import { withoutPackageReviews } from '../services/reviewStats.js';
+import Booking from '../models/Booking.js';
+import { isPackageAvailable } from '../services/booking/availability.js';
 
 const router = Router();
+
+async function livePriceRange() {
+  const [row] = await Package.aggregate([
+    { $match: { listingStatus: 'approved' } },
+    {
+      $group: {
+        _id: null,
+        min: { $min: '$price' },
+        max: { $max: '$price' },
+      },
+    },
+  ]);
+  return {
+    min: Number.isFinite(row?.min) ? row.min : null,
+    max: Number.isFinite(row?.max) ? row.max : null,
+  };
+}
 
 const TRIP_TYPES = [
   'Adventure',
@@ -27,60 +47,27 @@ function mapPackage(pkg) {
     durationLabel: pkg.durationLabel,
     durationDays: pkg.durationDays,
     price: pkg.price,
-    rating: pkg.rating,
-    reviewCount: pkg.reviewCount,
+    maxTravellers:
+      Number(pkg.maxTravellers) > 0 ? Number(pkg.maxTravellers) : null,
+    rating: 0,
+    reviewCount: 0,
     isPopular: pkg.isPopular,
   };
 }
 
 function mapPackageDetail(pkg) {
-  const days = Math.max(1, Number(pkg.durationDays) || 1);
   const storedItinerary = Array.isArray(pkg.itinerary) ? pkg.itinerary : [];
-  const itinerary =
-    storedItinerary.length > 0
-      ? storedItinerary.map((row, i) => ({
-          day: Number(row.day) || i + 1,
-          title: row.title || `Day ${i + 1}`,
-          summary: row.summary || '',
-        }))
-      : Array.from({ length: Math.min(days, 7) }, (_, i) => ({
-          day: i + 1,
-          title:
-            i === 0
-              ? `Arrival in ${pkg.destination}`
-              : i === days - 1 || i === 6
-                ? 'Departure / wrap-up'
-                : `Explore ${pkg.destination} — Day ${i + 1}`,
-          summary:
-            i === 0
-              ? 'Welcome briefing, settle in, and light orientation around the area.'
-              : 'Guided experiences, free time, and local highlights based on the package theme.',
-        }));
-
-  const defaultInclusions = [
-    'Accommodation as per package',
-    'Selected guided activities',
-    'Airport / local transfers (where applicable)',
-    'Trip coordination support',
-  ];
-  const defaultExclusions = [
-    'International flights',
-    'Travel insurance',
-    'Personal expenses & tips',
-    'Meals not listed in the package',
-  ];
+  const itinerary = storedItinerary.map((row, i) => ({
+    day: Number(row.day) || i + 1,
+    title: row.title || `Day ${i + 1}`,
+    summary: row.summary || '',
+  }));
 
   return {
     ...mapPackage(pkg),
     gallery: [pkg.image],
-    inclusions:
-      Array.isArray(pkg.inclusions) && pkg.inclusions.length
-        ? pkg.inclusions
-        : defaultInclusions,
-    exclusions:
-      Array.isArray(pkg.exclusions) && pkg.exclusions.length
-        ? pkg.exclusions
-        : defaultExclusions,
+    inclusions: Array.isArray(pkg.inclusions) ? pkg.inclusions.filter(Boolean) : [],
+    exclusions: Array.isArray(pkg.exclusions) ? pkg.exclusions.filter(Boolean) : [],
     includedAccommodation: pkg.includedAccommodation || '',
     includedGuide: pkg.includedGuide || '',
     listingStatus: pkg.listingStatus,
@@ -92,6 +79,7 @@ router.get('/:idOrSlug/availability', async (req, res) => {
   try {
     const key = req.params.idOrSlug;
     const startDate = req.query.startDate;
+    const travellers = Number(req.query.travellers) || 1;
     let pkg = null;
     if (/^[a-f\d]{24}$/i.test(key)) {
       pkg = await Package.findOne({
@@ -118,22 +106,27 @@ router.get('/:idOrSlug/availability', async (req, res) => {
         listingStatus: pkg.listingStatus,
       });
     }
-    if (startDate) {
-      const start = new Date(startDate);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (Number.isNaN(start.getTime()) || start < today) {
-        return res.json({
-          available: false,
-          message: 'Start date must be today or later',
-        });
-      }
+    const existing = await Booking.find({
+      type: 'package',
+      package: pkg._id,
+      status: { $nin: ['rejected', 'cancelled'] },
+    }).lean();
+    const avail = isPackageAvailable(pkg, startDate, travellers, existing);
+    if (!avail.ok) {
+      return res.json({
+        available: false,
+        message: avail.reason,
+        remaining: avail.remaining ?? null,
+      });
     }
     res.json({
       available: true,
       message: 'Package is available',
       packageId: pkg._id,
       name: pkg.name,
+      remaining: avail.remaining ?? null,
+      maxTravellers:
+        Number(pkg.maxTravellers) > 0 ? Number(pkg.maxTravellers) : null,
     });
   } catch (error) {
     res.status(500).json({
@@ -285,7 +278,7 @@ router.get('/', async (req, res) => {
           { id: '8-14', label: '8-14 Days' },
           { id: '15+', label: '15+ Days' },
         ],
-        priceRange: { min: 1000, max: 150000 },
+        priceRange: await livePriceRange(),
       },
     });
   } catch (error) {
@@ -317,7 +310,7 @@ router.get('/:slug', async (req, res) => {
     if (!pkg) {
       return res.status(404).json({ message: 'Package not found' });
     }
-    res.json(mapPackageDetail(pkg));
+    res.json(mapPackageDetail(withoutPackageReviews(pkg)));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

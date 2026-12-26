@@ -5,7 +5,7 @@ import logo from '../assets/ghumdhimlogo.png'
 export default function LoadingPage({ message = 'Loading…' }) {
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-gd-10">
-      <div className="w-full max-w-lg rounded-gd-2xl border border-line bg-white/70 p-gd-6 text-center shadow-gd-card backdrop-blur-[2px]">
+      <div className="w-full max-w-lg rounded-gd-2xl border border-line bg-panel/70 p-gd-6 text-center shadow-gd-card backdrop-blur-[2px]">
         <div className="flex items-center justify-center gap-3">
           <img
             src={logo}

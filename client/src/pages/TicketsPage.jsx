@@ -19,7 +19,10 @@ import Select from '../components/ui/Select'
 import { useToast } from '../context/ToastContext'
 import { useAuth } from '../context/AuthContext'
 import { apiFetch } from '../utils/api'
+import { aiChatHistory } from '../utils/aiChatHistory'
 import { MarkdownMessage } from '../utils/markdownMessage'
+import TicketImageField from '../components/support/TicketImageField'
+import { uploadTicketImages } from '../utils/uploadImage'
 
 const CATEGORIES = [
   { value: 'general', label: 'General' },
@@ -62,6 +65,7 @@ export default function TicketsPage() {
   const [loading, setLoading] = useState(false)
   const [trackLoading, setTrackLoading] = useState(false)
   const [created, setCreated] = useState(null)
+  const [ticketImages, setTicketImages] = useState([])
 
   // Chat Support state
   const [chatInput, setChatInput] = useState('')
@@ -107,6 +111,7 @@ export default function TicketsPage() {
         token,
         body: {
           message: text,
+          history: aiChatHistory(chatMessages),
           context: {
             role: user?.role,
             userName: user?.name,
@@ -185,6 +190,17 @@ export default function TicketsPage() {
     if (Object.keys(next).length) return
 
     setLoading(true)
+    let attachments = []
+    try {
+      attachments = await uploadTicketImages(
+        ticketImages,
+        isAuthenticated ? token : undefined
+      )
+    } catch (err) {
+      setLoading(false)
+      toast.error(err.message || 'Could not upload image')
+      return
+    }
     const { ok, data } = await apiFetch('/api/tickets', {
       method: 'POST',
       token: isAuthenticated ? token : undefined,
@@ -195,6 +211,7 @@ export default function TicketsPage() {
         category: form.category,
         priority: form.priority,
         message: form.message.trim(),
+        attachments,
       },
     })
     setLoading(false)
@@ -212,9 +229,12 @@ export default function TicketsPage() {
       name: user?.name || form.name,
       email: user?.email || form.email,
     })
+    setTicketImages([])
     toast.success(
       ticket?.ticketNumber
-        ? `Ticket ${ticket.ticketNumber} created — check your email`
+        ? `Ticket ${ticket.ticketNumber}${
+            ticket.subject ? ` · ${ticket.subject}` : ''
+          } created — check your email`
         : 'Ticket created — check your email'
     )
 
@@ -331,7 +351,7 @@ export default function TicketsPage() {
                     </div>
                   </header>
 
-                  <div className="flex-1 overflow-y-auto space-y-3 p-3 bg-slate-50 border border-slate-200 rounded-gd-lg" style={{ minHeight: '410px', maxHeight: '440px' }} role="log" aria-live="polite">
+                  <div className="flex-1 overflow-y-auto space-y-3 p-3 bg-surface border border-line rounded-gd-lg" style={{ minHeight: '410px', maxHeight: '440px' }} role="log" aria-live="polite">
                     {chatMessages.map((msg) => (
                       <div
                         key={msg.id}
@@ -385,7 +405,7 @@ export default function TicketsPage() {
                           <div className="gd-support-bubble-head">
                             <span>GhumDhim Support Desk</span>
                           </div>
-                          <p className="text-xs text-slate-500 font-semibold animate-pulse">
+                          <p className="text-xs text-muted font-semibold animate-pulse">
                             Analyzing support inquiry and preparing answer…
                           </p>
                         </div>
@@ -400,11 +420,11 @@ export default function TicketsPage() {
                       e.preventDefault()
                       sendChat()
                     }}
-                    className="flex gap-2 mt-3 pt-3 border-t border-slate-200"
+                    className="flex gap-2 mt-3 pt-3 border-t border-line"
                   >
                     <button
                       type="button"
-                      className="p-2.5 border border-line rounded hover:bg-slate-100 text-slate-500"
+                      className="p-2.5 border border-line rounded hover:bg-surface text-muted"
                       onClick={resetChat}
                       title="Reset conversation"
                       aria-label="Reset conversation"
@@ -577,6 +597,11 @@ export default function TicketsPage() {
                         </p>
                       ) : null}
                     </label>
+                    <TicketImageField
+                      files={ticketImages}
+                      onChange={setTicketImages}
+                      disabled={loading}
+                    />
                   </div>
 
                   <Button

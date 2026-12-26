@@ -8,6 +8,7 @@ const rescheduleSchema = new mongoose.Schema(
     newStartDate: { type: Date, default: null },
     newEndDate: { type: Date, default: null },
     newDate: { type: Date, default: null },
+    newTimeSlot: { type: String, default: '' },
     status: {
       type: String,
       enum: ['none', 'pending', 'approved', 'rejected'],
@@ -60,6 +61,7 @@ const bookingSchema = new mongoose.Schema(
       default: null,
     },
     date: { type: Date, default: null },
+    timeSlot: { type: String, default: '' },
     participants: { type: Number, default: 1 },
     package: {
       type: mongoose.Schema.Types.ObjectId,

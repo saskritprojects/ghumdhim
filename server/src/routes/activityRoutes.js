@@ -5,8 +5,27 @@ import Booking from '../models/Booking.js';
 import { isActivityAvailable } from '../services/booking/availability.js';
 import { scoreActivities } from '../services/planning/scoreActivities.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
+import { applyLiveReviewStats } from '../services/reviewStats.js';
+import { publicCancellationPolicy } from '../utils/publicPolicy.js';
 
 const router = Router();
+
+async function livePriceRange(Model, field) {
+  const [row] = await Model.aggregate([
+    { $match: publicListingFilter() },
+    {
+      $group: {
+        _id: null,
+        min: { $min: `$${field}` },
+        max: { $max: `$${field}` },
+      },
+    },
+  ]);
+  return {
+    min: Number.isFinite(row?.min) ? row.min : null,
+    max: Number.isFinite(row?.max) ? row.max : null,
+  };
+}
 
 const CATEGORIES = [
   'Adventure',
@@ -47,20 +66,22 @@ function mapActivityDetail(activity) {
     gallery: [activity.image].filter(Boolean),
     latitude: activity.latitude ?? null,
     longitude: activity.longitude ?? null,
-    maxParticipants: activity.maxParticipants ?? 20,
+    maxParticipants:
+      Number(activity.maxParticipants) > 0 ? Number(activity.maxParticipants) : null,
+    timeSlots: Array.isArray(activity.timeSlots)
+      ? activity.timeSlots.filter(Boolean)
+      : [],
     owner: activity.owner || null,
-    cancellationPolicy: activity.cancellationPolicy || null,
-    highlights: [
-      activity.difficulty ? `${activity.difficulty} difficulty` : null,
-      activity.destination ? `Based in ${activity.destination}` : null,
-      activity.category ? `${activity.category} activity` : null,
-    ].filter(Boolean),
-    includes: [
-      'Local expert guidance',
-      'Safety briefing',
-      'Basic equipment (where applicable)',
-    ],
-    excludes: ['Personal expenses', 'Travel insurance', 'Meals unless stated'],
+    cancellationPolicy: publicCancellationPolicy(activity.cancellationPolicy),
+    highlights: Array.isArray(activity.highlights)
+      ? activity.highlights.filter(Boolean).slice(0, 3)
+      : [],
+    includes: Array.isArray(activity.includes)
+      ? activity.includes.filter(Boolean).slice(0, 3)
+      : [],
+    excludes: Array.isArray(activity.excludes)
+      ? activity.excludes.filter(Boolean).slice(0, 3)
+      : [],
   };
 }
 
@@ -167,7 +188,7 @@ router.get('/', async (req, res) => {
     ]);
 
     res.json({
-      items: items.map(mapActivity),
+      items: (await applyLiveReviewStats(items, 'activity')).map(mapActivity),
       total,
       page: pageNum,
       pages: Math.max(1, Math.ceil(total / limitNum)),
@@ -181,7 +202,7 @@ router.get('/', async (req, res) => {
           count: categoryCounts.find((c) => c._id === name)?.count || 0,
         })),
         difficulties: ['Easy', 'Moderate', 'Challenging', 'Extreme'],
-        priceRange: { min: 500, max: 25000 },
+        priceRange: await livePriceRange(Activity, 'price'),
       },
     });
   } catch (error) {
@@ -198,7 +219,7 @@ router.get('/popular', async (_req, res) => {
       .sort({ rating: -1, reviewCount: -1 })
       .limit(4)
       .lean();
-    res.json(activities.map(mapActivity));
+    res.json((await applyLiveReviewStats(activities, 'activity')).map(mapActivity));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -208,8 +229,8 @@ router.get('/recommend', async (req, res) => {
   try {
     const destination = req.query.destination || '';
     const budget = Number(req.query.budget) || 0;
-    const days = Math.max(1, Number(req.query.days) || 3);
-    const travellers = Math.max(1, Number(req.query.travellers) || 1);
+    const days = Number(req.query.days) > 0 ? Number(req.query.days) : 0;
+    const travellers = Number(req.query.travellers) > 0 ? Number(req.query.travellers) : 0;
     const interests = Array.isArray(req.query.interests)
       ? req.query.interests
       : String(req.query.interests || '')
@@ -247,9 +268,12 @@ router.get('/recommend', async (req, res) => {
       };
     }
 
-    const items = await Activity.find(filter)
-      .sort({ rating: -1, reviewCount: -1 })
-      .lean();
+    const items = await applyLiveReviewStats(
+      await Activity.find(filter)
+        .sort({ rating: -1, reviewCount: -1 })
+        .lean(),
+      'activity'
+    );
 
     const activityIds = items.map((a) => a._id);
     const existingBookings = await Booking.find({
@@ -328,7 +352,7 @@ router.get('/:slug', async (req, res) => {
     if (!activity) {
       return res.status(404).json({ message: 'Activity not found' });
     }
-    res.json(mapActivityDetail(activity));
+    res.json(mapActivityDetail(await applyLiveReviewStats(activity, 'activity')));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

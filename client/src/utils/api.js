@@ -30,7 +30,11 @@ export async function apiFetch(path, { method = 'GET', body, token } = {}) {
       try {
         data = JSON.parse(text)
       } catch {
-        data = { message: text }
+        data = {
+          message: /^\s*</.test(text)
+            ? 'Request failed'
+            : text.slice(0, 180) || 'Request failed',
+        }
       }
     }
 

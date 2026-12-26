@@ -35,9 +35,9 @@ export default function HotelDetailRail({ hotel, weather }) {
 
   return (
     <aside className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-panel">
         <div
-          className="relative h-52 w-full bg-[#e8ebe6]"
+          className="relative h-52 w-full bg-surface"
           onMouseLeave={() => setMapActive(false)}
         >
           {hasCoords ? (
@@ -70,7 +70,7 @@ export default function HotelDetailRail({ hotel, weather }) {
               className="absolute inset-0 flex items-end justify-center bg-[#0f1a28]/20 px-3 pb-3"
               aria-label="Click to interact with map"
             >
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-black/5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-black/5">
                 <MapPin className="h-3.5 w-3.5 text-brand" />
                 Click to explore map
               </span>
@@ -84,10 +84,16 @@ export default function HotelDetailRail({ hotel, weather }) {
               {weather.current.temperature_2m != null
                 ? `${weather.current.temperature_2m}°C`
                 : '—'}
+              {weather.label ? ` · ${weather.label}` : ''}
               {weather.current.wind_speed_10m != null
                 ? ` · ${weather.current.wind_speed_10m} km/h wind`
                 : ''}
             </p>
+            {weather.suggestion ? (
+              <p className="mt-1 text-[11px] leading-snug text-muted">
+                {weather.suggestion}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -107,9 +113,9 @@ export function HotelSimilarCard({ hotel }) {
   return (
     <Link
       to={to}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-white transition hover:border-brand/40"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-brand/40"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-[#e8ebe6]">
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface">
         {hotel.image ? (
           <img
             src={hotel.image}
@@ -162,7 +168,7 @@ export function AmenityList({ amenities = [] }) {
       {amenities.map((name) => (
         <li
           key={name}
-          className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-[13px] text-ink"
+          className="flex items-center gap-2 rounded-xl border border-line bg-panel px-3 py-2.5 text-[13px] text-ink"
         >
           <Check className="h-4 w-4 shrink-0 text-brand" />
           <span className="min-w-0 truncate font-medium">{name}</span>

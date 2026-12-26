@@ -29,6 +29,41 @@ const DOC_BASE = [
   'Emergency contacts list',
 ];
 
+function tripPrefsFromBody(body = {}, user = null) {
+  const adults = Math.max(0, Number(body.adults) || 0);
+  const children = Math.max(0, Number(body.children) || 0);
+  const travellers =
+    adults + children > 0
+      ? adults + children
+      : Number(body.travellers) || 1;
+  const budgetPerPerson = Number(body.budgetPerPerson) || 0;
+  const budget =
+    Number(body.budget) ||
+    (budgetPerPerson > 0 ? budgetPerPerson * travellers : 0);
+  const split = body.budgetSplit || {};
+  return {
+    startingLocation: body.startingLocation || '',
+    budget,
+    budgetPerPerson,
+    budgetSplit: {
+      accommodation: Number(split.accommodation) || 0,
+      transport: Number(split.transport) || 0,
+      food: Number(split.food) || 0,
+      activity: Number(split.activity) || 0,
+    },
+    days: Number(body.days) || 0,
+    month: body.month || '',
+    travellers,
+    adults: adults || travellers,
+    children,
+    destinationIds: Array.isArray(body.destinationIds)
+      ? body.destinationIds.map(String).filter(Boolean)
+      : [],
+    interests: body.interests || user?.interests || [],
+    travelStyle: body.travelStyle || user?.travelStyle || '',
+  };
+}
+
 function buildPacking(interests = [], month = '') {
   const items = [...PACKING_BASE];
   if (interests.includes('trekking') || interests.includes('adventure')) {
@@ -42,15 +77,7 @@ function buildPacking(interests = [], month = '') {
 
 router.post('/recommend', optionalAuth, async (req, res) => {
   try {
-    const prefs = {
-      startingLocation: req.body.startingLocation || '',
-      budget: Number(req.body.budget) || 0,
-      days: Number(req.body.days) || 7,
-      month: req.body.month || '',
-      travellers: Number(req.body.travellers) || 1,
-      interests: req.body.interests || [],
-      travelStyle: req.body.travelStyle || '',
-    };
+    const prefs = tripPrefsFromBody(req.body);
     const result = await recommend(prefs);
     res.json({ message: 'Recommendations ready', prefs, ...result });
   } catch (error) {
@@ -71,8 +98,11 @@ router.post('/custom', requireAuth, loadUser, requireRole('tourist'), async (req
       : await Destination.findOne({ slug: destinationId }).lean();
     if (!dest) return res.status(404).json({ message: 'Destination not found' });
 
-    const daysCount = Math.max(1, Number(req.body.days) || 3);
-    const travellers = Math.max(1, Number(req.body.travellers) || 1);
+    const daysCount = Number(req.body.days);
+    const travellers = Number(req.body.travellers);
+    if (!(daysCount > 0) || !(travellers > 0)) {
+      return res.status(400).json({ message: 'days and travellers are required' });
+    }
     const hotel = req.body.hotelId
       ? await Hotel.findById(req.body.hotelId).lean()
       : null;
@@ -200,19 +230,14 @@ router.post('/custom', requireAuth, loadUser, requireRole('tourist'), async (req
 
 router.post('/generate', requireAuth, loadUser, requireRole('tourist'), async (req, res) => {
   try {
-    const prefs = {
-      startingLocation: req.body.startingLocation || '',
-      budget: Number(req.body.budget) || 0,
-      days: Number(req.body.days) || 7,
-      month: req.body.month || '',
-      travellers: Number(req.body.travellers) || 1,
-      interests: req.body.interests || req.user.interests || [],
-      travelStyle: req.body.travelStyle || req.user.travelStyle || '',
-    };
+    const prefs = tripPrefsFromBody(req.body, req.user);
 
     const [result, packing] = await Promise.all([
       generate(prefs, {
-        destinationIds: req.body.destinationIds || [],
+        destinationIds:
+          req.body.destinationIds?.length
+            ? req.body.destinationIds
+            : prefs.destinationIds || [],
         startDate: req.body.startDate || null,
         budgetMode: req.body.budgetMode || null,
       }),
@@ -338,6 +363,11 @@ router.get('/:id/summary.pdf', requireAuth, loadUser, async (req, res) => {
     ) {
       return res.status(403).json({ message: 'Forbidden' });
     }
+    for (const day of trip.days || []) {
+      if (!day.destinationName) {
+        day.destinationName = day.destination?.name || '';
+      }
+    }
     streamTripSummary(res, trip);
   } catch (error) {
     console.error('Trip PDF failed:', error.message);
@@ -360,6 +390,11 @@ router.get('/:id', requireAuth, loadUser, async (req, res) => {
       req.user.role !== 'admin'
     ) {
       return res.status(403).json({ message: 'Forbidden' });
+    }
+    for (const day of trip.days || []) {
+      if (!day.destinationName) {
+        day.destinationName = day.destination?.name || '';
+      }
     }
     res.json({ trip });
   } catch {

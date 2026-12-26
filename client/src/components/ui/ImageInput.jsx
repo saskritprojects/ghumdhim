@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { ImagePlus, Link2, Upload, X } from 'lucide-react'
 import Button from './Button'
-import { resolveAvatarUrl, initialsAvatar } from '../../utils/avatar'
+import { resolveAvatarUrl } from '../../utils/avatar'
 import { uploadImageFile } from '../../utils/uploadImage'
 
 const IMAGE_URL_RE = /^https?:\/\/.+/i
@@ -101,8 +101,8 @@ export default function ImageInput({
     setCropping(false)
   }
 
-  const previewSrc =
-    value && !previewBroken ? resolveAvatarUrl(value, label) : initialsAvatar(label)
+  const hasPreview = Boolean(String(value || '').trim()) && !previewBroken
+  const previewSrc = hasPreview ? resolveAvatarUrl(value, label) : ''
 
   const handleFile = async (file) => {
     if (!file) return
@@ -151,14 +151,21 @@ export default function ImageInput({
     <>
       <div className="space-y-3">
       <div className="flex items-start gap-4">
-        <img
-          src={previewSrc}
-          alt={label}
-          className={previewClassName}
-          referrerPolicy="no-referrer"
-          crossOrigin="anonymous"
-          onError={() => setPreviewBroken(true)}
-        />
+        {hasPreview ? (
+          <img
+            src={previewSrc}
+            alt={label}
+            className={previewClassName}
+            referrerPolicy="no-referrer"
+            crossOrigin="anonymous"
+            onError={() => setPreviewBroken(true)}
+          />
+        ) : (
+          <div
+            className={`${previewClassName} gd-img-empty`}
+            aria-hidden="true"
+          />
+        )}
 
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -265,7 +272,7 @@ export default function ImageInput({
 
     {cropOpen ? (
       <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/40 p-4">
-        <div className="w-full max-w-3xl rounded-gd-2xl border border-line bg-white p-gd-4 shadow-gd-card">
+        <div className="w-full max-w-3xl rounded-gd-2xl border border-line bg-panel p-gd-4 shadow-gd-card">
           <div className="flex items-center justify-between gap-3 border-b border-line pb-gd-3">
             <div>
               <p className="gd-caption font-semibold uppercase tracking-[0.12em] text-brand">

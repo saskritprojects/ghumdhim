@@ -72,7 +72,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div className="pointer-events-none fixed left-1/2 top-20 z-[100] flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 flex-col gap-2 sm:w-[calc(100vw-3rem)] lg:left-auto lg:right-6 lg:top-24 lg:w-full lg:max-w-sm lg:translate-x-0">
+      <div className="pointer-events-none fixed left-1/2 top-20 z-[400] flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 flex-col gap-2 sm:w-[calc(100vw-3rem)] lg:left-auto lg:right-6 lg:top-24 lg:w-full lg:max-w-sm lg:translate-x-0">
         {toasts.map((t) => (
           <div
             key={t.id}

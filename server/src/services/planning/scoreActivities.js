@@ -53,7 +53,7 @@ function priceFitScore({ price, budgetPerDay }) {
 }
 
 function qualityScore({ rating, reviewCount }) {
-  const r = Number(rating) || 4;
+  const r = Number(rating) || 0;
   const c = Number(reviewCount) || 0;
   const ratingNorm = normalize0to1(r, 0, 5);
   const logReviews = Math.log1p(c);
@@ -64,8 +64,8 @@ function qualityScore({ rating, reviewCount }) {
 export function activityFeatures(activity, prefs = {}) {
   const interests = prefs.interests || [];
   const budget = Number(prefs.budget) || 0;
-  const days = Math.max(1, Number(prefs.days) || 1);
-  const budgetPerDay = budget > 0 ? budget / days : 0;
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
+  const budgetPerDay = budget > 0 && days > 0 ? budget / days : 0;
   const durationHours = Number(activity.durationHours) || 0;
 
   let duration_fit = 0.5;

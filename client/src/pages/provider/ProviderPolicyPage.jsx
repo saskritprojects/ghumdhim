@@ -5,6 +5,8 @@ export default function ProviderPolicyPage() {
     <PolicyForm
       endpoint="/api/provider/policy"
       title="Activity cancellation policy"
+      pagePrefix="gd-prov-policy"
+      editorPrefix="gd-prov-policy-edit"
     />
   )
 }

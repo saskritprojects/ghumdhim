@@ -68,7 +68,7 @@ export default function DestinationFilters({
       : MONTH_OPTIONS
 
   return (
-    <aside className="rounded-gd-xl border border-line bg-white p-gd-5">
+    <aside className="rounded-gd-xl border border-line bg-panel p-gd-5">
       <div className="gd-filter-panel-header">
         <h2 className="gd-filter-panel-title">Filter Destinations</h2>
         <button

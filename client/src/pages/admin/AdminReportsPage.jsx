@@ -13,6 +13,7 @@ import {
   formatWhen,
   toneForStatus,
 } from '../../components/admin/AdminPrimitives'
+import TicketAttachmentList from '../../components/support/TicketAttachmentList'
 
 export default function AdminReportsPage() {
   const { token } = useAuth()
@@ -202,6 +203,16 @@ export default function AdminReportsPage() {
               <div>
                 <dt>Details</dt>
                 <dd>{selected.details || 'No extra details.'}</dd>
+              </div>
+              <div>
+                <dt>Images</dt>
+                <dd>
+                  {selected.images?.length ? (
+                    <TicketAttachmentList items={selected.images} />
+                  ) : (
+                    'No images attached.'
+                  )}
+                </dd>
               </div>
             </dl>
 

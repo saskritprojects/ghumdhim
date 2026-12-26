@@ -568,7 +568,7 @@ def main() -> None:
 
             sim = float(X_dest[dest_idx].multiply(user_vec).sum())  # rough cosine proxy
 
-            est_daily = float(d.get("estimatedDailyBudget") or 5000)
+            est_daily = float(d.get("estimatedDailyBudget") or 0)
             style_factor = _style_budget_factor(travel_style)
             trip_cost_est = est_daily * max(1, days) * style_factor
             if budget > 0 and trip_cost_est > 0:
@@ -592,8 +592,8 @@ def main() -> None:
             dest_popular_for = d.get("popularFor") or []
             interest_fit = _interest_map_dest_category(interests, d.get("category") or "", dest_tags, dest_popular_for)
 
-            quality = float(d.get("rating") or 4.7)
-            review_count = float(d.get("reviewCount") or 120)
+            quality = float(d.get("rating") or 0)
+            review_count = float(d.get("reviewCount") or 0)
             quality_comp = 0.7 * quality / 5.0 + 0.3 * (
                 math.log1p(review_count) / math.log1p(5000)
             )
@@ -654,7 +654,7 @@ def main() -> None:
             if dest_idx is None:
                 continue
             sim = float(X_dest[dest_idx].multiply(tfidf.transform([user_interest_text])).sum())
-            est_daily = float(d.get("estimatedDailyBudget") or 5000)
+            est_daily = float(d.get("estimatedDailyBudget") or 0)
             style_factor = _style_budget_factor(travel_style)
             trip_cost_est = est_daily * max(1, days) * style_factor
             if budget > 0 and trip_cost_est > 0:
@@ -675,8 +675,8 @@ def main() -> None:
             rating_val = 0.0
             y_like = 0
 
-            quality = float(d.get("rating") or 4.7)
-            review_count = float(d.get("reviewCount") or 120)
+            quality = float(d.get("rating") or 0)
+            review_count = float(d.get("reviewCount") or 0)
             quality_comp = 0.7 * quality / 5.0 + 0.3 * (
                 math.log1p(review_count) / math.log1p(5000)
             )

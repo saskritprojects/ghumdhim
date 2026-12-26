@@ -38,7 +38,7 @@ export default function DestinationsHero({
               e.preventDefault()
               onSearch()
             }}
-            className="mt-gd-6 flex w-full max-w-3xl flex-col gap-gd-2 rounded-gd-xl bg-white p-2 shadow-gd-card sm:flex-row sm:items-center"
+            className="mt-gd-6 flex w-full max-w-3xl flex-col gap-gd-2 rounded-gd-xl bg-panel p-2 shadow-gd-card sm:flex-row sm:items-center"
           >
             <label className="relative flex min-h-11 flex-1 items-center gap-2 px-3">
               <Search className="h-4 w-4 shrink-0 text-muted" />

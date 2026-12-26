@@ -1,4 +1,4 @@
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   Heart,
   Menu,
@@ -21,7 +21,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useLanguage } from '../../context/LanguageContext'
 import { useUserLocation } from '../../context/LocationContext'
 import { useToast } from '../../context/ToastContext'
-import { dashboardPathForRole } from '../../utils/roles'
+import { consoleLabelForRole, dashboardPathForRole } from '../../utils/roles'
 import { canUseWishlist } from '../../utils/wishlist'
 
 
@@ -39,7 +39,8 @@ const links = [
 export default function Navbar() {
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated } = useAuth()
+  const navigate = useNavigate()
   const { t } = useLanguage()
   const {
     active,
@@ -54,6 +55,7 @@ export default function Navbar() {
 
   const isAdmin = user?.role === 'admin'
   const dashPath = dashboardPathForRole(user?.role)
+  const consoleLabel = consoleLabelForRole(user?.role)
   const showWishlist = canUseWishlist(user?.role)
   const wishlistPath = '/tourist/wishlist'
 
@@ -70,10 +72,9 @@ export default function Navbar() {
   }
 
   const handleLogout = () => {
-    logout()
-    toast.info('You have been logged out')
     setOpen(false)
     setAccountOpen(false)
+    navigate('/logging-out', { replace: true })
   }
 
   useEffect(() => {
@@ -127,7 +128,17 @@ export default function Navbar() {
                 {t('Admin Console')}
               </NavLink>
             ) : (
-              links.map((link) => (
+              <>
+              {isAuthenticated ? (
+                <NavLink
+                  to={dashPath}
+                  className="gd-nav-link flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-[14px] font-semibold text-brand transition hover:bg-surface"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  {t(consoleLabel)}
+                </NavLink>
+              ) : null}
+              {links.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
@@ -143,7 +154,8 @@ export default function Navbar() {
                 >
                   {t(link.label)}
                 </NavLink>
-              ))
+              ))}
+              </>
             )}
 
           </div>
@@ -204,9 +216,9 @@ export default function Navbar() {
                 onClick={() => setAccountOpen((prev) => !prev)}
                 aria-haspopup="menu"
                 aria-expanded={accountOpen}
-                aria-label={user.name || 'Account menu'}
+                aria-label={user?.name || 'Account menu'}
                 className={`flex items-center gap-2 rounded-full border border-line transition ${
-                  user.avatar?.trim()
+                  user?.avatar?.trim()
                     ? 'p-0.5'
                     : 'py-1.5 pl-3 pr-2.5'
                 } ${
@@ -216,17 +228,17 @@ export default function Navbar() {
                 }`}
                 title="Account menu"
               >
-                {user.avatar?.trim() ? (
+                {user?.avatar?.trim() ? (
                   <AvatarImage
                     src={user.avatar}
-                    name={user.name}
-                    alt={user.name}
+                    name={user?.name}
+                    alt={user?.name}
                     className="h-8 w-8 rounded-full object-cover"
                   />
                 ) : (
                   <>
                     <span className="gd-caption max-w-[120px] truncate font-semibold text-ink">
-                      {user.name}
+                      {user?.name || 'Account'}
                     </span>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 text-muted transition ${
@@ -259,7 +271,7 @@ export default function Navbar() {
                     className="flex items-center gap-2 rounded-gd-lg px-3 py-2.5 text-[14px] font-medium text-ink transition hover:bg-surface hover:text-brand"
                   >
                     <LayoutDashboard className="h-4 w-4" />
-                    {t('Dashboard')}
+                    {t(consoleLabel)}
                   </Link>
                   <Link
                     to="/profile"
@@ -327,7 +339,18 @@ export default function Navbar() {
                   {t('Admin Console')}
                 </NavLink>
               ) : (
-                links.map((link) => (
+                <>
+                {isAuthenticated ? (
+                  <NavLink
+                    to={dashPath}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-2 rounded-gd-lg px-gd-3 py-gd-3 gd-body-sm font-semibold text-brand hover:bg-surface"
+                  >
+                    <LayoutDashboard className="h-4 w-4" />
+                    {t(consoleLabel)}
+                  </NavLink>
+                ) : null}
+                {links.map((link) => (
                   <NavLink
                     key={link.to}
                     to={link.to}
@@ -344,7 +367,8 @@ export default function Navbar() {
                   >
                     {t(link.label)}
                   </NavLink>
-                ))
+                ))}
+                </>
               )}
             </nav>
             <div className="mt-gd-3 flex flex-col gap-gd-2 sm:hidden">
@@ -356,7 +380,7 @@ export default function Navbar() {
                     className="w-full"
                     onClick={() => setOpen(false)}
                   >
-                    {t('Dashboard')}
+                    {t(consoleLabel)}
                   </Button>
                   <Button
                     to="/profile"
@@ -372,7 +396,8 @@ export default function Navbar() {
                     className="w-full"
                     onClick={handleLogout}
                   >
-                    {t('Log out')} ({user.name.split(' ')[0]})
+                    {t('Log out')}
+                    {user?.name ? ` (${user.name.split(' ')[0]})` : ''}
                   </Button>
                 </>
               ) : (

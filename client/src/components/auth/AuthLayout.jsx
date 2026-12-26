@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom'
+import { GoogleOAuthProvider } from '@react-oauth/google'
 import Navbar from '../layout/Navbar'
 import Container from '../ui/Container'
 import Button from '../ui/Button'
+
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 export default function AuthLayout({
   children,
@@ -15,6 +18,7 @@ export default function AuthLayout({
   switchCta,
 }) {
   return (
+    <GoogleOAuthProvider clientId={googleClientId || 'missing'}>
     <div className="flex min-h-screen flex-col bg-surface">
       <Navbar />
 
@@ -48,7 +52,7 @@ export default function AuthLayout({
                 <ul className="mt-gd-8 hidden space-y-gd-4 lg:block">
                   {features.map(({ icon: Icon, title, description }) => (
                     <li key={title} className="flex items-start gap-gd-3">
-                      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-gd-lg border border-line bg-white text-brand shadow-sm">
+                      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-gd-lg border border-line bg-panel text-brand shadow-sm">
                         <Icon className="h-5 w-5" strokeWidth={1.9} />
                       </span>
                       <div>
@@ -78,7 +82,7 @@ export default function AuthLayout({
                 </div>
               )}
 
-              <div className="rounded-gd-2xl border border-line bg-white p-gd-5 shadow-gd-card sm:p-gd-8">
+              <div className="rounded-gd-2xl border border-line bg-panel p-gd-5 shadow-gd-card sm:p-gd-8">
                 {children}
               </div>
 
@@ -93,5 +97,6 @@ export default function AuthLayout({
         </Container>
       </main>
     </div>
+    </GoogleOAuthProvider>
   )
 }

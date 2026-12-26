@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
   ChevronRight,
   Compass,
@@ -8,7 +9,7 @@ import {
   FileText,
   ClipboardList,
   TrendingUp,
-  DollarSign,
+  Banknote,
   Sparkles,
   MapPin,
   ArrowRight,
@@ -17,8 +18,10 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
+import { formatDashboardSideWhen } from '../../utils/dashboardWhen'
 import { StatusBadge } from '../../components/dashboard/DashPrimitives'
 import { DashboardDonutChart, DashboardBarChart } from '../../components/dashboard/DashCharts'
+import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 import chatbotIcon from '../../assets/chatbot.png'
 
 
@@ -130,20 +133,13 @@ export default function ProviderDashboard() {
         revenue: Number(row.revenue) || 0,
       }))
     }
-    return [
-      { label: 'Oct', value: bookings.length ? 1 : 0 },
-      { label: 'Nov', value: 0 },
-      { label: 'Dec', value: 0 },
-      { label: 'Jan', value: 0 },
-      { label: 'Feb', value: 0 },
-      { label: 'Mar', value: 0 },
-    ]
-  }, [analytics, bookings.length])
+    return []
+  }, [analytics])
 
   const activityPopularity = useMemo(() => {
     const counts = {}
     bookings.forEach((b) => {
-      const name = b.activity?.name || b.package?.name || b.title || 'Other'
+      const name = bookingDisplayName(b) || 'Other'
       counts[name] = (counts[name] || 0) + 1
     })
     const colorPool = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
@@ -180,27 +176,13 @@ export default function ProviderDashboard() {
   }, [bookings, activities])
 
 
-  const dateParts = useMemo(() => {
-    const d = new Date()
-    const dayName = d.toLocaleDateString(undefined, { weekday: 'long' })
-    const dayNum = d.toLocaleDateString(undefined, { day: 'numeric' })
-    const monthName = d.toLocaleDateString(undefined, { month: 'long' })
-    return { dayName, dayNum, monthName }
-  }, [])
-
   return (
     <div className="gd-prov-dash is-activity">
       {/* Hello Mast - Authentic Nepal design system matching TouristDashboard */}
       <section className="gd-tdash-hello">
         {/* Top: Sharp rectangular date badge */}
         <div className="gd-tdash-hello-top">
-          <div className="gd-tdash-date-badge" title="Today">
-            <span className="gd-tdash-date-fg">
-              <span className="gd-tdash-date-green">{dateParts.dayName}</span>
-              <span className="gd-tdash-date-green">{dateParts.dayNum}</span>
-              <span className="gd-tdash-date-blue">{dateParts.monthName}</span>
-            </span>
-          </div>
+          <DashboardDateBadge />
         </div>
 
         {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
@@ -271,10 +253,10 @@ export default function ProviderDashboard() {
           </strong>
           <span>
             {verification === 'pending'
-              ? 'Your listings stay in review until an admin approves your account.'
-              : 'Update your profile details, then contact support if you need help.'}
+              ? 'Your KYC documents stay in review until an admin approves your account.'
+              : 'Open KYC Verify, update the document photos, and submit again.'}
           </span>
-          <Link to="/profile">Open profile</Link>
+          <Link to="/provider/kyc">Open KYC Verify</Link>
         </div>
       ) : null}
 
@@ -313,7 +295,7 @@ export default function ProviderDashboard() {
             <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : money(revenue)}</b>
             <small>Total Revenue</small>
           </div>
-          <i><DollarSign className="h-4 w-4" /></i>
+          <i><Banknote className="h-4 w-4" /></i>
         </div>
       </div>
 
@@ -441,7 +423,7 @@ export default function ProviderDashboard() {
                       }}
                     />
                     {act.category && (
-                      <span className="absolute left-2.5 top-2.5 rounded-md bg-white/95 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800 shadow-sm backdrop-blur-sm">
+                      <span className="absolute left-2.5 top-2.5 rounded-md bg-panel/95 px-2 py-0.5 text-[10.5px] font-bold text-brand shadow-sm backdrop-blur-sm">
                         {act.category}
                       </span>
                     )}
@@ -453,7 +435,7 @@ export default function ProviderDashboard() {
                   <div className="gd-htl-dash-room-info">
                     <h4>{act.name || `Experience #${idx + 1}`}</h4>
                     <p>
-                      <MapPin className="h-3 w-3 inline mr-1 text-slate-400" />
+                      <MapPin className="h-3 w-3 inline mr-1 text-muted" />
                       {act.destination || act.location || 'Nepal'}
                       {act.duration ? ` · ${act.duration}` : ''}
                     </p>
@@ -478,7 +460,12 @@ export default function ProviderDashboard() {
             <p className="gd-ops-empty">No traveller bookings yet. When tourists book your activities, they will appear here.</p>
           ) : (
             <ul className="gd-htl-dash-list">
-              {recent.map((b) => (
+              {recent.map((b) => {
+                const when = formatDashboardSideWhen(
+                  b.date || b.startDate || b.createdAt,
+                  b.createdAt
+                )
+                return (
                 <li key={b.id || b._id}>
                   <span className="gd-htl-dash-guest-avatar" style={{ background: '#7c3aed' }}>
                     {(b.tourist?.name || b.touristName || 'T').charAt(0).toUpperCase()}
@@ -486,19 +473,21 @@ export default function ProviderDashboard() {
                   <div className="min-w-0 flex-1">
                     <strong className="block truncate">{b.tourist?.name || b.touristName || 'Traveller'}</strong>
                     <small className="gd-htl-dash-guest-sub truncate">
-                      {b.activity?.name || b.package?.name || b.title || 'Adventure Experience'} · {money(b.totalAmount || b.price)}
+                      {bookingDisplayName(b)} · {money(b.totalAmount || b.price)}
                     </small>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <time className="block text-xs opacity-70">
-                      {String(b.date || b.startDate || b.createdAt || '').slice(0, 10) || '—'}
+                    <time className="gd-htl-dash-when">
+                      <span>{when.date}</span>
+                      {when.time ? <span>{when.time}</span> : null}
                     </time>
                     <span className="gd-htl-dash-status-pill" data-status={b.status}>
                       {String(b.status || 'pending').replace(/_/g, ' ')}
                     </span>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </section>

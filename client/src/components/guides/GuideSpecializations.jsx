@@ -10,12 +10,12 @@ import {
 import Container from '../ui/Container'
 
 const META = {
-  Trekking: { icon: Mountain, accent: 'from-[#e8f3e4] to-[#f4faf2] text-brand border-brand/30' },
-  Cultural: { icon: Landmark, accent: 'from-[#fff4ea] to-[#fffbf7] text-[#c45c26] border-[#e8b896]' },
-  Adventure: { icon: Zap, accent: 'from-[#fdeeee] to-[#fff8f8] text-[#c0392b] border-[#f0b4b4]' },
-  Wildlife: { icon: PawPrint, accent: 'from-[#e8f6ec] to-[#f4fbf6] text-[#2d6a4f] border-[#9fd4b0]' },
-  City: { icon: Building2, accent: 'from-[#e8f1f8] to-[#f5f9fc] text-[#3d7ea6] border-[#a8cce0]' },
-  Photography: { icon: Camera, accent: 'from-[#f0e8f8] to-[#f9f6fd] text-[#5c4b8a] border-[#c4b8e0]' },
+  Trekking: { icon: Mountain, accent: 'is-trek' },
+  Cultural: { icon: Landmark, accent: 'is-cultural' },
+  Adventure: { icon: Zap, accent: 'is-adventure' },
+  Wildlife: { icon: PawPrint, accent: 'is-wildlife' },
+  City: { icon: Building2, accent: 'is-city' },
+  Photography: { icon: Camera, accent: 'is-photo' },
 }
 
 export default function GuideSpecializations({
@@ -26,7 +26,7 @@ export default function GuideSpecializations({
   const allActive = !selected
 
   return (
-    <section className="border-b border-line bg-gradient-to-b from-white to-surface/40 py-gd-5 sm:py-gd-6">
+    <section className="gd-guide-spec-section border-b border-line bg-gradient-to-b from-panel to-surface/40 py-gd-5 sm:py-gd-6">
       <Container wide>
         <div className="mb-gd-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -62,11 +62,11 @@ export default function GuideSpecializations({
                 key={spec.name}
                 type="button"
                 onClick={() => onSelect(active ? '' : spec.name)}
-                className={`gd-guide-spec-card shrink-0 snap-start bg-gradient-to-br ${meta.accent} ${
+                className={`gd-guide-spec-card shrink-0 snap-start ${meta.accent} ${
                   active ? 'is-active' : ''
                 }`.trim()}
               >
-                <span className="gd-guide-spec-icon border border-line/80 bg-white/90 text-inherit">
+                <span className="gd-guide-spec-icon border border-line/80 bg-panel/90 text-inherit">
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="gd-guide-spec-label">

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, requireActiveAccount } from '../utils/auth.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
 import Booking from '../models/Booking.js';
 import {
@@ -21,6 +21,7 @@ router.post(
   requireAuth,
   loadUser,
   requireRole('tourist'),
+  requireActiveAccount,
   async (req, res) => {
     try {
       const bookingId = req.body?.bookingId || req.body?.booking;
@@ -44,7 +45,7 @@ router.post(
         booking: result.booking,
       });
     } catch (error) {
-      console.error('Khalti initiate failed:', error);
+      console.error('Khalti initiate failed:', error.message || error);
       res.status(error.status || 500).json({
         message: error.message || 'Could not start Khalti payment',
         details: error.data || undefined,

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
-import HotelOffer from '../models/HotelOffer.js';
+import HotelOffer, { OFFER_STATUSES } from '../models/HotelOffer.js';
 import {
   expireStaleOffers,
+  isAdminVisibleOffer,
   serializeOffer,
 } from '../services/offers/offerPricing.js';
 import {
@@ -35,6 +36,8 @@ router.get('/', async (req, res) => {
       .limit(200)
       .lean();
 
+    items = items.filter(isAdminVisibleOffer);
+
     if (q) {
       const needle = q.toLowerCase();
       items = items.filter((item) => {
@@ -52,17 +55,19 @@ router.get('/', async (req, res) => {
       });
     }
 
+    const visibleOffers = (
+      await HotelOffer.find({})
+        .select('status cancelledByRole history')
+        .lean()
+    ).filter(isAdminVisibleOffer);
+    const counts = Object.fromEntries(OFFER_STATUSES.map((key) => [key, 0]));
+    visibleOffers.forEach((offer) => {
+      if (counts[offer.status] != null) counts[offer.status] += 1;
+    });
+
     res.json({
       items: items.map(serializeOffer),
-      counts: {
-        pending_admin_review: await HotelOffer.countDocuments({
-          status: 'pending_admin_review',
-        }),
-        awaiting_hotel_acceptance: await HotelOffer.countDocuments({
-          status: 'awaiting_hotel_acceptance',
-        }),
-        active: await HotelOffer.countDocuments({ status: 'active' }),
-      },
+      counts,
     });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not load offers' });
@@ -78,6 +83,9 @@ router.get('/:id', async (req, res) => {
       .populate('reviewedBy', 'name email');
     if (!offer) return res.status(404).json({ message: 'Offer not found' });
     offer = await ensureOfferFresh(offer);
+    if (!isAdminVisibleOffer(offer)) {
+      return res.status(404).json({ message: 'Offer not found' });
+    }
     res.json({ offer: serializeOffer(offer) });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not load offer' });

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../../utils/wishlist'
 import OfferPrice, { offerEndsLabel, OfferRibbon } from './OfferPrice'
+import { hasPublicRating, publicRatingLabel, reviewCountOf } from '../../utils/ratings'
 
 function Stars({ count }) {
   return (
@@ -89,13 +90,17 @@ export default function HotelCard({ hotel }) {
         ) : null}
 
         <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
-          <Star className="h-3 w-3 fill-[#f5a623] text-[#f5a623]" />
-          {Number(hotel.rating || 0).toFixed(1)}
-          {hotel.reviewCount ? (
-            <span className="font-medium text-white/80">
-              ({hotel.reviewCount})
-            </span>
-          ) : null}
+          {hasPublicRating(hotel) ? (
+            <>
+              <Star className="h-3 w-3 fill-[#f5a623] text-[#f5a623]" />
+              {publicRatingLabel(hotel)}
+              <span className="font-medium text-white/80">
+                ({reviewCountOf(hotel)})
+              </span>
+            </>
+          ) : (
+            'No reviews yet'
+          )}
         </span>
 
         {hotel.isFeatured && (

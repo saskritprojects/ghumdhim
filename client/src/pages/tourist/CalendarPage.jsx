@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useLanguage } from '../../context/LanguageContext'
 import { apiFetch } from '../../utils/api'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
   adToBs,
   buildBsMonth,
@@ -92,10 +94,18 @@ function toIso(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+function uiLocale() {
+  try {
+    return localStorage.getItem('ghumdhim_lang') === 'ne' ? 'ne-NP' : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function fmtLong(iso) {
   const d = parseIso(iso)
   if (!d) return iso || ''
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(uiLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -106,7 +116,7 @@ function fmtLong(iso) {
 function fmtShort(iso) {
   const d = parseIso(iso)
   if (!d) return iso || ''
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short' })
 }
 
 function eachIso(start, end) {
@@ -261,6 +271,7 @@ function SideList({ title, items, className, onPick }) {
 
 export default function CalendarPage() {
   const { token } = useAuth()
+  useLanguage()
   const initial = guessBs()
   const [bsYear, setBsYear] = useState(initial.year)
   const [bsMonth, setBsMonth] = useState(initial.month)
@@ -326,7 +337,7 @@ export default function CalendarPage() {
           if (!date) continue
           list.push({
             type: b.type || 'booking',
-            title: b.title || `${b.type} booking`,
+            title: bookingDisplayName(b),
             date,
             endDate: b.checkOut || b.endDate,
             status: b.status,

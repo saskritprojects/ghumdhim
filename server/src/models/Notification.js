@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { emitToUser } from '../utils/realtime.js';
 
 const notificationSchema = new mongoose.Schema(
   {
@@ -36,7 +37,7 @@ notificationSchema.statics.notify = async function notify(
   userId,
   { title, message, type = 'system', link = '', meta = {} }
 ) {
-  return this.create({
+  const created = await this.create({
     user: userId,
     title,
     message,
@@ -44,6 +45,8 @@ notificationSchema.statics.notify = async function notify(
     link,
     meta,
   });
+  emitToUser(userId, 'notification:new', created);
+  return created;
 };
 
 export default mongoose.model('Notification', notificationSchema);

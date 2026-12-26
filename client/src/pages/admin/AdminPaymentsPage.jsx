@@ -14,20 +14,14 @@ import {
   formatWhen,
 } from '../../components/admin/AdminPrimitives'
 import { paymentChipLabel, refundLabel } from '../../utils/paymentDisplay'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 
 function money(value) {
   return `NPR ${Number(value || 0).toLocaleString()}`
 }
 
 function listingName(b) {
-  return (
-    b.title ||
-    b.hotel?.name ||
-    b.guide?.name ||
-    b.activity?.name ||
-    b.package?.name ||
-    b.type
-  )
+  return bookingDisplayName(b)
 }
 
 function payTone(status) {

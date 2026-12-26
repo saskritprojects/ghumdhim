@@ -1,5 +1,10 @@
 import nodemailer from 'nodemailer';
 import { getClientUrl } from './tokens.js';
+import {
+  absoluteUploadUrl,
+  escapeHtml,
+  ticketLabel,
+} from './ticketHelpers.js';
 
 let transporter;
 
@@ -212,6 +217,116 @@ function ticketUrl(ticketNumber, accessToken) {
   return `${getClientUrl()}/tickets/${encodeURIComponent(ticketNumber)}?key=${encodeURIComponent(accessToken)}`;
 }
 
+function ticketImagesHtml(urls = []) {
+  const images = (Array.isArray(urls) ? urls : [])
+    .map((url) => absoluteUploadUrl(typeof url === 'string' ? url : url?.url))
+    .filter(Boolean);
+  if (!images.length) return '';
+  return `
+    <p style="margin:16px 0 8px;font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#5b6575;">Attached images</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+      <tr>
+        ${images
+          .map(
+            (src) => `
+          <td style="padding:0 8px 8px 0;">
+            <a href="${escapeHtml(src)}" target="_blank" rel="noreferrer">
+              <img src="${escapeHtml(src)}" alt="Ticket attachment" width="120" style="display:block;width:120px;height:90px;object-fit:cover;border:1px solid #dbe8d5;border-radius:8px;" />
+            </a>
+          </td>`
+          )
+          .join('')}
+      </tr>
+    </table>
+  `;
+}
+
+function ticketMailShell({
+  eyebrow,
+  title,
+  introHtml,
+  ticketNumber,
+  subject,
+  category,
+  status,
+  messageLabel,
+  message,
+  extraHtml = '',
+  ctaLabel,
+  ctaUrl,
+  attachments = [],
+}) {
+  const safeTitle = escapeHtml(title);
+  const safeNumber = escapeHtml(ticketNumber || 'Support ticket');
+  const safeSubject = escapeHtml(subject || 'Support request');
+  const safeCategory = escapeHtml(category || 'general');
+  const safeStatus = escapeHtml(String(status || 'open').replace('_', ' '));
+  const safeMessage = escapeHtml(message || '').replace(/\n/g, '<br/>');
+  const safeUrl = escapeHtml(ctaUrl || getClientUrl());
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #dbe8d5;border-radius:14px;overflow:hidden;">
+            <tr>
+              <td style="background:#4caf50;padding:18px 24px;color:#ffffff;">
+                <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.92;">GhumDhim Support</div>
+                <div style="margin-top:4px;font-size:22px;font-weight:700;line-height:1.3;">${safeTitle}</div>
+                <div style="margin-top:4px;font-size:13px;opacity:0.95;">${escapeHtml(eyebrow || 'Help desk update')}</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;color:#1a2433;line-height:1.6;font-size:15px;">
+                ${introHtml}
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;background:#f7faf6;border:1px solid #dbe8d5;border-radius:10px;">
+                  <tr>
+                    <td style="padding:14px 16px;">
+                      <div style="font-size:12px;color:#5b6575;text-transform:uppercase;letter-spacing:0.04em;">Ticket</div>
+                      <div style="margin-top:4px;font-size:16px;font-weight:700;color:#274b2d;">${safeNumber}</div>
+                      <div style="margin-top:10px;font-size:12px;color:#5b6575;text-transform:uppercase;letter-spacing:0.04em;">Subject</div>
+                      <div style="margin-top:4px;font-size:15px;font-weight:700;color:#1a2433;">${safeSubject}</div>
+                      <div style="margin-top:12px;font-size:13px;color:#5b6575;">
+                        Category: <strong style="color:#1a2433;">${safeCategory}</strong>
+                        &nbsp;·&nbsp;
+                        Status: <strong style="color:#1a2433;text-transform:capitalize;">${safeStatus}</strong>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+                ${
+                  message
+                    ? `<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#5b6575;">${escapeHtml(messageLabel || 'Message')}</p>
+                <div style="white-space:pre-wrap;background:#f8fafc;border:1px solid #e6e9ef;border-radius:10px;padding:12px 14px;color:#1a2433;">${safeMessage}</div>`
+                    : ''
+                }
+                ${ticketImagesHtml(attachments)}
+                ${extraHtml}
+                ${
+                  ctaUrl
+                    ? `<p style="margin:24px 0 8px;">
+                  <a href="${safeUrl}" style="display:inline-block;background:#4caf50;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:700;">
+                    ${escapeHtml(ctaLabel || 'Open ticket')}
+                  </a>
+                </p>
+                <p style="margin:0;font-size:13px;color:#5b6575;">Or copy this private link:<br/><a href="${safeUrl}" style="color:#1e88e5;">${safeUrl}</a></p>`
+                    : ''
+                }
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 24px 20px;background:#f7faf6;border-top:1px solid #dbe8d5;color:#5b6575;font-size:12px;line-height:1.5;">
+                This is a system generated email from GhumDhim Support.<br/>
+                Please keep this message for your records.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
 export async function sendTicketCreatedEmails({
   name,
   email,
@@ -220,50 +335,59 @@ export async function sendTicketCreatedEmails({
   ticketNumber,
   accessToken,
   message,
+  attachments = [],
 }) {
   const mailer = getMailer();
   const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
   const admin = process.env.EMAIL_USER;
   const url = ticketUrl(ticketNumber, accessToken);
+  const label = ticketLabel({ ticketNumber, subject });
+  const imageLines = (attachments || [])
+    .map((item) => absoluteUploadUrl(typeof item === 'string' ? item : item?.url))
+    .filter(Boolean);
 
   await mailer.sendMail({
     from,
     to: admin,
     replyTo: email,
-    subject: `[GhumDhim Ticket ${ticketNumber}] ${subject}`,
-    text: `New support ticket ${ticketNumber} from ${name} <${email}>\n\nCategory: ${category}\nSubject: ${subject}\n\n${message}\n\nAdmin: ${getClientUrl()}/admin/support`,
-    html: `
-      <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #1a2433;">
-        <h2 style="color: #4caf50; margin-bottom: 8px;">New support ticket</h2>
-        <p><strong>Ticket:</strong> ${ticketNumber}</p>
-        <p><strong>Name:</strong> ${name}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Category:</strong> ${category}</p>
-        <p><strong>Subject:</strong> ${subject}</p>
-        <p style="margin-top: 16px;"><strong>Message:</strong></p>
-        <p style="white-space: pre-wrap; background: #f5f6f8; padding: 12px; border-radius: 8px;">${message}</p>
-      </div>
-    `,
+    subject: `[GhumDhim] New ticket ${label}`,
+    text: `New support ticket from ${name} <${email}>\n\nTicket: ${label}\nCategory: ${category}\n\n${message}${
+      imageLines.length ? `\n\nImages:\n${imageLines.join('\n')}` : ''
+    }\n\nAdmin: ${getClientUrl()}/admin/support`,
+    html: ticketMailShell({
+      eyebrow: 'A new help desk ticket needs review',
+      title: 'New support ticket',
+      introHtml: `<p style="margin:0 0 8px;">Hi admin,</p><p style="margin:0;">${escapeHtml(name)} (${escapeHtml(email)}) opened a support ticket.</p>`,
+      ticketNumber,
+      subject,
+      category,
+      status: 'open',
+      messageLabel: 'Message',
+      message,
+      attachments,
+      ctaLabel: 'Open admin support',
+      ctaUrl: `${getClientUrl()}/admin/support`,
+    }),
   });
 
   await mailer.sendMail({
     from,
     to: email,
-    subject: `Ticket ${ticketNumber} opened — GhumDhim`,
-    text: `Hi ${name},\n\nYour support ticket ${ticketNumber} (“${subject}”) is open.\n\nTrack replies here:\n${url}\n\nKeep this email — the link opens your private ticket page.\n\n— GhumDhim Team`,
-    html: brandShell({
-      title: `Ticket ${ticketNumber} opened`,
-      bodyHtml: `
-        <p>Hi ${name},</p>
-        <p>Your support ticket <strong>${ticketNumber}</strong> about <strong>${subject}</strong> is open.</p>
-        <p>Use this private link to view admin replies and send updates:</p>
-        <p style="margin: 24px 0;">
-          <a href="${url}" style="display:inline-block;background:#4caf50;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;">
-            Open ticket ${ticketNumber}
-          </a>
-        </p>
-        <p style="font-size:13px;color:#5b6575;">Or copy this link:<br/><a href="${url}">${url}</a></p>
-      `,
+    subject: `Ticket opened: ${label} — GhumDhim`,
+    text: `Hi ${name},\n\nYour support ticket is open.\n\nTicket: ${label}\nCategory: ${category}\n\nTrack replies here:\n${url}\n\nKeep this email — the link opens your private ticket page.\n\nThis is a system generated email from GhumDhim Support.`,
+    html: ticketMailShell({
+      eyebrow: 'We received your request',
+      title: 'Your support ticket is open',
+      introHtml: `<p style="margin:0 0 8px;">Hi ${escapeHtml(name)},</p><p style="margin:0;">Thank you for contacting GhumDhim. Your ticket is open, and our support team will reply in the ticket thread.</p>`,
+      ticketNumber,
+      subject,
+      category,
+      status: 'open',
+      messageLabel: 'Your message',
+      message,
+      attachments,
+      ctaLabel: 'Open your ticket',
+      ctaUrl: url,
     }),
   });
 }
@@ -276,29 +400,69 @@ export async function sendTicketReplyEmail({
   accessToken,
   replyBody,
   status,
+  category,
 }) {
   const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
   const url = ticketUrl(ticketNumber, accessToken);
   const mailer = getMailer();
+  const label = ticketLabel({ ticketNumber, subject });
 
   await mailer.sendMail({
     from,
     to: email,
-    subject: `Update on ticket ${ticketNumber} — GhumDhim`,
-    text: `Hi ${name},\n\nThere is a new reply on ticket ${ticketNumber} (“${subject}”).\n\nStatus: ${status}\n\nReply:\n${replyBody}\n\nView the full thread:\n${url}\n\n— GhumDhim Team`,
-    html: brandShell({
-      title: `Update on ${ticketNumber}`,
-      bodyHtml: `
-        <p>Hi ${name},</p>
-        <p>There is a new reply on ticket <strong>${ticketNumber}</strong> (<em>${subject}</em>).</p>
-        <p style="font-size:13px;color:#5b6575;">Status: <strong>${status}</strong></p>
-        <p style="white-space:pre-wrap;background:#f3f7f1;border:1px solid #dbe8d5;padding:12px;border-radius:8px;">${replyBody}</p>
-        <p style="margin: 24px 0;">
-          <a href="${url}" style="display:inline-block;background:#4caf50;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;">
-            View ticket
-          </a>
-        </p>
-      `,
+    subject: `Reply on ${label} — GhumDhim`,
+    text: `Hi ${name},\n\nThere is a new reply on your support ticket.\n\nTicket: ${label}\nStatus: ${status}\n\nReply:\n${replyBody}\n\nView the full thread:\n${url}\n\nThis is a system generated email from GhumDhim Support.`,
+    html: ticketMailShell({
+      eyebrow: 'Support team reply',
+      title: 'New reply on your ticket',
+      introHtml: `<p style="margin:0 0 8px;">Hi ${escapeHtml(name)},</p><p style="margin:0;">There is a new reply on your GhumDhim support ticket.</p>`,
+      ticketNumber,
+      subject,
+      category,
+      status,
+      messageLabel: 'Support reply',
+      message: replyBody,
+      ctaLabel: 'View ticket',
+      ctaUrl: url,
+    }),
+  });
+}
+
+export async function sendTicketClosedEmail({
+  name,
+  email,
+  subject,
+  ticketNumber,
+  accessToken,
+  category,
+  replyBody = '',
+}) {
+  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
+  const url = ticketUrl(ticketNumber, accessToken);
+  const mailer = getMailer();
+  const label = ticketLabel({ ticketNumber, subject });
+  const closeNote =
+    'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem. If you still need help, please open a new ticket.';
+
+  await mailer.sendMail({
+    from,
+    to: email,
+    subject: `Ticket closed: ${label} — GhumDhim`,
+    text: `Hi ${name},\n\n${closeNote}\n\nTicket: ${label}${
+      replyBody ? `\n\nSupport reply:\n${replyBody}` : ''
+    }\n\nView the ticket:\n${url}\n\nThis is a system generated email from GhumDhim Support.`,
+    html: ticketMailShell({
+      eyebrow: 'Help desk update',
+      title: 'Your support ticket is closed',
+      introHtml: `<p style="margin:0 0 8px;">Hi ${escapeHtml(name)},</p><p style="margin:0;">${escapeHtml(closeNote)}</p>`,
+      ticketNumber,
+      subject,
+      category,
+      status: 'closed',
+      messageLabel: replyBody ? 'Support reply' : '',
+      message: replyBody,
+      ctaLabel: 'View closed ticket',
+      ctaUrl: url,
     }),
   });
 }

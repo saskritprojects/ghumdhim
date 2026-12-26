@@ -1,4 +1,5 @@
 import Hotel from '../models/Hotel.js';
+import { isProviderKycReady } from './kyc.js';
 
 /** A hotel account maps to exactly one listing; always resolve the original. */
 export function findOwnHotel(userId) {
@@ -26,21 +27,12 @@ export async function findOrCreateOwnHotel(user) {
           'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800',
         pricePerNight: 5000,
         stars: 3,
-        rating: 4.5,
+        rating: 0,
+        reviewCount: 0,
         owner: user._id,
-        verified: user.verificationStatus === 'verified',
-        listingStatus:
-          user.verificationStatus === 'verified' ? 'approved' : 'pending',
-        rooms: [
-          {
-            name: 'Standard Double',
-            type: 'Double',
-            pricePerNight: 5000,
-            capacity: 2,
-            totalCount: 3,
-            amenities: ['WiFi', 'Hot water'],
-          },
-        ],
+        verified: isProviderKycReady(user),
+        listingStatus: isProviderKycReady(user) ? 'approved' : 'pending',
+        rooms: [],
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }

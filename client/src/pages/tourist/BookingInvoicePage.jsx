@@ -1,16 +1,28 @@
 import { useEffect, useState } from 'react'
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Download,
-  ReceiptText,
-  RotateCcw,
-} from 'lucide-react'
+import { ArrowLeft, Download, Mail, Phone, ReceiptText } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch, downloadAuthenticatedFile } from '../../utils/api'
 import { useToast } from '../../context/ToastContext'
 import { buildInvoiceViewModel, money } from '../../utils/invoiceViewModel'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
+import { hasInvoice } from '../../utils/paymentDisplay'
+
+function DetailCard({ title, rows }) {
+  return (
+    <section className="gd-bk-inv-card">
+      <h2>{title}</h2>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
 
 export default function BookingInvoicePage() {
   const { id } = useParams()
@@ -24,7 +36,9 @@ export default function BookingInvoicePage() {
     try {
       await downloadAuthenticatedFile(`/api/bookings/${id}/invoice.pdf`, {
         token,
-        filename: `${booking?.invoiceNumber || `booking-${id}`}.pdf`,
+        filename: `${bookingDisplayName(booking || {})} — ${
+          booking?.invoiceNumber || `booking-${id}`
+        }.pdf`,
       })
     } catch (err) {
       toast.error(err.message || 'Could not download invoice')
@@ -45,12 +59,12 @@ export default function BookingInvoicePage() {
   }, [id, token])
 
   if (loading) {
-    return <div className="gd-invoice-state">Preparing invoice…</div>
+    return <div className="gd-bk-inv-state">Preparing invoice…</div>
   }
 
   if (error || !booking) {
     return (
-      <div className="gd-invoice-state">
+      <div className="gd-bk-inv-state">
         <ReceiptText />
         <h1>Invoice unavailable</h1>
         <p>{error || 'This booking could not be found.'}</p>
@@ -59,17 +73,22 @@ export default function BookingInvoicePage() {
     )
   }
 
+  if (!hasInvoice(booking)) {
+    return (
+      <div className="gd-bk-inv-state">
+        <ReceiptText />
+        <h1>Invoice unavailable</h1>
+        <p>The invoice is generated after the booking is paid.</p>
+        <Link to="/tourist/bookings">Back to bookings</Link>
+      </div>
+    )
+  }
+
   const view = buildInvoiceViewModel(booking)
-  const stateTone =
-    view.stateTone === 'refunded'
-      ? 'is-refunded'
-      : view.stateTone === 'paid'
-        ? 'is-paid'
-        : 'is-unpaid'
 
   return (
-    <div className="gd-invoice-page">
-      <div className="gd-invoice-toolbar">
+    <div className="gd-bk-inv-page">
+      <div className="gd-bk-inv-toolbar">
         <Link to="/tourist/bookings">
           <ArrowLeft size={16} /> Bookings
         </Link>
@@ -78,115 +97,114 @@ export default function BookingInvoicePage() {
         </button>
       </div>
 
-      <article className="gd-invoice-sheet">
-        <header className="gd-invoice-head">
+      <article className="gd-bk-inv-sheet">
+        <header className="gd-bk-inv-head">
           <div>
-            <span className="gd-invoice-brand">GhumDhim</span>
-            <p>{view.brandTagline}</p>
+            <h1>INVOICE</h1>
+            <p>{view.invoiceKindTitle}</p>
           </div>
-          <div className="gd-invoice-title">
-            <span>{view.documentTitle}</span>
-            <h1>{view.invoiceNumber}</h1>
-            <p>{view.issuedLabel}</p>
-          </div>
+          <dl className="gd-bk-inv-meta">
+            <div>
+              <dt>Invoice No.:</dt>
+              <dd>{view.invoiceNumber}</dd>
+            </div>
+            <div>
+              <dt>Issue Date:</dt>
+              <dd>{view.issuedLabel}</dd>
+            </div>
+          </dl>
         </header>
 
-        <section className="gd-invoice-status">
-          <div className={`gd-invoice-pay-state ${stateTone}`}>
-            {view.refunded ? (
-              <RotateCcw size={20} />
-            ) : view.paid ? (
-              <CheckCircle2 size={20} />
-            ) : (
-              <ReceiptText size={20} />
-            )}
+        <div className="gd-bk-inv-cards">
+          <DetailCard title="Guest Details" rows={view.guestRows} />
+          <DetailCard title="Booking Details" rows={view.bookingRows} />
+        </div>
+
+        <section className="gd-bk-inv-table-wrap">
+          <table className="gd-bk-inv-table">
+            <thead>
+              <tr>
+                <th>S.N.</th>
+                <th>Description</th>
+                <th>Qty</th>
+                <th>Unit Price (NPR)</th>
+                <th>Amount (NPR)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>
+                  {view.lineDescription}
+                  {view.offerLine ? <small>{view.offerLine}</small> : null}
+                </td>
+                <td>{view.lineQty}</td>
+                <td>{view.unitPriceLabel}</td>
+                <td>{view.amountLabel}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="gd-bk-inv-totals">
             <div>
-              <strong>{view.stateTitle}</strong>
-              <span>{view.stateDetail}</span>
+              <span>Subtotal</span>
+              <strong>{money(view.totalAmount)}</strong>
             </div>
-          </div>
-          <div className="gd-invoice-total">
-            <span>{view.totalLabel}</span>
-            <strong>{money(view.totalValue)}</strong>
+            <div>
+              <span>Fees & Taxes</span>
+              <strong>Included</strong>
+            </div>
+            <div className="gd-bk-inv-grand">
+              <span>Total</span>
+              <strong>{money(view.totalAmount)}</strong>
+            </div>
           </div>
         </section>
 
-        <section className="gd-invoice-parties">
-          <div>
-            <span>Billed to</span>
-            <strong>{view.touristName}</strong>
-            <p>{view.touristEmail}</p>
-            <p>{view.touristPhone}</p>
-          </div>
-          <div>
-            <span>Booking details</span>
-            <strong>{view.serviceName}</strong>
-            <p>{view.dates}</p>
-            <p>
-              {view.typeLabel} · {view.party}
-            </p>
-          </div>
-        </section>
-
-        <section className="gd-invoice-lines">
-          <div className="gd-invoice-line-head">
-            <span>Description</span>
-            <span>Qty</span>
-            <span>Amount</span>
-          </div>
-          <div className="gd-invoice-line">
-            <div>
-              <strong>{view.serviceName}</strong>
-              <p>{view.dates}</p>
-              {view.offerLine ? <p>{view.offerLine}</p> : null}
-            </div>
-            <span>1</span>
-            <strong>{money(view.totalAmount)}</strong>
-          </div>
-        </section>
-
-        <section className="gd-invoice-summary">
-          <div>
-            <span>Booking status</span>
-            <strong>{view.statusLabel}</strong>
-          </div>
-          <dl>
-            <div>
-              <dt>Subtotal</dt>
-              <dd>{money(view.totalAmount)}</dd>
-            </div>
-            <div>
-              <dt>Fees & taxes</dt>
-              <dd>Included</dd>
-            </div>
-            <div className="gd-invoice-grand">
-              <dt>Total</dt>
-              <dd>{money(view.totalAmount)}</dd>
-            </div>
-            {view.settled ? (
+        <div className="gd-bk-inv-bottom">
+          <section className="gd-bk-inv-card">
+            <h2>Payment Information</h2>
+            <dl>
               <div>
-                <dt>Paid via Khalti</dt>
-                <dd>{money(view.chargedAmount)}</dd>
+                <dt>Payment Status</dt>
+                <dd className={`gd-bk-inv-pay is-${view.paymentStatusTone}`}>
+                  {view.paymentStatusLabel}
+                </dd>
               </div>
-            ) : null}
-            {view.refunded || view.refundPending ? (
               <div>
-                <dt>{view.refundPending ? 'Refund in progress' : 'Refunded'}</dt>
-                <dd>-{money(view.refundAmount)}</dd>
+                <dt>Payment Method</dt>
+                <dd>{view.paymentMethodLabel}</dd>
               </div>
-            ) : null}
-            {view.settled ? (
-              <div className="gd-invoice-settled">
-                <dt>Balance due</dt>
-                <dd>{money(view.balanceDue)}</dd>
+              <div>
+                <dt>Payment Date</dt>
+                <dd>{view.paymentDateLabel}</dd>
               </div>
-            ) : null}
-          </dl>
-        </section>
+            </dl>
+          </section>
 
-        <footer className="gd-invoice-foot">
-          <p>{view.footerThankYou}</p>
-          <span>{view.footerNote}</span>
+          <section className="gd-bk-inv-thanks">
+            <h2>{view.thankYouTitle}</h2>
+            <p>{view.thankYouNote}</p>
+            <i />
+            <span>For any queries, contact our support team.</span>
+            <div>
+              <a href={`tel:${view.supportPhone}`}>
+                <Phone size={14} /> {view.supportPhone}
+              </a>
+              <a href={`mailto:${view.supportEmail}`}>
+                <Mail size={14} /> {view.supportEmail}
+              </a>
+            </div>
+          </section>
+        </div>
+
+        <footer className="gd-bk-inv-terms">
+          <h2>Terms & Conditions:</h2>
+          <ol>
+            {view.terms.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ol>
+          <p>{view.footerNote}</p>
         </footer>
       </article>
     </div>

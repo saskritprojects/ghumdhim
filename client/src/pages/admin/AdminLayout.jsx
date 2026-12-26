@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import DashboardLayout from '../../components/dashboard/DashboardLayout'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
@@ -16,6 +17,7 @@ import {
   Wallet,
   Home,
   BadgePercent,
+  ListChecks,
 } from 'lucide-react'
 
 const BASE_LINKS = [
@@ -26,6 +28,11 @@ const BASE_LINKS = [
     label: 'Verifications',
     icon: BadgeCheck,
     badgeKey: 'verifications',
+  },
+  {
+    to: '/admin/listings',
+    label: 'Listings',
+    icon: ListChecks,
   },
   {
     to: '/admin/hotel-offers',
@@ -59,8 +66,21 @@ const BASE_LINKS = [
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
 ]
 
+const QUEUE_PATHS = [
+  { prefix: '/admin/verifications', key: 'verifications' },
+  { prefix: '/admin/hotel-offers', key: 'hotelOffers' },
+  { prefix: '/admin/reports', key: 'reports' },
+  { prefix: '/admin/support', key: 'support' },
+  { prefix: '/admin/contacts', key: 'contacts' },
+]
+
+function queueKeyFromPath(pathname) {
+  return QUEUE_PATHS.find((item) => pathname.startsWith(item.prefix))?.key || ''
+}
+
 export default function AdminLayout() {
   const { token } = useAuth()
+  const location = useLocation()
   const [queues, setQueues] = useState({
     verifications: 0,
     support: 0,
@@ -75,11 +95,33 @@ export default function AdminLayout() {
     if (ok && data?.queues) setQueues(data.queues)
   }, [token])
 
+  const markQueueSeen = useCallback(
+    async (key) => {
+      if (!token || !key) return
+      setQueues((prev) => ({ ...prev, [key]: 0 }))
+      const { ok, data } = await apiFetch('/api/admin/queues/seen', {
+        method: 'POST',
+        token,
+        body: { key },
+      })
+      if (ok && data?.queues) setQueues(data.queues)
+    },
+    [token]
+  )
+
   useEffect(() => {
     loadQueues()
-    const id = setInterval(loadQueues, 60000)
+    const id = setInterval(loadQueues, 15000)
     return () => clearInterval(id)
   }, [loadQueues])
+
+  useEffect(() => {
+    const key = queueKeyFromPath(location.pathname)
+    if (!key) return undefined
+    markQueueSeen(key)
+    const id = setInterval(() => markQueueSeen(key), 15000)
+    return () => clearInterval(id)
+  }, [location.pathname, markQueueSeen])
 
   const navLinks = useMemo(
     () =>
@@ -92,7 +134,7 @@ export default function AdminLayout() {
 
   return (
     <DashboardLayout
-      title="Admin console"
+      title="Admin Console"
       navLinks={navLinks}
       headerMode="admin"
     />

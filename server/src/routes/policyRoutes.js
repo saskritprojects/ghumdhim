@@ -5,11 +5,12 @@ import {
   loadUser,
   requireRole,
   requireVerifiedProvider,
+  blockWritesIfSuspended,
 } from '../utils/auth.js';
 
 const router = Router();
 
-router.use(requireAuth, loadUser, requireRole('hotel', 'guide', 'activity'), requireVerifiedProvider);
+router.use(requireAuth, loadUser, requireRole('hotel', 'guide', 'activity'), requireVerifiedProvider, blockWritesIfSuspended);
 
 router.get('/', async (req, res) => {
   try {

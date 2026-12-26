@@ -196,7 +196,7 @@ export default function GuideFilters({
     <div
       ref={rootRef}
       className={
-        inline ? 'gd-hotel-filters-inline gd-guides-filters-inline' : 'border-b border-line bg-white'
+        inline ? 'gd-hotel-filters-inline gd-guides-filters-inline' : 'border-b border-line bg-panel'
       }
     >
       <div className={`flex flex-col gap-gd-3 ${inline ? '' : 'py-gd-3 sm:py-gd-4'}`}>

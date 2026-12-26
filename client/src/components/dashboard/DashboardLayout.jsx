@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import { ExternalLink, LogOut, Menu, User, X } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { LogOut, Menu, User, X } from 'lucide-react'
 import logo from '../../assets/ghumdhimlogo.png'
 import BrandWordmark from '../BrandWordmark'
 import NotificationBell from './NotificationBell'
@@ -9,8 +9,7 @@ import ThemeToggle from '../ui/ThemeToggle'
 import LanguageSwitcher from '../ui/LanguageSwitcher'
 import { useAuth } from '../../context/AuthContext'
 import { useLanguage } from '../../context/LanguageContext'
-import { useToast } from '../../context/ToastContext'
-import { ROLE_LABELS } from '../../utils/roles'
+import { consoleLabelForRole } from '../../utils/roles'
 import FloatingAiAssistant from '../FloatingAiAssistant'
 
 
@@ -19,9 +18,11 @@ export default function DashboardLayout({
   navLinks = [],
   headerMode = 'default',
 }) {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { t } = useLanguage()
-  const toast = useToast()
+  const hideFloatingAi = /\/chat\/?$/.test(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [accountOpen, setAccountOpen] = useState(false)
@@ -30,8 +31,7 @@ export default function DashboardLayout({
 
   const handleLogout = () => {
     setAccountOpen(false)
-    logout()
-    toast.info('You have been logged out')
+    navigate('/logging-out', { replace: true })
   }
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function DashboardLayout({
   }, [accountOpen])
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'User'
-  const roleLabel = ROLE_LABELS[user?.role] || 'Account'
+  const consoleLabel = consoleLabelForRole(user?.role)
 
   return (
     <div className={`flex min-h-screen bg-surface${isAdminHeader ? ' gd-adm-shell' : ''}`}>
@@ -145,12 +145,12 @@ export default function DashboardLayout({
                 />
                 <div>
                   <p className="gd-caption text-muted">{t('Signed in as', 'Signed in as')}</p>
-                  <p className="gd-body-sm font-semibold text-ink">{t(roleLabel, roleLabel)}</p>
+                  <p className="gd-body-sm font-semibold text-ink">{t(consoleLabel, consoleLabel)}</p>
                 </div>
               </div>
             ) : (
               <div>
-                <p className="gd-caption text-muted">{t(roleLabel, roleLabel)}</p>
+                <p className="gd-caption text-muted">{t(consoleLabel, consoleLabel)}</p>
                 <p className="gd-body-sm font-semibold text-ink truncate max-w-[180px] sm:max-w-none">
                   {firstName}
                 </p>
@@ -188,12 +188,12 @@ export default function DashboardLayout({
                 >
                   <div className="mb-1 border-b border-line px-3 py-2">
                     <p className="text-[12px] font-semibold text-ink truncate">
-                      {isAdminHeader ? t(roleLabel, roleLabel) : user?.name || 'User'}
+                      {isAdminHeader ? t(consoleLabel, consoleLabel) : user?.name || 'User'}
                     </p>
                     <p className="text-[11px] text-muted">
                       {isAdminHeader
-                        ? user?.email || t('Admin Console', 'Admin Console')
-                        : t(roleLabel, roleLabel)}
+                        ? user?.email || t(consoleLabel, consoleLabel)
+                        : t(consoleLabel, consoleLabel)}
                     </p>
                   </div>
                   <Link
@@ -205,17 +205,6 @@ export default function DashboardLayout({
                     <User className="h-4 w-4" />
                     {t('Profile & Settings', 'Profile & Settings')}
                   </Link>
-                  {isAdminHeader ? null : (
-                    <Link
-                      to="/"
-                      role="menuitem"
-                      onClick={() => setAccountOpen(false)}
-                      className="flex items-center gap-2 rounded-gd-lg px-3 py-2.5 text-[14px] font-medium text-ink transition hover:bg-surface hover:text-brand"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      {t('Public site', 'Public site')}
-                    </Link>
-                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -231,12 +220,25 @@ export default function DashboardLayout({
           </div>
         </header>
 
+        {user?.verificationStatus === 'suspended' ? (
+          <div className="gd-dash-suspend">
+            <strong>Account suspended</strong>
+            {user.suspensionReason || user.verificationNotes ? (
+              <span className="gd-dash-suspend-reason">
+                : {user.suspensionReason || user.verificationNotes}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
         <main className="flex-1 p-gd-4 sm:p-gd-6">
           <Outlet />
         </main>
       </div>
 
-      {user?.role !== 'admin' && <FloatingAiAssistant />}
+      {user && user.role !== 'admin' && !hideFloatingAi ? (
+        <FloatingAiAssistant />
+      ) : null}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
   BarChart2,
   Building2,
@@ -10,68 +11,6 @@ import {
   ChevronRight,
   ArrowRight,
 } from 'lucide-react'
-
-// Demo benchmarks matching the requested UI showcase
-const DEFAULT_ACTIVITY_MONTHS = ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct']
-const DEFAULT_BOOKING_SERIES = [2, 3.2, 4.6, 3.6, 7.0, 6.0]
-const DEFAULT_COMPLETED_SERIES = [0.6, 0.9, 2.0, 1.5, 4.0, 3.0]
-
-const DEFAULT_UPCOMING = [
-  {
-    id: 'up-1',
-    title: 'Hotel Lakefront Pokhara — Standard Room',
-    date: '18 Oct 2026',
-    status: 'Pending',
-    statusClass: 'pending',
-    image: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=300&q=80',
-    link: '/tourist/bookings',
-  },
-  {
-    id: 'up-2',
-    title: 'Guide: Pemba Sherpa',
-    date: '22 Oct 2026',
-    status: 'Accepted',
-    statusClass: 'accepted',
-    image: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=300&q=80',
-    link: '/tourist/bookings',
-  },
-  {
-    id: 'up-3',
-    title: 'Chitwan Jungle Safari',
-    date: '27 Oct 2026',
-    status: 'Upcoming',
-    statusClass: 'upcoming',
-    image: 'https://images.unsplash.com/photo-1575550959106-5a7defe28b56?auto=format&fit=crop&w=300&q=80',
-    link: '/tourist/bookings',
-  },
-]
-
-const DEFAULT_PLANS = [
-  {
-    id: 'plan-1',
-    title: 'Nepal trip — 9 days (October)',
-    location: 'Pokhara',
-    status: 'Draft',
-    image: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=400&q=80',
-    link: '/plan',
-  },
-  {
-    id: 'plan-2',
-    title: 'Custom package — Chitwan',
-    location: 'Chitwan',
-    status: 'Draft',
-    image: 'https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?auto=format&fit=crop&w=400&q=80',
-    link: '/tourist/package',
-  },
-  {
-    id: 'plan-3',
-    title: 'Annapurna Region trip — 2 days',
-    location: 'Annapurna Region',
-    status: 'Draft',
-    image: 'https://images.unsplash.com/photo-1585409677983-0f6c41ca9c3b?auto=format&fit=crop&w=400&q=80',
-    link: '/plan',
-  },
-]
 
 /**
  * Generates smooth cubic Bezier path for points (Catmull-Rom spline)
@@ -100,10 +39,18 @@ function getSplinePath(pts) {
 }
 
 /**
- * Spline dual-curve area chart for "Booking activity"
+ * Spline dual-curve area chart for "Booking activity" — uses real data from props
  */
-function BookingActivityChart({ months, bookingsSeries, completedSeries }) {
+function BookingActivityChart({ months = [], bookingsSeries = [], completedSeries = [] }) {
   const [activeTooltip, setActiveTooltip] = useState(null)
+
+  if (!months || months.length === 0) {
+    return (
+      <div className="gd-ta-chart-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 140 }}>
+        <p style={{ opacity: 0.45, fontSize: '0.875rem' }}>No booking activity recorded yet.</p>
+      </div>
+    )
+  }
 
   const width = 580
   const height = 190
@@ -111,11 +58,12 @@ function BookingActivityChart({ months, bookingsSeries, completedSeries }) {
   const innerW = width - pad.left - pad.right
   const innerH = height - pad.top - pad.bottom
 
-  const maxVal = 8
-  const yTicks = [8, 6, 4, 2, 0]
+  const maxVal = Math.max(8, ...(bookingsSeries || []))
+  const yTicks = [maxVal, Math.round(maxVal * 0.75), Math.round(maxVal * 0.5), Math.round(maxVal * 0.25), 0]
 
   const count = months.length
   const stepX = innerW / Math.max(1, count - 1)
+
 
   const bookingPts = bookingsSeries.map((val, i) => ({
     x: pad.left + i * stepX,
@@ -401,11 +349,8 @@ export default function TravelAnalyticsSection({
   bookings = [],
   wishlistCount = 0,
 }) {
-  // 1. Booking Status Distribution
+  // 1. Booking Status Distribution — real data only
   const statusCounts = useMemo(() => {
-    if (!bookings.length) {
-      return { accepted: 1, pending: 1, cancelled: 5, rejected: 1 }
-    }
     const counts = { accepted: 0, pending: 0, cancelled: 0, rejected: 0 }
     bookings.forEach((b) => {
       const s = String(b.status || '').toLowerCase()
@@ -437,29 +382,19 @@ export default function TravelAnalyticsSection({
     { key: 'rejected', label: 'Rejected', count: statusCounts.rejected, color: '#8b5cf6' },
   ]
 
-  // 2. Booking Mix (Categories)
+  // 2. Booking Mix (Categories) — real data only
   const mixData = useMemo(() => {
-    let hotelCount = 4
-    let guideCount = 3
-    let packageCount = 1
+    let hotelCount = 0
+    let guideCount = 0
+    let packageCount = 0
 
-    if (bookings.length > 0) {
-      hotelCount = 0
-      guideCount = 0
-      packageCount = 0
-      bookings.forEach((b) => {
-        const t = String(b.type || '').toLowerCase()
-        if (t === 'hotel') hotelCount++
-        else if (t === 'guide') guideCount++
-        else if (t === 'package') packageCount++
-        else hotelCount++
-      })
-      if (hotelCount === 0 && guideCount === 0 && packageCount === 0) {
-        hotelCount = 4
-        guideCount = 3
-        packageCount = 1
-      }
-    }
+    bookings.forEach((b) => {
+      const t = String(b.type || '').toLowerCase()
+      if (t === 'hotel') hotelCount++
+      else if (t === 'guide') guideCount++
+      else if (t === 'package') packageCount++
+      else hotelCount++
+    })
 
     const total = hotelCount + guideCount + packageCount || 1
 
@@ -470,7 +405,7 @@ export default function TravelAnalyticsSection({
         percentage: Math.min(100, Math.round((hotelCount / total) * 100)),
         icon: <Building2 className="w-3.5 h-3.5" />,
         iconColor: '#2563eb',
-        iconBg: '#eff6ff',
+        iconBg: 'var(--gd-blue-soft)',
         barColor: '#2563eb',
       },
       {
@@ -479,7 +414,7 @@ export default function TravelAnalyticsSection({
         percentage: Math.min(100, Math.round((guideCount / total) * 100)),
         icon: <UserCheck className="w-3.5 h-3.5" />,
         iconColor: '#10b981',
-        iconBg: '#ecfdf5',
+        iconBg: 'var(--gd-success-soft)',
         barColor: '#10b981',
       },
       {
@@ -488,99 +423,112 @@ export default function TravelAnalyticsSection({
         percentage: Math.min(100, Math.round((packageCount / total) * 100)),
         icon: <Package className="w-3.5 h-3.5" />,
         iconColor: '#8b5cf6',
-        iconBg: '#f5f3ff',
+        iconBg: 'var(--gd-brand-soft)',
         barColor: '#8b5cf6',
       },
     ]
   }, [bookings])
 
-  // 3. Upcoming Bookings List
+  // 3. Upcoming Bookings List — real data, empty state when none
   const upcomingList = useMemo(() => {
-    if (bookings.length > 0) {
-      const active = bookings.filter((b) =>
-        ['confirmed', 'accepted', 'pending', 'upcoming'].includes(
-          String(b.status).toLowerCase()
-        )
+    const active = bookings.filter((b) =>
+      ['confirmed', 'accepted', 'pending', 'upcoming'].includes(
+        String(b.status).toLowerCase()
       )
-      if (active.length > 0) {
-        return active.slice(0, 3).map((b, idx) => {
-          const rawStatus = String(b.status || 'Pending')
-          const displayStatus =
-            rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase()
-          let dateStr = 'Upcoming'
-          const dt = b.checkIn || b.startDate || b.date
-          if (dt) {
-            try {
-              dateStr = new Date(dt).toLocaleDateString(undefined, {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })
-            } catch {
-              dateStr = String(dt).slice(0, 10)
-            }
-          }
-          const title =
-            b.title ||
-            b.hotel?.name ||
-            b.guide?.name ||
-            b.package?.name ||
-            `Booking #${idx + 1}`
-          const image =
-            b.hotel?.images?.[0] ||
-            b.hotel?.image ||
-            b.package?.images?.[0] ||
-            b.guide?.image ||
-            DEFAULT_UPCOMING[idx % DEFAULT_UPCOMING.length].image
-
-          return {
-            id: b._id || b.id || idx,
-            title,
-            date: dateStr,
-            status: displayStatus,
-            statusClass: displayStatus.toLowerCase(),
-            image,
-            link: '/tourist/bookings',
-          }
-        })
+    )
+    return active.slice(0, 3).map((b, idx) => {
+      const rawStatus = String(b.status || 'Pending')
+      const displayStatus =
+        rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase()
+      let dateStr = 'Upcoming'
+      const dt = b.checkIn || b.startDate || b.date
+      if (dt) {
+        try {
+          dateStr = new Date(dt).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          })
+        } catch {
+          dateStr = String(dt).slice(0, 10)
+        }
       }
-    }
-    return DEFAULT_UPCOMING
+      const title = bookingDisplayName(b) || `Booking #${idx + 1}`
+      const image =
+        b.hotel?.images?.[0] ||
+        b.hotel?.image ||
+        b.package?.images?.[0] ||
+        b.guide?.image ||
+        'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=300&q=80'
+
+      return {
+        id: b._id || b.id || idx,
+        title,
+        date: dateStr,
+        status: displayStatus,
+        statusClass: displayStatus.toLowerCase(),
+        image,
+        link: '/tourist/bookings',
+      }
+    })
   }, [bookings])
 
-  // 5. Continue Planning List
+  // 5. Continue Planning List — real data, empty when no trips
   const continueList = useMemo(() => {
-    if (trips.length > 0) {
-      return trips.slice(0, 3).map((t, idx) => {
-        const id = t.id || t._id
-        const place =
-          t?.destinations?.[0]?.name ||
-          t?.prefs?.startingLocation ||
-          'Nepal'
-        const title = t.title || `${place} trip — Planned`
-        const image =
-          t?.destinations?.[0]?.image ||
-          DEFAULT_PLANS[idx % DEFAULT_PLANS.length].image
+    return trips.slice(0, 3).map((t, idx) => {
+      const id = t.id || t._id
+      const place =
+        t?.destinations?.[0]?.name ||
+        t?.prefs?.startingLocation ||
+        'Nepal'
+      const title = t.title || `${place} trip — Planned`
+      const image =
+        t?.destinations?.[0]?.image ||
+        'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=400&q=80'
 
-        return {
-          id,
-          title,
-          location: place,
-          status: t.status || 'Draft',
-          image,
-          link: `/tourist/trips/${id}`,
-        }
-      })
-    }
-    return DEFAULT_PLANS
+      return {
+        id,
+        title,
+        location: place,
+        status: t.status || 'Draft',
+        image,
+        link: `/tourist/trips/${id}`,
+      }
+    })
   }, [trips])
+
+  // Derive monthly chart data from real bookings
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  const monthlyChartData = useMemo(() => {
+    const counts = {}
+    const completed = {}
+    bookings.forEach((b) => {
+      const d = b.createdAt || b.date
+      if (!d) return
+      const dt = new Date(d)
+      const label = MONTHS[dt.getMonth()]
+      counts[label] = (counts[label] || 0) + 1
+      if (String(b.status).toLowerCase() === 'completed') {
+        completed[label] = (completed[label] || 0) + 1
+      }
+    })
+    const keys = Object.keys(counts)
+    if (!keys.length) return { months: [], bookingsSeries: [], completedSeries: [] }
+    // Sort chronologically by recent months
+    const sorted = keys.sort((a, b) => MONTHS.indexOf(a) - MONTHS.indexOf(b)).slice(-6)
+    return {
+      months: sorted,
+      bookingsSeries: sorted.map((m) => counts[m] || 0),
+      completedSeries: sorted.map((m) => completed[m] || 0),
+    }
+  }, [bookings])
 
   return (
     <section className="gd-ta-section" aria-label="Travel analytics">
       {/* Masthead Header */}
       <div className="gd-ta-mast">
         <div className="gd-ta-mast-icon">
-          <BarChart2 className="w-5 h-5 text-slate-700" />
+          <BarChart2 className="w-5 h-5 text-ink" />
         </div>
         <div>
           <h2 className="gd-ta-mast-title">Travel analytics</h2>
@@ -609,9 +557,9 @@ export default function TravelAnalyticsSection({
             </div>
           </div>
           <BookingActivityChart
-            months={DEFAULT_ACTIVITY_MONTHS}
-            bookingsSeries={DEFAULT_BOOKING_SERIES}
-            completedSeries={DEFAULT_COMPLETED_SERIES}
+            months={monthlyChartData.months}
+            bookingsSeries={monthlyChartData.bookingsSeries}
+            completedSeries={monthlyChartData.completedSeries}
           />
         </div>
 
@@ -688,28 +636,34 @@ export default function TravelAnalyticsSection({
             </Link>
           </div>
           <div className="gd-ta-continue-list">
-            {continueList.slice(0, 2).map((plan) => (
-              <div key={plan.id} className="gd-ta-continue-item">
-                <img
-                  src={plan.image}
-                  alt={plan.title}
-                  className="gd-ta-continue-img"
-                  loading="lazy"
-                />
-                <div className="gd-ta-continue-details">
-                  <h4 className="gd-ta-continue-name" title={plan.title}>
-                    {plan.title}
-                  </h4>
-                  <p className="gd-ta-continue-meta">
-                    <MapPin className="w-3 h-3 inline mr-1 text-slate-400" />
-                    {plan.location} • {plan.status}
-                  </p>
-                </div>
-                <Link to={plan.link} className="gd-ta-continue-action">
-                  Continue <ArrowRight className="w-3.5 h-3.5 inline ml-0.5" />
-                </Link>
+            {continueList.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '2rem 1rem', opacity: 0.5, fontSize: '0.8125rem' }}>
+                No saved trips or drafts yet.
               </div>
-            ))}
+            ) : (
+              continueList.slice(0, 2).map((plan) => (
+                <div key={plan.id} className="gd-ta-continue-item">
+                  <img
+                    src={plan.image}
+                    alt={plan.title}
+                    className="gd-ta-continue-img"
+                    loading="lazy"
+                  />
+                  <div className="gd-ta-continue-details">
+                    <h4 className="gd-ta-continue-name" title={plan.title}>
+                      {plan.title}
+                    </h4>
+                    <p className="gd-ta-continue-meta">
+                      <MapPin className="w-3 h-3 inline mr-1 text-muted" />
+                      {plan.location} • {plan.status}
+                    </p>
+                  </div>
+                  <Link to={plan.link} className="gd-ta-continue-action">
+                    Continue <ArrowRight className="w-3.5 h-3.5 inline ml-0.5" />
+                  </Link>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -725,33 +679,39 @@ export default function TravelAnalyticsSection({
             </Link>
           </div>
           <div className="gd-ta-upcoming-list">
-            {upcomingList.map((item) => (
-              <Link
-                key={item.id}
-                to={item.link}
-                className="gd-ta-upcoming-item"
-              >
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  className="gd-ta-upcoming-img"
-                  loading="lazy"
-                />
-                <div className="gd-ta-upcoming-details">
-                  <h4 className="gd-ta-upcoming-name" title={item.title}>
-                    {item.title}
-                  </h4>
-                  <p className="gd-ta-upcoming-date">
-                    <Calendar className="w-3 h-3 inline mr-1 text-slate-400" />
-                    {item.date}
-                  </p>
-                </div>
-                <span className={`gd-ta-badge is-${item.statusClass}`}>
-                  {item.status}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 gd-ta-upcoming-chevron" />
-              </Link>
-            ))}
+            {upcomingList.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '2rem 1rem', opacity: 0.5, fontSize: '0.8125rem' }}>
+                No upcoming bookings found.
+              </div>
+            ) : (
+              upcomingList.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.link}
+                  className="gd-ta-upcoming-item"
+                >
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    className="gd-ta-upcoming-img"
+                    loading="lazy"
+                  />
+                  <div className="gd-ta-upcoming-details">
+                    <h4 className="gd-ta-upcoming-name" title={item.title}>
+                      {item.title}
+                    </h4>
+                    <p className="gd-ta-upcoming-date">
+                      <Calendar className="w-3 h-3 inline mr-1 text-muted" />
+                      {item.date}
+                    </p>
+                  </div>
+                  <span className={`gd-ta-badge is-${item.statusClass}`}>
+                    {item.status}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5 text-muted gd-ta-upcoming-chevron" />
+                </Link>
+              ))
+            )}
           </div>
         </div>
       </div>

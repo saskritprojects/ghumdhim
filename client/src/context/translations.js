@@ -3,7 +3,27 @@
  * Comprehensive English (en) and Nepali (ne) translation dictionary for GhumDhim.
  */
 
-export const TRANSLATIONS = {
+import { PAGE_TRANSLATIONS } from './translations.pages.js'
+
+function normalizeDictKey(key) {
+  return String(key)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function withNormalizedKeys(dict) {
+  const out = {}
+  for (const [key, value] of Object.entries(dict)) {
+    out[key] = value
+    out[normalizeDictKey(key)] = value
+  }
+  return out
+}
+
+export const TRANSLATIONS = withNormalizedKeys({
+  ...PAGE_TRANSLATIONS,
   // Navigation & Brand
   'Home': 'गृहपृष्ठ',
   'Destinations': 'गन्तव्यहरू',
@@ -14,12 +34,19 @@ export const TRANSLATIONS = {
   'Plan Trip': 'यात्रा योजना',
   'Contact Us': 'सम्पर्क गर्नुहोस्',
   'Admin Console': 'व्यवस्थापक कन्सोल',
+  'Tourist Console': 'पर्यटक कन्सोल',
+  'Hotel Console': 'होटल कन्सोल',
+  'Guide Console': 'गाइड कन्सोल',
+  'Activity Console': 'क्रियाकलाप कन्सोल',
   'Dashboard': 'ड्यासबोर्ड',
   'Wishlist': 'मनपर्ने सूची',
   'Profile & Settings': 'प्रोफाइल र सेटिङ',
   'Login': 'लगइन',
   'Sign Up': 'दर्ता गर्नुहोस्',
   'Log out': 'लगआउट',
+  'Logging you out': 'लगआउट हुँदैछ',
+  'Redirecting to login page': 'लगइन पृष्ठमा लगिँदैछ',
+  'Please wait': 'कृपया पर्खनुहोस्',
   'Explore Nepal': 'नेपालको अन्वेषण गर्नुहोस्',
 
   // Roles & Greeting
@@ -119,7 +146,7 @@ export const TRANSLATIONS = {
   'Cancellation policies': 'रद्दीकरण नीतिहरू',
   'Guiding rates & policies': 'मार्गदर्शन दर र नीतिहरू',
   'Detailed analytics': 'विस्तृत विश्लेषण',
-  'Save': 'बचत गर्नुहोस्',
+  'Save': 'सेभ गर्नुहोस्',
   'Cancel': 'रद्द गर्नुहोस्',
   'Confirm': 'पुष्टि गर्नुहोस्',
   'Search': 'खोज्नुहोस्',
@@ -225,10 +252,10 @@ export const TRANSLATIONS = {
   'Wildlife': 'वन्यजन्तु',
   'Budget': 'बजेट',
   'Any budget': 'कुनै पनि बजेट',
-  'Under $500': '$५०० भन्दा कम',
-  '$500 – $1000': '$५०० – $१०००',
-  '$1000 – $2000': '$१००० – $२०००',
-  '$2000+': '$२०००+',
+  'Under NPR 8,000': 'रू ८,००० भन्दा कम',
+  'NPR 8,000 – 15,000': 'रू ८,००० – १५,०००',
+  'NPR 15,000 – 35,000': 'रू १५,००० – ३५,०००',
+  'NPR 35,000+': 'रू ३५,०००+',
   'Max NPR (optional)': 'अधिकतम ने.रु. (वैकल्पिक)',
   'When': 'कहिले',
   'Travelers': 'यात्रु संख्या',
@@ -350,7 +377,36 @@ export const TRANSLATIONS = {
   'Message sent': 'सन्देश पठाइयो',
   'Thanks for reaching out. A confirmation email has been sent to your inbox.': 'सम्पर्क गर्नुभएकोमा धन्यवाद। तपाईंको इनबक्समा पुष्टिकरण इमेल पठाइएको छ।',
   'Send another message': 'अर्को सन्देश पठाउनुहोस्',
-}
+
+  pending: 'प्रतीक्षारत',
+  confirmed: 'पुष्टि भयो',
+  completed: 'सम्पन्न भयो',
+  cancelled: 'रद्द गरियो',
+  rejected: 'अस्वीकृत',
+  accepted: 'स्वीकृत',
+  requested: 'अनुरोध गरिएको',
+  paid: 'भुक्तानी गरिएको',
+  failed: 'असफल',
+  unpaid: 'भुक्तानी नगरिएको',
+  hotel: 'होटल',
+  guide: 'गाइड',
+  activity: 'गतिविधि',
+  package: 'प्याकेज',
+  'checked in': 'चेक इन भयो',
+  checked_in: 'चेक इन भयो',
+  'in progress': 'प्रगतिमा',
+  in_progress: 'प्रगतिमा',
+  approved: 'स्वीकृत',
+  resolved: 'समाधान भयो',
+  closed: 'बन्द',
+  open: 'खुला',
+  refunded: 'फिर्ता गरिएको',
+  day: 'दिन',
+  tithi: 'तिथि',
+  event: 'कार्यक्रम',
+  specialday: 'विशेष दिन',
+  'listed festival': 'सूचीकृत पर्व',
+})
 
 /** Converts Arabic numbers (0-9) to Nepali Devanagari numerals (०-९) */
 export function toNepaliDigits(input) {

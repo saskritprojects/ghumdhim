@@ -44,15 +44,46 @@ import wishlistRoutes from './routes/wishlistRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import policyRoutes from './routes/policyRoutes.js';
 import newsletterRoutes from './routes/newsletterRoutes.js';
+import announcementRoutes from './routes/announcementRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import hotelOfferRoutes from './routes/hotelOfferRoutes.js';
 import adminHotelOfferRoutes from './routes/adminHotelOfferRoutes.js';
+import adminListingRoutes from './routes/adminListingRoutes.js';
 import { verifyMailer } from './utils/mailer.js';
 import { attachSocket } from './socket.js';
 import { startReminderJob } from './jobs/reminders.js';
 import { startChatDigestJob } from './jobs/chatDigests.js';
 import { startOfferExpiryJob } from './jobs/offerExpiry.js';
 import { syncAllOwnedListingVerification } from './services/providerVerification.js';
+import {
+  purgeSyntheticReviews,
+  syncCatalogRatings,
+} from './services/reviewStats.js';
+import { checkGeminiConnection } from './services/ai/geminiClient.js';
+import { checkMlServiceHealth } from './services/planning/mlServiceClient.js';
+import { isMlModelLoaded } from './services/planning/mlDestinationModel.js';
+import { isModelLoaded } from './services/planning/mlModel.js';
+
+function localMlReady() {
+  return (
+    isMlModelLoaded() &&
+    isModelLoaded('hotel_classifier') &&
+    isModelLoaded('guide_classifier') &&
+    isModelLoaded('activity_classifier')
+  );
+}
+
+async function logAiAndMlStatus() {
+  const [gemini, mlService] = await Promise.all([
+    checkGeminiConnection(),
+    checkMlServiceHealth(),
+  ]);
+
+  console.log(gemini.ok ? 'Gemini → Connected' : 'Gemini → Not connected');
+  console.log(
+    mlService.ok || localMlReady() ? 'ML → Connected' : 'ML → Not connected'
+  );
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -136,6 +167,7 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/hotel/offers', hotelOfferRoutes);
 app.use('/api/admin/hotel-offers', adminHotelOfferRoutes);
+app.use('/api/admin/listings', adminListingRoutes);
 app.use('/api/trips', tripRoutes);
 app.use('/api/hotel-manage', hotelManageRoutes);
 app.use('/api/guide-manage', guideManageRoutes);
@@ -156,6 +188,7 @@ app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/policies', policyRoutes);
 app.use('/api/newsletter', newsletterRoutes);
+app.use('/api/announcements', announcementRoutes);
 
 let server;
 
@@ -222,12 +255,19 @@ async function start() {
     });
 
     console.log(`MongoDB connected → database: ${mongoose.connection.name}`);
+    await logAiAndMlStatus();
     // Remove the former hotel/guide-only unique index after chat gained
     // activity and package targets, then create the current schema indexes.
     await Conversation.syncIndexes();
 
     server = await listenWithRetry(PORT);
     await seedData();
+    const purgedReviews = await purgeSyntheticReviews();
+    if (purgedReviews) {
+      console.log(`Removed synthetic ML reviews: ${purgedReviews}`);
+    }
+    await syncCatalogRatings();
+    console.log('Catalog ratings synced from real reviews');
     const syncedProviders = await syncAllOwnedListingVerification();
     console.log(`Provider listing verification synced: ${syncedProviders}`);
     startReminderJob();

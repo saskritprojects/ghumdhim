@@ -6,6 +6,7 @@ import {
   Languages,
   Mountain,
   CloudSun,
+  Star,
 } from 'lucide-react'
 import Navbar from '../components/layout/Navbar'
 import Container from '../components/ui/Container'
@@ -23,6 +24,8 @@ import { useUserLocation } from '../context/LocationContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import FrequentlyVisitingAi from '../components/recommendations/FrequentlyVisitingAi'
+import AvatarImage from '../components/ui/AvatarImage'
+import { resolveMediaUrl } from '../utils/mediaUrl'
 
 function Section({ id, title, action, children }) {
   return (
@@ -36,10 +39,10 @@ function Section({ id, title, action, children }) {
   )
 }
 
-function parseSuggestedDays(value, fallback = 3) {
+function parseSuggestedDays(value) {
   const match = String(value || '').match(/(\d+)/)
-  const n = match ? Number(match[1]) : fallback
-  return Number.isFinite(n) && n > 0 ? Math.min(21, n) : fallback
+  const n = match ? Number(match[1]) : NaN
+  return Number.isFinite(n) && n > 0 ? Math.min(21, n) : null
 }
 
 function currentMonthName() {
@@ -80,7 +83,9 @@ export default function DestinationDetailPage() {
       setLoading(true)
       setError('')
       try {
-        const res = await fetch(resolveApiUrl(`/api/destinations/${slug}`))
+        const res = await fetch(resolveApiUrl(`/api/destinations/${slug}`), {
+          cache: 'no-store',
+        })
         const data = await res.json()
         if (!res.ok) throw new Error(data.message || 'Not found')
         if (!cancelled) {
@@ -103,22 +108,26 @@ export default function DestinationDetailPage() {
   }, [slug])
 
   useEffect(() => {
-    if (place?.latitude == null || place?.longitude == null) {
+    if (!place?.name && (place?.latitude == null || place?.longitude == null)) {
       setWeather(null)
       return undefined
     }
     let cancelled = false
     async function loadWeather() {
-      const { ok, data } = await apiFetch(
-        `/api/weather?lat=${place.latitude}&lng=${place.longitude}`
-      )
+      const params = new URLSearchParams()
+      if (place.latitude != null && place.longitude != null) {
+        params.set('lat', String(place.latitude))
+        params.set('lng', String(place.longitude))
+      }
+      if (place.name) params.set('place', place.name)
+      const { ok, data } = await apiFetch(`/api/weather?${params}`)
       if (!cancelled && ok) setWeather(data)
     }
     loadWeather()
     return () => {
       cancelled = true
     }
-  }, [place?.latitude, place?.longitude])
+  }, [place?.latitude, place?.longitude, place?.name])
 
   useEffect(() => {
     if (!place?._id) {
@@ -149,7 +158,7 @@ export default function DestinationDetailPage() {
         : place?.image
           ? [place.image]
           : []
-    return [...new Set(raw.filter(Boolean))]
+    return [...new Set(raw.map((src) => resolveMediaUrl(src)).filter(Boolean))]
   }, [place])
 
   useEffect(() => {
@@ -303,12 +312,18 @@ export default function DestinationDetailPage() {
         return
       }
 
-      const days = parseSuggestedDays(place.recommendedDays, 3)
-      const daily =
-        Number(place.estimatedDailyBudget) > 0
-          ? Number(place.estimatedDailyBudget)
-          : 5000
-      const budget = Math.max(15000, daily * days)
+      const days = parseSuggestedDays(place.recommendedDays)
+      const daily = Number(place.estimatedDailyBudget)
+      if (!(daily > 0)) {
+        toast.info('Daily budget is not available for this destination yet')
+        return
+      }
+      if (!days) {
+        toast.info('Choose your trip length on the planner')
+        navigate('/plan')
+        return
+      }
+      const budget = daily * days
 
       const { ok, data } = await apiFetch('/api/trips/generate', {
         method: 'POST',
@@ -385,7 +400,7 @@ export default function DestinationDetailPage() {
     const list = place?.related?.activities || []
     return list.map((a) => ({
       name: a.name,
-      image: a.image,
+      image: resolveMediaUrl(a.image),
       id: a.id,
       meta: a.price != null ? `NPR ${Number(a.price).toLocaleString()}` : a.category,
     }))
@@ -403,7 +418,7 @@ export default function DestinationDetailPage() {
         if (!name) return null
         return {
           name,
-          image: place?.image || '',
+          image: resolveMediaUrl(place?.image) || '',
           meta: undefined,
         }
       }
@@ -411,7 +426,7 @@ export default function DestinationDetailPage() {
       if (!name) return null
       return {
         name,
-        image: item.image || place?.image || '',
+        image: resolveMediaUrl(item.image || place?.image) || '',
         meta: item.description
           ? String(item.description).slice(0, 80)
           : item.meta,
@@ -464,7 +479,7 @@ export default function DestinationDetailPage() {
 
   const ratingAvg = reviews.length
     ? reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviews.length
-    : Number(place?.rating || 0)
+    : Number(place?.reviewCount) > 0 ? Number(place?.rating || 0) : 0
 
   const navItems = [
     { id: 'about', label: 'About' },
@@ -475,14 +490,14 @@ export default function DestinationDetailPage() {
   ].filter(Boolean)
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f6f3]">
+    <div className="gd-stay-page flex min-h-screen flex-col">
       <Navbar />
       <main className="flex-1">
         {loading ? (
           <div className="animate-pulse">
             <div className="h-[420px] bg-[#0f1a28]/10" />
             <Container wide className="py-10">
-              <div className="h-40 rounded-2xl bg-white" />
+              <div className="h-40 rounded-2xl bg-panel" />
             </Container>
           </div>
         ) : error || !place ? (
@@ -511,14 +526,14 @@ export default function DestinationDetailPage() {
               reviewCount={reviews.length}
             />
 
-            <div className="sticky top-[var(--gd-nav-h,64px)] z-20 border-b border-line/80 bg-[#f7f6f3]/90 backdrop-blur">
+            <div className="gd-stay-subnav sticky top-[var(--gd-nav-h,64px)] z-20 border-b border-line/80 backdrop-blur">
               <Container wide>
                 <nav className="flex gap-1 overflow-x-auto py-2">
                   {navItems.map((item) => (
                     <a
                       key={item.id}
                       href={`#${item.id}`}
-                      className="shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted transition hover:bg-white hover:text-ink"
+                      className="shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-muted transition hover:bg-panel hover:text-ink"
                     >
                       {item.label}
                     </a>
@@ -565,7 +580,7 @@ export default function DestinationDetailPage() {
                         ].map((tag) => (
                           <span
                             key={tag}
-                            className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-ink ring-1 ring-line"
+                            className="rounded-full bg-panel px-3 py-1 text-[12px] font-semibold text-ink ring-1 ring-line"
                           >
                             {tag}
                           </span>
@@ -584,9 +599,12 @@ export default function DestinationDetailPage() {
 
                     {place.seasons?.length ? (
                       <div className="mt-8">
-                        <h3 className="mb-3 text-[15px] font-semibold text-ink">
+                        <h3 className="mb-1 text-[15px] font-semibold text-ink">
                           Seasons
                         </h3>
+                        <p className="mb-3 text-[12px] text-muted">
+                          Typical temperatures from recent climate records for this location.
+                        </p>
                         <SeasonGrid seasons={place.seasons} />
                       </div>
                     ) : null}
@@ -643,20 +661,6 @@ export default function DestinationDetailPage() {
                     </Section>
                   ) : null}
 
-                  <FrequentlyVisitingAi
-                    type="destination"
-                    current={place}
-                    token={token}
-                    seedPrefs={{
-                      budget: Number(place.estimatedDailyBudget || 0) * 5 || 40000,
-                      days: parseSuggestedDays(place.recommendedDays, 5),
-                      month: currentMonthName(),
-                      travelStyle: user?.travelStyle || 'balanced',
-                      interests: user?.interests || [],
-                      startingLocation: user?.location || '',
-                    }}
-                  />
-
                   {hotels.length ? (
                     <Section
                       id="stay"
@@ -675,10 +679,10 @@ export default function DestinationDetailPage() {
                           <Link
                             key={hotel.id}
                             to={`/hotels/${hotel.id}`}
-                            className="group overflow-hidden rounded-2xl bg-white ring-1 ring-line transition hover:ring-brand/40"
+                            className="group overflow-hidden rounded-2xl bg-panel ring-1 ring-line transition hover:ring-brand/40"
                           >
                             <img
-                              src={hotel.image}
+                              src={resolveMediaUrl(hotel.image)}
                               alt={hotel.name}
                               className="h-40 w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                             />
@@ -704,92 +708,127 @@ export default function DestinationDetailPage() {
                   ) : null}
 
                   <Section id="reviews" title="Reviews">
-                    <p className="mb-5 text-[14px] text-muted">
-                      {reviews.length
-                        ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
-                        : 'No reviews yet — be the first.'}
-                    </p>
+                    <div className="gd-dest-reviews">
+                      <div className="gd-dest-reviews-head">
+                        <p>
+                          {reviews.length
+                            ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
+                            : 'No reviews yet — be the first.'}
+                        </p>
+                        {reviews.length ? (
+                          <span className="gd-dest-reviews-avg">
+                            <Star className="h-4 w-4 fill-[#f5a623] text-[#f5a623]" />
+                            {ratingAvg.toFixed(1)}
+                          </span>
+                        ) : null}
+                      </div>
 
-                    {reviewsLoading ? (
-                      <p className="text-[14px] text-muted">Loading reviews…</p>
-                    ) : reviews.length > 0 ? (
-                      <ul className="space-y-3">
-                        {reviews.map((r) => (
-                          <li
-                            key={r._id || r.id}
-                            className="rounded-2xl bg-white p-4 ring-1 ring-line"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-[14px] font-semibold text-ink">
-                                {r.tourist?.name || 'Traveler'}
-                              </p>
-                              <p className="text-[13px] font-semibold text-brand">
-                                {Number(r.rating || 0).toFixed(1)} / 5
-                              </p>
-                            </div>
-                            {r.comment ? (
-                              <p className="mt-2 text-[14px] leading-relaxed text-muted">
-                                {r.comment}
-                              </p>
-                            ) : null}
-                            {r.createdAt ? (
-                              <p className="mt-2 text-[12px] text-muted">
-                                {new Date(r.createdAt).toLocaleDateString()}
-                              </p>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
+                      {reviewsLoading ? (
+                        <p className="gd-dest-reviews-empty">Loading reviews…</p>
+                      ) : reviews.length > 0 ? (
+                        <ul className="gd-dest-reviews-list">
+                          {reviews.map((r) => {
+                            const reviewer =
+                              r.tourist?.name || r.user?.name || 'Traveler'
+                            return (
+                              <li key={r._id || r.id} className="gd-dest-review">
+                                <div className="gd-dest-review-top">
+                                  <div className="gd-dest-review-who">
+                                    <AvatarImage
+                                      src={r.tourist?.avatar}
+                                      name={reviewer}
+                                      className="gd-dest-review-avatar"
+                                    />
+                                    <div>
+                                      <p className="gd-dest-review-name">
+                                        {reviewer}
+                                      </p>
+                                      {r.createdAt ? (
+                                        <p className="gd-dest-review-date">
+                                          {new Date(
+                                            r.createdAt
+                                          ).toLocaleDateString()}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                  <span className="gd-dest-review-score">
+                                    <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
+                                    {Number(r.rating || 0).toFixed(1)}
+                                  </span>
+                                </div>
+                                {r.comment ? (
+                                  <p className="gd-dest-review-comment">
+                                    {r.comment}
+                                  </p>
+                                ) : null}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="gd-dest-reviews-empty">
+                          Be the first traveler to review {place.name}.
+                        </p>
+                      )}
 
-                    {isAuthenticated && user?.role === 'tourist' ? (
-                      <form
-                        onSubmit={submitDestinationReview}
-                        className="mt-6 rounded-2xl bg-white p-5 ring-1 ring-line"
-                      >
-                        <h3 className="text-[15px] font-semibold text-ink">
-                          Write a review
-                        </h3>
-                        <label className="mt-4 flex flex-col gap-1.5">
-                          <span className="gd-label">Rating</span>
-                          <select
-                            value={reviewRating}
-                            onChange={(e) => setReviewRating(e.target.value)}
-                            className="h-10 rounded-xl border border-line px-3 text-[14px]"
-                          >
-                            {[5, 4, 3, 2, 1].map((n) => (
-                              <option key={n} value={n}>
-                                {n} star{n === 1 ? '' : 's'}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="mt-3 flex flex-col gap-1.5">
-                          <span className="gd-label">Comment</span>
-                          <textarea
-                            rows={3}
-                            value={reviewComment}
-                            onChange={(e) => setReviewComment(e.target.value)}
-                            placeholder={`How was ${place.name}?`}
-                            className="rounded-xl border border-line px-3 py-2 text-[14px] outline-none focus:border-brand"
-                          />
-                        </label>
-                        <Button
-                          type="submit"
-                          className="mt-4"
-                          disabled={submittingReview}
+                      {isAuthenticated && user?.role === 'tourist' ? (
+                        <form
+                          onSubmit={submitDestinationReview}
+                          className="gd-dest-review-form"
                         >
-                          {submittingReview ? 'Submitting…' : 'Submit review'}
-                        </Button>
-                      </form>
-                    ) : (
-                      <p className="mt-5 text-[13px] text-muted">
-                        {isAuthenticated
-                          ? 'Only tourist accounts can leave destination reviews.'
-                          : 'Log in as a tourist to leave a review.'}
-                      </p>
-                    )}
+                          <h3>Write a review</h3>
+                          <label>
+                            <span>Rating</span>
+                            <select
+                              value={reviewRating}
+                              onChange={(e) => setReviewRating(e.target.value)}
+                            >
+                              {[5, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n} star{n === 1 ? '' : 's'}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            <span>Comment</span>
+                            <textarea
+                              rows={4}
+                              value={reviewComment}
+                              onChange={(e) => setReviewComment(e.target.value)}
+                              placeholder={`How was ${place.name}?`}
+                            />
+                          </label>
+                          <Button type="submit" disabled={submittingReview}>
+                            {submittingReview ? 'Submitting…' : 'Submit review'}
+                          </Button>
+                        </form>
+                      ) : (
+                        <p className="gd-dest-reviews-note">
+                          {isAuthenticated
+                            ? 'Only tourist accounts can leave destination reviews.'
+                            : 'Log in as a tourist to leave a review.'}
+                        </p>
+                      )}
+                    </div>
                   </Section>
+
+                  <FrequentlyVisitingAi
+                    type="destination"
+                    current={place}
+                    token={token}
+                    seedPrefs={{
+                      budget: Number(place.estimatedDailyBudget) > 0
+                        ? Number(place.estimatedDailyBudget)
+                        : undefined,
+                      days: parseSuggestedDays(place.recommendedDays) || undefined,
+                      month: currentMonthName(),
+                      travelStyle: user?.travelStyle || 'balanced',
+                      interests: user?.interests || [],
+                      startingLocation: user?.location || '',
+                    }}
+                  />
                 </div>
 
                 <div className="lg:sticky lg:top-[calc(var(--gd-nav-h,4rem)+3.25rem)] lg:self-start">

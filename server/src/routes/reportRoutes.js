@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import Report from '../models/Report.js';
 import { requireAuth, loadUser } from '../utils/auth.js';
+import { sanitizeUploadUrls } from '../utils/ticketHelpers.js';
 
 const router = Router();
 
 router.post('/', requireAuth, loadUser, async (req, res) => {
   try {
-    const { targetType, targetId, reason, details } = req.body;
+    const { targetType, targetId, reason, details, images } = req.body;
     if (!targetType || !targetId || !reason?.trim()) {
       return res.status(400).json({ message: 'targetType, targetId, reason required' });
     }
@@ -16,6 +17,7 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
       targetId,
       reason: reason.trim(),
       details: details || '',
+      images: sanitizeUploadUrls(images),
     });
     res.status(201).json({ message: 'Report submitted', report });
   } catch (error) {

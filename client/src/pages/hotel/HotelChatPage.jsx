@@ -1,5 +1,5 @@
 import { ProviderChatView } from '../../components/dashboard/ProviderShared'
 
 export default function HotelChatPage() {
-  return <ProviderChatView />
+  return <ProviderChatView showHeader={false} />
 }

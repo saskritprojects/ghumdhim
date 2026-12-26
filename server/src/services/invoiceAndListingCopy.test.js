@@ -27,7 +27,8 @@ describe('invoice view model', () => {
     assert.equal(view.stateTone, 'paid');
     assert.equal(view.totalLabel, 'Amount paid');
     assert.equal(view.balanceDue, 0);
-    assert.equal(view.serviceName, 'Lakeside Hotel');
+    assert.equal(view.serviceName, 'Hotel · Lakeside Hotel');
+    assert.equal(view.paymentStatusLabel, 'Paid');
     assert.equal(money(1000), 'NPR 1,000');
   });
 
@@ -45,7 +46,7 @@ describe('invoice view model', () => {
     assert.equal(view.stateTone, 'refunded');
     assert.equal(view.totalLabel, 'Amount refunded');
     assert.equal(view.party, '3 traveller(s)');
-    assert.equal(view.serviceName, 'Ram Guide');
+    assert.equal(view.serviceName, 'Tour Guide · Ram Guide');
   });
 });
 
@@ -81,6 +82,60 @@ describe('listing copy generation', () => {
     assert.equal(result.provider, 'rules');
     assert.match(result.copy.description, /Paragliding/);
     assert.match(result.copy.description, /Pokhara/);
+  });
+
+  it('drafts activity price, duration, and place from the name', async () => {
+    const result = await generateListingCopy({
+      entityType: 'activity',
+      fields: [
+        'price',
+        'duration',
+        'location',
+        'destination',
+        'description',
+        'highlights',
+        'includes',
+        'excludes',
+      ],
+      draft: { name: 'Sunrise paragliding' },
+      userRole: 'activity',
+    });
+    assert.equal(result.provider, 'rules');
+    assert.equal(typeof result.copy.price, 'number');
+    assert.ok(result.copy.price > 0);
+    assert.ok(result.copy.duration);
+    assert.match(result.copy.location, /Pokhara/);
+    assert.equal(result.copy.highlights.length, 3);
+    assert.equal(result.copy.includes.length, 3);
+    assert.equal(result.copy.excludes.length, 3);
+  });
+
+  it('drafts an activity category from the name', async () => {
+    const result = await generateListingCopy({
+      entityType: 'activity',
+      fields: ['category', 'destination'],
+      draft: { name: 'Kathmandu Heritage Walk' },
+      userRole: 'activity',
+    });
+    assert.equal(result.provider, 'rules');
+    assert.equal(result.copy.category, 'Culture');
+    assert.ok(result.copy.destination);
+  });
+
+  it('drafts package price, days, and destination from the name', async () => {
+    const result = await generateListingCopy({
+      entityType: 'package',
+      fields: ['price', 'durationDays', 'durationLabel', 'destination', 'itinerary'],
+      draft: { name: 'Annapurna Base Camp trek' },
+      userRole: 'activity',
+    });
+    assert.equal(result.provider, 'rules');
+    assert.equal(typeof result.copy.price, 'number');
+    assert.ok(result.copy.price > 0);
+    assert.ok(result.copy.durationDays >= 1);
+    assert.ok(result.copy.durationLabel);
+    assert.match(result.copy.destination, /Annapurna/);
+    assert.ok(result.copy.itinerary.length);
   });
 
   it('rejects unauthorized roles', async () => {

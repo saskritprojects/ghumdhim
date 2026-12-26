@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'Wed', 'Th', 'Fr', 'Sa']
 
 function toKey(date) {
   const y = date.getFullYear()

@@ -14,6 +14,7 @@ import {
   validateDiscountPercent,
   validateOfferTill,
 } from './offerPricing.js';
+import { publishOfferChange } from './offerEvents.js';
 
 function findRoom(hotel, roomId) {
   return (hotel.rooms || []).find(
@@ -108,6 +109,7 @@ export async function createHotelOfferRequest({
     },
   });
   await offer.save();
+  await publishOfferChange(offer);
 
   try {
     await notifyAdmins({
@@ -222,6 +224,7 @@ export async function adminApproveOffer({
     note: 'Awaiting hotel acceptance and fee payment',
   });
   await offer.save();
+  await publishOfferChange(offer);
 
   try {
     await Notification.notify(offer.owner, {
@@ -261,6 +264,7 @@ export async function adminDeclineOffer({ offerId, admin, adminNote = '' }) {
     note: adminNote || 'Admin declined offer request',
   });
   await offer.save();
+  await publishOfferChange(offer);
 
   try {
     await Notification.notify(offer.owner, {
@@ -304,6 +308,7 @@ export async function hotelDeclineOffer({ offerId, owner, hotelNote = '' }) {
     note: hotelNote || 'Hotel declined approved offer',
   });
   await offer.save();
+  await publishOfferChange(offer);
   return offer;
 }
 
@@ -335,6 +340,7 @@ export async function cancelOffer({ offerId, actor, actorRole, note = '' }) {
   }
 
   offer.cancelledAt = new Date();
+  offer.cancelledByRole = actorRole;
   appendOfferHistory(offer, {
     actor,
     actorRole,
@@ -342,6 +348,7 @@ export async function cancelOffer({ offerId, actor, actorRole, note = '' }) {
     note: note || 'Offer cancelled',
   });
   await offer.save();
+  await publishOfferChange(offer);
 
   if (actorRole === 'admin') {
     try {
@@ -368,6 +375,7 @@ export async function markOfferPaymentFailed(offer, attempt, note = '') {
   });
   offer.paymentAttempt = attempt?._id || offer.paymentAttempt;
   await offer.save();
+  await publishOfferChange(offer);
   try {
     await Notification.notify(offer.owner, {
       title: 'Offer payment failed',
@@ -423,6 +431,8 @@ export async function activateOfferAfterFeePayment(offer, attempt, paidAmount) {
     throw error;
   }
 
+  await publishOfferChange(fresh);
+
   try {
     await Notification.notify(fresh.owner, {
       title: 'Offer is live',
@@ -454,6 +464,7 @@ export async function ensureOfferFresh(offer) {
     });
     offer.expiredAt = new Date();
     await offer.save();
+    await publishOfferChange(offer);
   }
   return offer;
 }

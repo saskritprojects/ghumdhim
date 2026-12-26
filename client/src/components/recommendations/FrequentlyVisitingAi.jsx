@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { apiFetch } from '../../utils/api'
 import {
   buildPrefsFromViews,
-  getFrequentOthers,
   hasFrequentOtherVisits,
   recordListingView,
 } from '../../utils/listingViews'
@@ -29,10 +28,11 @@ const TYPE_META = {
     label: 'guides',
     browseTo: '/guides',
     to: (item) => `/guides/${item.slug || item.id || item._id}`,
-    meta: (item) =>
-      item.specialization
-        ? `${item.specialization} · NPR ${Number(item.dailyRate || item.price || 0).toLocaleString()}/day`
-        : `NPR ${Number(item.dailyRate || item.price || 0).toLocaleString()}/day`,
+    meta: (item) => {
+      const rate = Number(item.dailyRate || item.price)
+      const rateLabel = rate > 0 ? `NPR ${rate.toLocaleString()}/day` : 'Rate not listed'
+      return item.specialization ? `${item.specialization} · ${rateLabel}` : rateLabel
+    },
   },
   activity: {
     label: 'activities',
@@ -114,10 +114,6 @@ export default function FrequentlyVisitingAi({
   const [ready, setReady] = useState(false)
 
   const typeMeta = TYPE_META[type]
-  const frequentNames = useMemo(() => {
-    if (!current || !typeMeta) return []
-    return getFrequentOthers(type, current, 3).map((r) => r.name).filter(Boolean)
-  }, [type, current, typeMeta])
 
   useEffect(() => {
     if (!current || !typeMeta) return
@@ -236,11 +232,6 @@ export default function FrequentlyVisitingAi({
 
   if (!typeMeta || !ready || picks.length === 0) return null
 
-  const hint =
-    frequentNames.length > 0
-      ? `Based on how often you open ${frequentNames.slice(0, 2).join(' & ')}`
-      : `Based on ${typeMeta.label} you keep coming back to`
-
   return (
     <section
       className="gd-freq-ai"
@@ -251,9 +242,6 @@ export default function FrequentlyVisitingAi({
           <Sparkles className="h-4 w-4" aria-hidden />
           Frequently Visiting using Our AI
         </span>
-        <p>
-          {hint}. Personal picks ranked by our recommendation models.
-        </p>
       </header>
       <div
         className={`gd-freq-ai-grid ${

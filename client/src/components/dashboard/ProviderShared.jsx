@@ -12,6 +12,14 @@ import {
   paymentTone,
   refundLabel,
 } from '../../utils/paymentDisplay'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
+import CancellationPolicyEditor from '../ui/CancellationPolicyEditor'
+import {
+  emptyPolicyForm,
+  formToPolicy,
+  policyToForm,
+  validatePolicyForm,
+} from '../../utils/cancellationPolicyForm'
 
 function listFrom(data, keys = ['items']) {
   if (!data) return []
@@ -20,6 +28,27 @@ function listFrom(data, keys = ['items']) {
     if (Array.isArray(data[k])) return data[k]
   }
   return []
+}
+
+function formatChatTime(value) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function travellerProfileHref(booking) {
+  const tourist = booking?.tourist
+  const id =
+    (tourist && typeof tourist === 'object'
+      ? tourist._id || tourist.id
+      : tourist) ||
+    booking?.touristId ||
+    booking?.user
+  return id ? `/travellers/${id}` : null
 }
 
 function statusKey(b) {
@@ -63,9 +92,10 @@ export function ProviderBookingsView({
   const [dates, setDates] = useState({ startDate: '', endDate: '' })
   const [tab, setTab] = useState('all')
   const [meetingEdit, setMeetingEdit] = useState(null)
+  const [busy, setBusy] = useState({ id: '', action: '' })
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
     let res = await apiFetch(endpoint, { token })
     if (!res.ok) res = await apiFetch('/api/bookings', { token })
     setBookings(res.ok ? listFrom(res.data, ['items', 'bookings']) : [])
@@ -107,7 +137,14 @@ export function ProviderBookingsView({
     )
   }, [bookings, tab])
 
+  const actionErrorMessage = (data) => {
+    const message = String(data?.message || '').trim()
+    if (!message || /<!DOCTYPE html>|<html/i.test(message)) return 'Action failed'
+    return message
+  }
+
   const act = async (id, action, body) => {
+    if (busy.id) return
     const actionPath =
       action === 'checkin'
         ? 'check-in'
@@ -125,6 +162,7 @@ export function ProviderBookingsView({
             ...body,
           }
         : body
+    setBusy({ id: String(id), action })
     let res = await apiFetch(`/api/bookings/${id}/${actionPath}`, {
       method: action === 'meeting-point' ? 'PATCH' : 'POST',
       token,
@@ -138,19 +176,36 @@ export function ProviderBookingsView({
       })
     }
     if (!res.ok) {
-      res = await apiFetch(`/api/bookings/${id}`, {
-        method: 'PATCH',
-        token,
-        body: { action, ...body },
-      })
-    }
-    if (!res.ok) {
-      toast.error(res.data?.message || 'Action failed')
+      setBusy({ id: '', action: '' })
+      toast.error(actionErrorMessage(res.data))
+      await load(true)
       return
+    }
+    const nextBooking = res.data?.booking
+    if (nextBooking) {
+      setBookings((prev) =>
+        prev.map((item) =>
+          String(item.id || item._id) === String(id)
+            ? { ...item, ...nextBooking, status: nextBooking.status || item.status }
+            : item
+        )
+      )
+    } else if (action === 'accept' || action === 'reject') {
+      setBookings((prev) =>
+        prev.map((item) =>
+          String(item.id || item._id) === String(id)
+            ? {
+                ...item,
+                status: action === 'reject' ? 'rejected' : 'confirmed',
+              }
+            : item
+        )
+      )
     }
     toast.success(res.data?.message || `${action} done`)
     setRescheduleId(null)
-    load()
+    setBusy({ id: '', action: '' })
+    load(true)
   }
 
   const downloadInvoice = async (b) => {
@@ -158,7 +213,9 @@ export function ProviderBookingsView({
     try {
       await downloadAuthenticatedFile(`/api/bookings/${id}/invoice.pdf`, {
         token,
-        filename: `${b.invoiceNumber || `booking-${id}`}.pdf`,
+        filename: `${bookingDisplayName(b)} — ${
+          b.invoiceNumber || `booking-${id}`
+        }.pdf`,
       })
     } catch (err) {
       toast.error(err.message || 'Could not download invoice')
@@ -205,6 +262,14 @@ export function ProviderBookingsView({
           {visible.map((b) => {
             const id = b.id || b._id
             const status = statusKey(b)
+            const rowBusy = String(busy.id) === String(id)
+            const profileTo = travellerProfileHref(b)
+            const guestLabel =
+              b.guestName ||
+              b.tourist?.name ||
+              b.touristName ||
+              b.title ||
+              'Booking'
             return (
               <article key={id} className="gd-htl-book-row">
                 <div>
@@ -217,11 +282,11 @@ export function ProviderBookingsView({
                     }}
                   >
                     <h3>
-                      {b.guestName ||
-                        b.tourist?.name ||
-                        b.touristName ||
-                        b.title ||
-                        'Booking'}
+                      {profileTo ? (
+                        <Link to={profileTo}>{guestLabel}</Link>
+                      ) : (
+                        guestLabel
+                      )}
                     </h3>
                     <StatusBadge status={b.status} />
                     <span className={`gd-pay-chip is-${paymentTone(b)}`}>
@@ -229,8 +294,12 @@ export function ProviderBookingsView({
                     </span>
                   </div>
                   <p className="meta">
+                    {bookingDisplayName(b)}
+                    {' · '}
                     {b.checkIn || b.startDate || b.date
-                      ? String(b.checkIn || b.startDate || b.date).slice(0, 10)
+                      ? `${String(b.checkIn || b.startDate || b.date).slice(0, 10)}${
+                          b.timeSlot ? ` ${b.timeSlot}` : ''
+                        }`
                       : '—'}{' '}
                     →{' '}
                     {b.checkOut || b.endDate
@@ -259,6 +328,9 @@ export function ProviderBookingsView({
                 </div>
 
                 <div className="acts">
+                  {profileTo ? (
+                    <Link to={profileTo}>View profile</Link>
+                  ) : null}
                   {hasInvoice(b) ? (
                     <button type="button" onClick={() => downloadInvoice(b)}>
                       Invoice PDF
@@ -268,14 +340,23 @@ export function ProviderBookingsView({
                     <button
                       type="button"
                       className="primary"
+                      disabled={Boolean(busy.id)}
                       onClick={() => act(id, 'accept')}
                     >
-                      Accept
+                      {rowBusy && busy.action === 'accept'
+                        ? 'Accepting…'
+                        : 'Accept'}
                     </button>
                   ) : null}
                   {actions.includes('reject') && canShow('reject', status, b) ? (
-                    <button type="button" onClick={() => act(id, 'reject')}>
-                      Reject
+                    <button
+                      type="button"
+                      disabled={Boolean(busy.id)}
+                      onClick={() => act(id, 'reject')}
+                    >
+                      {rowBusy && busy.action === 'reject'
+                        ? 'Rejecting…'
+                        : 'Reject'}
                     </button>
                   ) : null}
                   {actions.includes('checkin') && canShow('checkin', status, b) ? (
@@ -384,145 +465,77 @@ export function ProviderBookingsView({
 export function PolicyForm({
   endpoint = '/api/policy',
   title = 'Cancellation policy',
+  pagePrefix = 'gd-htl-policy',
+  editorPrefix = 'gd-htl-policy-edit',
 }) {
   const { token } = useAuth()
   const toast = useToast()
-  const [freeHours, setFreeHours] = useState('48')
-  const [nonRefundHours, setNonRefundHours] = useState('12')
-  const [notes, setNotes] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [policy, setPolicy] = useState(emptyPolicyForm)
+  const [ready, setReady] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     async function load() {
+      setReady(false)
       const { ok, data } = await apiFetch(endpoint, { token })
       if (ok) {
         const p = data?.cancellationPolicy || data?.policy || {}
         if (typeof p === 'string') {
-          setNotes(p)
+          setPolicy({ ...emptyPolicyForm(), notes: p })
         } else {
-          setFreeHours(String(p.freeCancellationHours ?? 48))
-          setNonRefundHours(String(p.nonRefundableWithinHours ?? 12))
-          setNotes(p.notes || '')
+          setPolicy(policyToForm(p))
         }
       }
+      setReady(true)
     }
     load()
   }, [endpoint, token])
 
   const save = async (e) => {
     e.preventDefault()
-    setLoading(true)
-    const payload = {
-      name: 'Standard policy',
-      freeCancellationHours: Number(freeHours) || 48,
-      nonRefundableWithinHours: Number(nonRefundHours) || 12,
-      notes,
-      partialRefundRules: [
-        { hoursBeforeStart: 24, refundPercent: 50 },
-        { hoursBeforeStart: 12, refundPercent: 25 },
-      ],
+    const policyError = validatePolicyForm(policy)
+    if (policyError) {
+      toast.error(policyError)
+      return
     }
+    setSaving(true)
     const { ok, data } = await apiFetch(endpoint, {
       method: 'PUT',
       token,
-      body: payload,
+      body: formToPolicy(policy),
     })
-    setLoading(false)
+    setSaving(false)
     if (!ok) {
       toast.error(data?.message || 'Could not save policy')
       return
     }
     toast.success(data?.message || 'Policy saved')
+    if (data?.cancellationPolicy) setPolicy(policyToForm(data.cancellationPolicy))
   }
 
   return (
-    <div className="gd-htl-policy">
-      <header className="gd-htl-policy-mast">
+    <div className={pagePrefix}>
+      <header className={`${pagePrefix}-mast`}>
         <h1>{title}</h1>
-        <p>Refund timeline shown to guests before they book</p>
+        <p>Edit free cancellation, each partial refund window, and the non-refundable cutoff</p>
       </header>
 
-      <form onSubmit={save} className="gd-htl-policy-timeline">
-        <div className="gd-htl-policy-row">
-          <section className="gd-htl-policy-stage">
-            <span className="gd-htl-policy-step">1</span>
-            <div className="card">
-              <h2>Free cancellation</h2>
-              <p>Full refund if cancelled this many hours before start</p>
-              <label className="gd-htl-policy-field">
-                <span>Hours before start</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={freeHours}
-                  onChange={(e) => setFreeHours(e.target.value)}
-                />
-              </label>
-            </div>
-          </section>
-
-          <span className="gd-htl-policy-connector" aria-hidden="true" />
-
-          <section className="gd-htl-policy-stage">
-            <span className="gd-htl-policy-step">2</span>
-            <div className="card">
-              <h2>Partial refund window</h2>
-              <p>Applied automatically on save</p>
-              <ul className="gd-htl-policy-tiers">
-                <li>
-                  <strong>50%</strong>
-                  <span>within 24 hours</span>
-                </li>
-                <li>
-                  <strong>25%</strong>
-                  <span>within 12 hours</span>
-                </li>
-              </ul>
-            </div>
-          </section>
-
-          <span className="gd-htl-policy-connector" aria-hidden="true" />
-
-          <section className="gd-htl-policy-stage">
-            <span className="gd-htl-policy-step">3</span>
-            <div className="card">
-              <h2>Non-refundable within</h2>
-              <p>No refund inside this final window</p>
-              <label className="gd-htl-policy-field">
-                <span>Hours before start</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={nonRefundHours}
-                  onChange={(e) => setNonRefundHours(e.target.value)}
-                />
-              </label>
-            </div>
-          </section>
-
-          <span className="gd-htl-policy-connector" aria-hidden="true" />
-
-          <section className="gd-htl-policy-stage">
-            <span className="gd-htl-policy-step">4</span>
-            <div className="card">
-              <h2>Guest-facing notes</h2>
-              <p>Optional clarification shown with the policy</p>
-              <textarea
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional notes for guests"
-              />
-            </div>
-          </section>
-        </div>
-
-        <div className="gd-htl-policy-save">
-          <button type="submit" className="gd-ops-btn" disabled={loading}>
-            {loading ? 'Saving…' : 'Save policy'}
-          </button>
-        </div>
-      </form>
+      {!ready ? (
+        <p className={`${pagePrefix}-loading`}>Loading policy…</p>
+      ) : (
+        <form onSubmit={save} className={`${pagePrefix}-body`}>
+          <CancellationPolicyEditor
+            prefix={editorPrefix}
+            value={policy}
+            onChange={setPolicy}
+          />
+          <div className={`${pagePrefix}-save`}>
+            <button type="submit" className="gd-ops-btn" disabled={saving}>
+              {saving ? 'Saving…' : 'Save policy'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }
@@ -534,6 +547,58 @@ function labelize(key) {
 const AN_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const AN_COLORS = ['#3ecf8e','#5b8dee','#f7b731','#fd9644','#fc5c65','#a55eea','#26de81','#2bcbba']
 
+const EMPTY_ANALYTICS = {
+  '/api/guide/analytics': {
+    bookings: 0,
+    completed: 0,
+    pending: 0,
+    revenue: 0,
+    rating: 0,
+    availableDays: 0,
+  },
+  '/api/hotel/analytics': {
+    totalBookings: 0,
+    confirmed: 0,
+    completed: 0,
+    pending: 0,
+    revenue: 0,
+    rating: 0,
+    rooms: 0,
+    occupancy: 0,
+  },
+}
+
+function lastSixMonthSkeleton() {
+  const now = new Date()
+  return Array.from({ length: 6 }, (_, idx) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - (5 - idx), 1)
+    return {
+      _id: { y: date.getFullYear(), m: date.getMonth() + 1 },
+      count: 0,
+      revenue: 0,
+    }
+  })
+}
+
+function mergeMonthly(monthly) {
+  const skeleton = lastSixMonthSkeleton()
+  const byMonth = new Map()
+  for (const row of Array.isArray(monthly) ? monthly : []) {
+    if (row?._id?.y && row?._id?.m) {
+      byMonth.set(`${row._id.y}-${row._id.m}`, row)
+    }
+  }
+  return skeleton.map((slot) => {
+    const hit = byMonth.get(`${slot._id.y}-${slot._id.m}`)
+    if (!hit) return slot
+    return {
+      ...slot,
+      count: Number(hit.count) || 0,
+      revenue: Number(hit.revenue) || 0,
+    }
+  })
+}
+
 export function AnalyticsView({ endpoint = '/api/analytics' }) {
   const { token } = useAuth()
   const [stats, setStats] = useState(null)
@@ -543,7 +608,7 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
     async function load() {
       setLoading(true)
       const { ok, data } = await apiFetch(endpoint, { token })
-      setStats(ok ? data?.stats || data : null)
+      setStats(ok ? data?.stats || data || {} : {})
       setLoading(false)
     }
     load()
@@ -557,23 +622,18 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
     )
   }
 
-  if (!stats) {
-    return (
-      <div className="gd-htl-an">
-        <header className="gd-htl-an-mast">
-          <h1>Analytics</h1>
-          <p>Performance scoreboard</p>
-        </header>
-        <p className="gd-ops-empty">Stats will appear once bookings start coming in.</p>
-      </div>
-    )
+  const merged = {
+    ...(EMPTY_ANALYTICS[endpoint] || { bookings: 0, revenue: 0 }),
+    ...(stats && typeof stats === 'object' ? stats : {}),
   }
 
-  const scalarEntries = Object.entries(stats).filter(
-    ([, v]) => typeof v === 'number' || typeof v === 'string'
+  const scalarEntries = Object.entries(merged).filter(
+    ([key, v]) =>
+      key !== 'monthly' &&
+      (typeof v === 'number' || typeof v === 'string')
   )
-  const monthly = Array.isArray(stats.monthly) ? stats.monthly : []
-  const breakdowns = Object.entries(stats).filter(
+  const monthly = mergeMonthly(merged.monthly)
+  const breakdowns = Object.entries(merged).filter(
     ([k, v]) => k !== 'monthly' && Array.isArray(v) && v.length > 0 && typeof v[0] === 'object'
   )
 
@@ -582,12 +642,10 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
     value: Number(row.count) || 0,
   }))
 
-  const monthlyRevData = monthly
-    .filter((r) => Number(r.revenue) > 0)
-    .map((row) => ({
-      label: row._id ? AN_MONTHS[(row._id.m || 1) - 1] : (row.month || '?'),
-      value: Number(row.revenue) || 0,
-    }))
+  const monthlyRevData = monthly.map((row) => ({
+    label: row._id ? AN_MONTHS[(row._id.m || 1) - 1] : (row.month || '?'),
+    value: Number(row.revenue) || 0,
+  }))
 
   return (
     <div className="gd-htl-an">
@@ -610,23 +668,19 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
         ))}
       </div>
 
-      {/* Charts */}
-      {monthlyBarData.length > 0 && (
-        <div className="gd-htl-an-charts">
-          <section className="gd-htl-an-chart-panel">
-            <h2>Monthly Bookings</h2>
-            <p className="gd-htl-an-chart-sub">Volume trend</p>
-            <AnBarChart data={monthlyBarData} color="#3ecf8e" />
-          </section>
-          {monthlyRevData.length > 0 && (
-            <section className="gd-htl-an-chart-panel">
-              <h2>Revenue Trend</h2>
-              <p className="gd-htl-an-chart-sub">Earnings by month</p>
-              <AnLineChart data={monthlyRevData} color="#5b8dee" />
-            </section>
-          )}
-        </div>
-      )}
+      {/* Charts stay visible even when every value is zero */}
+      <div className="gd-htl-an-charts">
+        <section className="gd-htl-an-chart-panel">
+          <h2>Monthly Bookings</h2>
+          <p className="gd-htl-an-chart-sub">Volume trend</p>
+          <AnBarChart data={monthlyBarData} color="#3ecf8e" />
+        </section>
+        <section className="gd-htl-an-chart-panel">
+          <h2>Revenue Trend</h2>
+          <p className="gd-htl-an-chart-sub">Earnings by month</p>
+          <AnLineChart data={monthlyRevData} color="#5b8dee" />
+        </section>
+      </div>
 
       {/* Breakdown tables as hbars */}
       {breakdowns.map(([key, rows]) => {
@@ -644,7 +698,7 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
                       ? JSON.stringify(row._id)
                       : `Item ${i + 1}`)
                 const val = Number(row.count) || 0
-                const pct = Math.max(4, Math.round((val / maxVal) * 100))
+                const pct = val > 0 ? Math.max(4, Math.round((val / maxVal) * 100)) : 0
                 const color = AN_COLORS[i % AN_COLORS.length]
                 return (
                   <div className="gd-htl-an-bd-row" key={i}>
@@ -665,24 +719,36 @@ export function AnalyticsView({ endpoint = '/api/analytics' }) {
 }
 
 function AnBarChart({ data = [], color = '#3ecf8e', height = 120 }) {
-  if (!data.length) return null
-  const max = Math.max(1, ...data.map((d) => d.value))
+  const rows = data.length ? data : lastSixMonthSkeleton().map((row) => ({
+    label: AN_MONTHS[(row._id.m || 1) - 1],
+    value: 0,
+  }))
+  const max = Math.max(1, ...rows.map((d) => d.value))
   const pad = { top: 6, right: 4, bottom: 22, left: 28 }
-  const totalW = Math.max(200, data.length * 38)
+  const totalW = Math.max(200, rows.length * 38)
   const innerW = totalW - pad.left - pad.right
   const innerH = height - pad.top - pad.bottom
   const gap = 5
-  const barW = Math.max(8, (innerW - gap * (data.length - 1)) / data.length)
+  const barW = Math.max(8, (innerW - gap * (rows.length - 1)) / rows.length)
   return (
     <div className="gd-htl-an-svg-chart">
       <svg viewBox={`0 0 ${totalW} ${height}`} preserveAspectRatio="xMidYMid meet">
-        {data.map((entry, i) => {
+        {rows.map((entry, i) => {
           const h = (entry.value / max) * innerH
           const x = pad.left + i * (barW + gap)
           const y = pad.top + innerH - h
           return (
             <g key={i}>
               <title>{`${entry.label}: ${entry.value}`}</title>
+              <rect
+                x={x}
+                y={pad.top}
+                width={barW}
+                height={innerH}
+                rx={2}
+                fill={color}
+                opacity={0.12}
+              />
               <rect
                 x={x} y={y} width={barW}
                 height={Math.max(entry.value > 0 ? 2 : 0, h)}
@@ -702,14 +768,17 @@ function AnBarChart({ data = [], color = '#3ecf8e', height = 120 }) {
 }
 
 function AnLineChart({ data = [], color = '#5b8dee', height = 120 }) {
-  if (!data.length) return null
-  const max = Math.max(1, ...data.map((d) => d.value))
+  const rows = data.length ? data : lastSixMonthSkeleton().map((row) => ({
+    label: AN_MONTHS[(row._id.m || 1) - 1],
+    value: 0,
+  }))
+  const max = Math.max(1, ...rows.map((d) => d.value))
   const pad = { top: 8, right: 10, bottom: 22, left: 32 }
-  const totalW = Math.max(200, data.length * 38)
+  const totalW = Math.max(200, rows.length * 38)
   const innerW = totalW - pad.left - pad.right
   const innerH = height - pad.top - pad.bottom
-  const pts = data.map((d, i) => ({
-    x: pad.left + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW),
+  const pts = rows.map((d, i) => ({
+    x: pad.left + (rows.length === 1 ? innerW / 2 : (i / (rows.length - 1)) * innerW),
     y: pad.top + innerH - (d.value / max) * innerH,
     val: d.value,
     label: d.label,
@@ -737,7 +806,7 @@ function AnLineChart({ data = [], color = '#5b8dee', height = 120 }) {
   )
 }
 
-export function ProviderChatView() {
+export function ProviderChatView({ showHeader = true }) {
   const { token, user } = useAuth()
   const { getSocket, connected } = useSocket(token)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -860,7 +929,7 @@ export function ProviderChatView() {
     String(m.sender?._id) === String(user?.id)
 
   const guestName = (c) =>
-    c.tourist?.name || c.title || c.participantName || 'Guest'
+    String(c.tourist?.name || c.title || c.participantName || 'Guest')
 
   const guestProfileHref = (c) => {
     const t = c.tourist
@@ -883,133 +952,131 @@ export function ProviderChatView() {
   const activeGuestName = active ? guestName(active) : ''
 
   return (
-    <div className="gd-htl-msg">
-      <header className="gd-htl-msg-mast">
-        <div>
-          <h1>Messages</h1>
-          <p>
-            {connected ? 'Live concierge inbox connected' : 'Chat with travellers'}
-          </p>
-        </div>
-      </header>
+    <div className={`gd-pmsg${showHeader ? '' : ' is-flush'}`}>
+      {showHeader ? (
+        <header className="gd-pmsg-mast">
+          <div>
+            <h1>Messages</h1>
+            <p>
+              {connected ? 'Live concierge inbox connected' : 'Chat with travellers'}
+            </p>
+          </div>
+        </header>
+      ) : null}
 
       {conversations.length === 0 ? (
-        <p className="gd-ops-empty">Guest chats will show here.</p>
+        <p className="gd-pmsg-empty">Guest chats will show here.</p>
       ) : (
-        <div className="gd-htl-msg-shell">
-          <aside className="gd-htl-msg-rail">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search guests…"
-            />
-            <div className="gd-htl-msg-rail-list">
-              {filtered.map((c) => {
-                const id = c.id || c._id
-                const unread = c.providerUnread || c.unread || 0
-                const toGuest = guestProfileHref(c)
-                const name = guestName(c)
-                return (
-                  <div
-                    key={id}
-                    className={`gd-htl-msg-item${
-                      String(activeId) === String(id) ? ' is-on' : ''
-                    }`}
-                  >
-                    <button type="button" onClick={() => selectConversation(id)}>
-                      {name}
-                      {unread > 0 ? (
-                        <span
-                          style={{
-                            marginLeft: 8,
-                            background: 'var(--ops-mark)',
-                            color: '#fff',
-                            borderRadius: 999,
-                            padding: '1px 6px',
-                            fontSize: 10,
-                          }}
-                        >
-                          {unread}
-                        </span>
-                      ) : null}
-                    </button>
-                    {toGuest ? (
-                      <Link
-                        to={toGuest}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 800,
-                          padding: '0 8px',
-                          color: 'var(--ops-mark)',
-                        }}
+        <div className="gd-pmsg-shell">
+          <aside className="gd-pmsg-rail">
+            <label className="gd-pmsg-search">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search guests…"
+              />
+            </label>
+            <div className="gd-pmsg-list">
+              {filtered.length === 0 ? (
+                <p className="gd-pmsg-empty is-soft">No guests match that search.</p>
+              ) : (
+                filtered.map((c) => {
+                  const id = c.id || c._id
+                  const unread = c.providerUnread || c.unread || 0
+                  const toGuest = guestProfileHref(c)
+                  const name = guestName(c)
+                  return (
+                    <div
+                      key={id}
+                      className={`gd-pmsg-item${
+                        String(activeId) === String(id) ? ' is-on' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className="gd-pmsg-item-btn"
+                        onClick={() => selectConversation(id)}
                       >
-                        Profile
-                      </Link>
-                    ) : null}
-                  </div>
-                )
-              })}
+                        <span className="gd-pmsg-item-name">{name}</span>
+                        {unread > 0 ? (
+                          <span className="gd-pmsg-unread">{unread}</span>
+                        ) : null}
+                      </button>
+                      {toGuest ? (
+                        <Link to={toGuest} className="gd-pmsg-item-link">
+                          Profile
+                        </Link>
+                      ) : null}
+                    </div>
+                  )
+                })
+              )}
             </div>
           </aside>
 
-          <section className="gd-htl-msg-thread">
+          <section className="gd-pmsg-thread">
             {active ? (
-              <div className="gd-htl-msg-thread-head">
+              <div className="gd-pmsg-head">
                 {activeGuestTo ? (
-                  <Link to={activeGuestTo}>{activeGuestName}</Link>
+                  <Link to={activeGuestTo} className="gd-pmsg-who">
+                    {activeGuestName}
+                  </Link>
                 ) : (
-                  <h2>{activeGuestName}</h2>
+                  <h2 className="gd-pmsg-who">{activeGuestName}</h2>
                 )}
                 {activeGuestTo ? (
-                  <Link
-                    to={activeGuestTo}
-                    className="gd-ops-btn"
-                    style={{ height: 32, padding: '0 12px', fontSize: 12 }}
-                  >
+                  <Link to={activeGuestTo} className="gd-pmsg-profile">
                     View profile
                   </Link>
                 ) : null}
               </div>
-            ) : null}
+            ) : (
+              <div className="gd-pmsg-head">
+                <h2 className="gd-pmsg-who">Pick a guest</h2>
+              </div>
+            )}
 
-            <div className="gd-htl-msg-stream">
-              {messages.map((m) => {
-                const mine = isMine(m)
-                return (
-                  <div key={m.id || m._id || m.createdAt}>
+            <div className="gd-pmsg-stream">
+              {!active ? (
+                <p className="gd-pmsg-empty is-soft">Choose a guest from the list to open the chat.</p>
+              ) : (Array.isArray(messages) ? messages : []).length === 0 ? (
+                <p className="gd-pmsg-empty is-soft">No messages yet. Send a reply to start.</p>
+              ) : (
+                (Array.isArray(messages) ? messages : []).map((m) => {
+                  const mine = isMine(m)
+                  return (
                     <div
-                      className={`gd-htl-msg-bubble${mine ? ' is-mine' : ''}`}
+                      key={m.id || m._id || m.createdAt}
+                      className={`gd-pmsg-row${mine ? ' is-mine' : ''}`}
                     >
-                      {m.text || m.message || m.body}
+                      <div className={`gd-pmsg-bubble${mine ? ' is-mine' : ''}`}>
+                        {m.text || m.message || m.body}
+                      </div>
+                      <p className="gd-pmsg-meta">
+                        {formatChatTime(m.createdAt)}
+                        {mine ? ` · ${m.readAt ? 'Seen' : 'Sent'}` : ''}
+                      </p>
                     </div>
-                    <p
-                      style={{
-                        marginTop: 2,
-                        fontSize: 11,
-                        color: '#7a8694',
-                        textAlign: mine ? 'right' : 'left',
-                      }}
-                    >
-                      {formatChatTime(m.createdAt)}
-                      {mine ? (
-                        <>
-                          {' · '}
-                          {m.readAt ? 'Seen' : 'Sent'}
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
 
-            <form onSubmit={send} className="gd-htl-msg-compose">
+            <form onSubmit={send} className="gd-pmsg-compose">
               <input
+                className="gd-pmsg-compose-input"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Reply…"
+                disabled={!active}
               />
-              <button type="submit">Send</button>
+              <button
+                type="submit"
+                className="gd-pmsg-send"
+                disabled={!active || !text.trim()}
+              >
+                Send
+              </button>
             </form>
           </section>
         </div>

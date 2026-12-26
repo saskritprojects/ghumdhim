@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
 import HotelOffer from '../models/HotelOffer.js';
 import {
   expireStaleOffers,
@@ -15,7 +15,7 @@ import { initiateKhaltiPaymentForOfferFee } from '../services/paymentService.js'
 import { findOwnHotel } from '../utils/ownerHotel.js';
 
 const router = Router();
-router.use(requireAuth, loadUser, requireRole('hotel'));
+router.use(requireAuth, loadUser, requireRole('hotel'), blockWritesIfSuspended);
 
 router.get('/rooms', async (req, res) => {
   try {

@@ -1,6 +1,8 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import LoggingOutPage from './pages/LoggingOutPage'
 import SignupPage from './pages/SignupPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
@@ -19,12 +21,14 @@ import ProfilePage from './pages/ProfilePage'
 import PlanTripPage from './pages/PlanTripPage'
 import ContactPage from './pages/ContactPage'
 import TicketsPage from './pages/TicketsPage'
+import AnnouncementsPage from './pages/AnnouncementsPage'
 import TicketDetailPage from './pages/TicketDetailPage'
 import { PrivacyPage, TermsPage } from './pages/LegalPages'
 import UnauthorizedPage from './pages/UnauthorizedPage'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute'
 import NonAdminRoute from './components/auth/NonAdminRoute'
+import SessionRedirect from './components/auth/SessionRedirect'
 
 import TouristLayout from './pages/tourist/TouristLayout'
 import TouristDashboard from './pages/tourist/TouristDashboard'
@@ -39,6 +43,7 @@ import WishlistPage from './pages/tourist/WishlistPage'
 import TouristChatPage from './pages/tourist/TouristChatPage'
 import AiAssistantPage from './pages/tourist/AiAssistantPage'
 import SupportPage from './pages/tourist/SupportPage'
+import SupportTicketPage from './pages/SupportTicketPage'
 import CalendarPage from './pages/tourist/CalendarPage'
 import CustomPackagePage from './pages/tourist/CustomPackagePage'
 
@@ -48,7 +53,6 @@ import HotelBookingsPage from './pages/hotel/HotelBookingsPage'
 import HotelRoomsPage from './pages/hotel/HotelRoomsPage'
 import HotelOffersPage from './pages/hotel/HotelOffersPage'
 import HotelProfilePage from './pages/hotel/HotelProfilePage'
-import HotelPolicyPage from './pages/hotel/HotelPolicyPage'
 import HotelChatPage from './pages/hotel/HotelChatPage'
 import HotelAnalyticsPage from './pages/hotel/HotelAnalyticsPage'
 
@@ -71,6 +75,7 @@ import AdminLayout from './pages/admin/AdminLayout'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminUsersPage from './pages/admin/AdminUsersPage'
 import AdminVerificationsPage from './pages/admin/AdminVerificationsPage'
+import AdminListingsPage from './pages/admin/AdminListingsPage'
 import AdminHotelOffersPage from './pages/admin/AdminHotelOffersPage'
 import AdminBookingsPage from './pages/admin/AdminBookingsPage'
 import AdminDestinationsPage from './pages/admin/AdminDestinationsPage'
@@ -83,13 +88,33 @@ import AdminPaymentsPage from './pages/admin/AdminPaymentsPage'
 import AdminHomeContentPage from './pages/admin/AdminHomeContentPage'
 import ProviderChatPage from './pages/provider/ProviderChatPage'
 import TravellerProfilePage from './pages/TravellerProfilePage'
+import KycVerifyPage from './pages/KycVerifyPage'
 import NotificationsPage from './pages/NotificationsPage'
 import PaymentResultPage from './pages/PaymentResultPage'
 import ErrorPage from './pages/ErrorPage'
+import { useAuth } from './context/AuthContext'
+import { dashboardPathForRole } from './utils/roles'
+
+function LocationErrorBoundary({ children }) {
+  const location = useLocation()
+  return <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>
+}
+
+function AnnouncementsRedirect() {
+  const { user } = useAuth()
+  const { id } = useParams()
+  if (user?.role === 'admin') {
+    return <Navigate to="/admin/announcements" replace />
+  }
+  const base = `${dashboardPathForRole(user?.role)}/announcements`
+  return <Navigate to={id ? `${base}/${id}` : base} replace />
+}
 
 export default function App() {
   return (
-    <Routes>
+    <LocationErrorBoundary>
+      <SessionRedirect />
+      <Routes>
       <Route
         path="/"
         element={
@@ -180,11 +205,29 @@ export default function App() {
       />
       <Route path="/profile" element={<ProfilePage />} />
       <Route
+        path="/announcements"
+        element={
+          <ProtectedRoute>
+            <AnnouncementsRedirect />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/announcements/:id"
+        element={
+          <ProtectedRoute>
+            <AnnouncementsRedirect />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/travellers/:id"
         element={
-          <NonAdminRoute>
-            <TravellerProfilePage />
-          </NonAdminRoute>
+          <ProtectedRoute>
+            <NonAdminRoute>
+              <TravellerProfilePage />
+            </NonAdminRoute>
+          </ProtectedRoute>
         }
       />
       <Route path="/payments/result" element={<PaymentResultPage />} />
@@ -202,6 +245,7 @@ export default function App() {
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/about" element={<Navigate to="/contact#about" replace />} />
+      <Route path="/logging-out" element={<LoggingOutPage />} />
       <Route
         path="/login"
         element={
@@ -244,7 +288,10 @@ export default function App() {
         <Route path="chat" element={<TouristChatPage />} />
         <Route path="ai" element={<AiAssistantPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="announcements/:id" element={<AnnouncementsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
       </Route>
 
@@ -261,11 +308,15 @@ export default function App() {
         <Route path="rooms" element={<HotelRoomsPage />} />
         <Route path="offers" element={<HotelOffersPage />} />
         <Route path="profile" element={<HotelProfilePage />} />
-        <Route path="policy" element={<HotelPolicyPage />} />
+        <Route path="kyc" element={<KycVerifyPage />} />
+        <Route path="policy" element={<Navigate to="/hotel/profile" replace />} />
         <Route path="chat" element={<HotelChatPage />} />
         <Route path="analytics" element={<HotelAnalyticsPage />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="announcements/:id" element={<AnnouncementsPage />} />
         <Route path="ai" element={<AiAssistantPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
       </Route>
 
@@ -281,11 +332,15 @@ export default function App() {
         <Route path="bookings" element={<GuideBookingsPage />} />
         <Route path="availability" element={<GuideAvailabilityPage />} />
         <Route path="profile" element={<Navigate to="/profile" replace />} />
+        <Route path="kyc" element={<KycVerifyPage />} />
         <Route path="policy" element={<GuidePolicyPage />} />
         <Route path="chat" element={<GuideChatPage />} />
         <Route path="analytics" element={<GuideAnalyticsPage />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="announcements/:id" element={<AnnouncementsPage />} />
         <Route path="ai" element={<AiAssistantPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
       </Route>
 
@@ -301,10 +356,14 @@ export default function App() {
         <Route path="activities" element={<ProviderActivitiesPage />} />
         <Route path="packages" element={<ProviderPackagesPage />} />
         <Route path="bookings" element={<ProviderBookingsPage />} />
+        <Route path="kyc" element={<KycVerifyPage />} />
         <Route path="chat" element={<ProviderChatPage />} />
         <Route path="policy" element={<ProviderPolicyPage />} />
+        <Route path="announcements" element={<AnnouncementsPage />} />
+        <Route path="announcements/:id" element={<AnnouncementsPage />} />
         <Route path="ai" element={<AiAssistantPage />} />
         <Route path="support" element={<SupportPage />} />
+        <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
       </Route>
 
@@ -319,6 +378,7 @@ export default function App() {
         <Route index element={<AdminDashboard />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="verifications" element={<AdminVerificationsPage />} />
+        <Route path="listings" element={<AdminListingsPage />} />
         <Route path="hotel-offers" element={<AdminHotelOffersPage />} />
         <Route path="bookings" element={<AdminBookingsPage />} />
         <Route path="payments" element={<AdminPaymentsPage />} />
@@ -337,5 +397,6 @@ export default function App() {
         element={<ErrorPage title="Page not found" />}
       />
     </Routes>
+    </LocationErrorBoundary>
   )
 }

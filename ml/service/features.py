@@ -88,7 +88,7 @@ def _parse_month(month: Any) -> Optional[int]:
 
 
 def _quality(rating: Any, review_count: Any) -> float:
-    r = float(rating) if rating is not None else 4.0
+    r = float(rating) if rating is not None else 0.0
     c = float(review_count) if review_count is not None else 0.0
     return 0.7 * (r / 5.0) + 0.3 * (math.log1p(c) / math.log1p(5000))
 
@@ -139,11 +139,11 @@ def destination_features(item: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[st
     else:
         tfidf_sim = 0.0
 
-    days = max(1, int(float(prefs.get("days") or 7)))
+    days = int(float(prefs.get("days") or 0))
     budget = float(prefs.get("budget") or 0)
     style = _norm(prefs.get("travelStyle")) or "balanced"
     style_factor = STYLE_BUDGET_FACTOR.get(style, 1.0)
-    est_daily = float(item.get("estimatedDailyBudget") or 5000)
+    est_daily = float(item.get("estimatedDailyBudget") or 0)
     trip_cost = est_daily * days * style_factor
     if budget > 0 and trip_cost > 0:
         budget_fit = _clip01((budget / trip_cost - 0.6) / (1.6 - 0.6))
@@ -169,19 +169,21 @@ def destination_features(item: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[st
 
 def hotel_features(item: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, float]:
     budget = float(prefs.get("budget") or 0)
-    days = max(1, int(float(prefs.get("days") or 3)))
+    days = int(float(prefs.get("days") or 0))
     price = float(item.get("pricePerNight") or 0)
     style = _norm(prefs.get("travelStyle")) or "balanced"
     style_factor = STYLE_BUDGET_FACTOR.get(style, 1.0)
 
-    if budget > 0 and price > 0:
+    if budget > 0 and price > 0 and days > 0:
         share = (price * days * style_factor) / budget
         price_fit = _clip01(1.2 - share)
     else:
         price_fit = 0.55
 
-    stars = float(item.get("stars") or 3)
-    if style == "luxury":
+    stars = float(item.get("stars") or 0)
+    if not (stars > 0):
+        style_fit = 0.5
+    elif style == "luxury":
         style_fit = 1.0 if stars >= 4 else 0.3
     elif style in ("budget", "backpacker"):
         style_fit = 1.0 if stars <= 3 else 0.4
@@ -212,9 +214,9 @@ def guide_features(item: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, flo
         interest_fit = 0.45
 
     budget = float(prefs.get("budget") or 0)
-    days = max(1, int(float(prefs.get("days") or 3)))
+    days = int(float(prefs.get("days") or 0))
     rate = float(item.get("dailyRate") or 0)
-    if budget > 0 and rate > 0:
+    if budget > 0 and rate > 0 and days > 0:
         ratio = budget / days / rate
         budget_fit = _clip01((ratio - 0.6) / (1.6 - 0.6))
     else:

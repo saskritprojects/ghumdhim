@@ -155,26 +155,22 @@ export function buildPrefsFromViews(type, current, seed = {}) {
   const month =
     seed.month || new Date().toLocaleString('en-US', { month: 'long' })
 
+  const viewedBudget = avgPrice > 0 ? Math.round(avgPrice) : undefined
+
   if (type === 'hotel') {
     return {
-      budget: String(
-        seed.budget ||
-          Math.max(15000, Math.round(avgPrice * 5) || 50000)
-      ),
+      budget: seed.budget || viewedBudget || '',
       destination: topDestination || seed.destination || '',
       month,
-      travelStyle: seed.travelStyle || 'balanced',
+      travelStyle: seed.travelStyle || '',
     }
   }
 
   if (type === 'guide') {
     return {
-      budget: String(
-        seed.budget ||
-          Math.max(20000, Math.round(avgPrice * 5) || 35000)
-      ),
+      budget: seed.budget || viewedBudget || '',
       month,
-      days: String(seed.days || 5),
+      days: seed.days || '',
       specialization: categories[0] || seed.specialization || '',
       interests: (categories.length ? categories : seed.interests || []).join(
         ','
@@ -184,24 +180,21 @@ export function buildPrefsFromViews(type, current, seed = {}) {
 
   if (type === 'activity') {
     return {
-      budget: String(
-        seed.budget ||
-          Math.max(15000, Math.round(avgPrice * 4) || 25000)
-      ),
+      budget: seed.budget || viewedBudget || '',
       destination: topDestination || seed.destination || '',
       category: categories[0] || seed.category || '',
-      days: String(seed.days || 3),
+      days: seed.days || '',
     }
   }
 
   // destination
   return {
-    budget: Number(seed.budget) || Math.max(25000, Math.round(avgPrice * 6) || 40000),
-    days: Number(seed.days) || 5,
+    budget: Number(seed.budget) || viewedBudget || undefined,
+    days: Number(seed.days) || undefined,
     month,
-    travellers: Number(seed.travellers) || 2,
+    travellers: Number(seed.travellers) || undefined,
     interests: categories.length ? categories : seed.interests || [],
-    travelStyle: seed.travelStyle || 'balanced',
+    travelStyle: seed.travelStyle || '',
     startingLocation: seed.startingLocation || '',
   }
 }

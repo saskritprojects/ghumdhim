@@ -9,6 +9,7 @@ import { useLanguage } from '../../context/LanguageContext'
 import { resolveApiUrl } from '../../utils/api'
 import { validateContact } from '../../utils/validation'
 import { BRAND_CONTACT } from '../../constants/brandContact'
+import BrandSocialLinks from '../ui/BrandSocialLinks'
 
 const categories = [
   'General Inquiry',
@@ -94,14 +95,17 @@ export default function ContactSection() {
               <p className="gd-label text-ink">{t('Email', 'Email')}</p>
               <p className="text-muted">{BRAND_CONTACT.email}</p>
             </div>
+            {BRAND_CONTACT.phoneDisplay ? (
             <div>
               <p className="gd-label text-ink">{t('Phone', 'Phone')}</p>
               <p className="text-muted">{BRAND_CONTACT.phoneDisplay}</p>
             </div>
+            ) : null}
             <div>
               <p className="gd-label text-ink">{t('Location', 'Location')}</p>
               <p className="text-muted">{BRAND_CONTACT.addressLine}</p>
             </div>
+            <BrandSocialLinks variant="home" />
           </div>
         </Reveal>
 

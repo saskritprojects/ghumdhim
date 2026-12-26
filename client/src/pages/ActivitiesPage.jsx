@@ -19,8 +19,8 @@ export default function ActivitiesPage() {
   const [selectedCategory, setSelectedCategory] = useState(
     searchParams.get('category') || ''
   )
-  const [minPrice, setMinPrice] = useState(500)
-  const [maxPrice, setMaxPrice] = useState(25000)
+  const [minPrice, setMinPrice] = useState('')
+  const [maxPrice, setMaxPrice] = useState('')
   const [selectedDurations, setSelectedDurations] = useState([])
   const [sort, setSort] = useState('recommended')
   const [page, setPage] = useState(
@@ -45,9 +45,9 @@ export default function ActivitiesPage() {
         page: String(page),
         limit: '8',
         sort,
-        minPrice: String(minPrice),
-        maxPrice: String(maxPrice),
       })
+      if (minPrice !== '' && minPrice != null) params.set('minPrice', String(minPrice))
+      if (maxPrice !== '' && maxPrice != null) params.set('maxPrice', String(maxPrice))
 
       if (search.query.trim()) params.set('q', search.query.trim())
       if (search.destination) params.set('destination', search.destination)
@@ -110,8 +110,8 @@ export default function ActivitiesPage() {
   const clearFilters = () => {
     setSearch({ query: '', destination: '', category: '', difficulty: '' })
     setSelectedCategory('')
-    setMinPrice(500)
-    setMaxPrice(25000)
+    setMinPrice('')
+    setMaxPrice('')
     setSelectedDurations([])
     setSort('recommended')
     setPage(1)

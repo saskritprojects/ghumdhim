@@ -1,11 +1,10 @@
 import { useRef, useState } from 'react'
 import { ImagePlus, Link2, Trash2, Upload } from 'lucide-react'
 import { uploadImageFile } from '../../utils/uploadImage'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 function resolveSrc(value) {
-  const v = String(value || '').trim()
-  if (!v) return ''
-  return v
+  return resolveMediaUrl(value)
 }
 
 /** Single image: paste a URL or upload a file. */

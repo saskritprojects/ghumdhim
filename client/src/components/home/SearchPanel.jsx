@@ -57,7 +57,7 @@ export default function SearchPanel() {
       category,
       budget,
       customBudgetNpr:
-        budget === '$2000+' && customBudgetNpr ? customBudgetNpr : undefined,
+        budget === 'NPR 35,000+' && customBudgetNpr ? customBudgetNpr : undefined,
       when,
       travelers,
     })
@@ -134,12 +134,12 @@ export default function SearchPanel() {
               placeholder={t('Any budget', 'Any budget')}
             >
               <option value="">{t('Any budget', 'Any budget')}</option>
-              <option value="Under $500">{t('Under $500', 'Under $500')}</option>
-              <option value="$500 – $1000">{t('$500 – $1000', '$500 – $1000')}</option>
-              <option value="$1000 – $2000">{t('$1000 – $2000', '$1000 – $2000')}</option>
-              <option value="$2000+">{t('$2000+', '$2000+')}</option>
+              <option value="Under NPR 8,000">{t('Under NPR 8,000', 'Under NPR 8,000')}</option>
+              <option value="NPR 8,000 – 15,000">{t('NPR 8,000 – 15,000', 'NPR 8,000 – 15,000')}</option>
+              <option value="NPR 15,000 – 35,000">{t('NPR 15,000 – 35,000', 'NPR 15,000 – 35,000')}</option>
+              <option value="NPR 35,000+">{t('NPR 35,000+', 'NPR 35,000+')}</option>
             </Select>
-            {budget === '$2000+' ? (
+            {budget === 'NPR 35,000+' ? (
               <label className="mt-1 block">
                 <span className="sr-only">{t('Max NPR (optional)', 'Custom max budget in NPR')}</span>
                 <input

@@ -54,16 +54,13 @@ export default function WhyChooseUs() {
   const { t } = useLanguage()
 
   return (
-    <Section
-      size="lg"
-      className="relative overflow-hidden bg-[linear-gradient(135deg,#f3faf0_0%,#ffffff_42%,#eef6ff_100%)]"
-    >
+    <Section size="lg" className="gd-why-choose">
       <Reveal className="mx-auto max-w-2xl text-center">
-        <h2 className="gd-h2 text-ink">
+        <h2 className="gd-why-choose-title">
           {t('Why travellers choose', 'Why travellers choose')}{' '}
           <BrandWordmark size="lg" className="inline-block align-middle" />
         </h2>
-        <p className="gd-body-sm mt-gd-3 text-muted">
+        <p className="gd-why-choose-lead">
           {t(
             'Built for Nepal tourism — smarter planning, clearer bookings and a smoother journey from idea to experience.',
             'Built for Nepal tourism — smarter planning, clearer bookings and a smoother journey from idea to experience.'
@@ -73,15 +70,12 @@ export default function WhyChooseUs() {
 
       <Reveal delay={80} stagger className="mt-gd-10 gd-grid-cards gd-grid-cards-2 gd-grid-cards-3">
         {reasons.map(({ title, description, icon: Icon }) => (
-          <div
-            key={title}
-            className="rounded-gd-xl border border-white/80 bg-white/80 p-gd-6 shadow-gd-card backdrop-blur"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-white">
+          <div key={title} className="gd-why-choose-card">
+            <span className="gd-why-choose-icon">
               <Icon className="h-5 w-5" />
             </span>
-            <h3 className="gd-h3 mt-gd-4 text-ink">{t(title, title)}</h3>
-            <p className="gd-body-sm mt-gd-2 text-muted">{t(description, description)}</p>
+            <h3>{t(title, title)}</h3>
+            <p>{t(description, description)}</p>
           </div>
         ))}
       </Reveal>

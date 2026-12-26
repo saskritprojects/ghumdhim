@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { bindIo } from './utils/realtime.js';
 
 export function attachSocket(httpServer, app) {
   const io = new Server(httpServer, {
@@ -41,5 +42,6 @@ export function attachSocket(httpServer, app) {
   });
 
   app.set('io', io);
+  bindIo(io);
   return io;
 }

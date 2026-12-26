@@ -3,6 +3,7 @@ import { Heart, MapPin, Clock, Star } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../../utils/wishlist'
+import { hasPublicRating, publicRatingLabel, reviewCountOf } from '../../utils/ratings'
 
 export default function ActivityCard({ activity }) {
   const { token, isAuthenticated, user } = useAuth()
@@ -64,11 +65,15 @@ export default function ActivityCard({ activity }) {
             {activity.duration}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
-            {Number(activity.rating || 0).toFixed(1)}
-            {activity.reviewCount != null
-              ? ` (${activity.reviewCount})`
-              : ''}
+            {hasPublicRating(activity) ? (
+              <>
+                <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
+                {publicRatingLabel(activity)}
+                {` (${reviewCountOf(activity)})`}
+              </>
+            ) : (
+              'No reviews yet'
+            )}
           </span>
         </div>
         <div className="mt-auto flex items-end justify-between gap-gd-3 pt-gd-4">

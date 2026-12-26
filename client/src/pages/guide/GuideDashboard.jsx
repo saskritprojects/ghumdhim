@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
   CalendarCheck,
   Star,
@@ -7,7 +8,7 @@ import {
   MapPin,
   TrendingUp,
   Compass,
-  DollarSign,
+  Banknote,
   ChevronRight,
   ShieldCheck,
   ArrowRight,
@@ -18,9 +19,20 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
+import { formatDashboardSideWhen } from '../../utils/dashboardWhen'
 import { DashboardDonutChart, DashboardBarChart } from '../../components/dashboard/DashCharts'
+import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 import chatbotIcon from '../../assets/chatbot.png'
 
+
+function travellerProfileHref(booking) {
+  const tourist = booking?.tourist
+  const id =
+    (tourist && typeof tourist === 'object'
+      ? tourist._id || tourist.id
+      : tourist) || booking?.touristId
+  return id ? `/travellers/${id}` : null
+}
 
 function listFrom(data, keys = ['items']) {
   if (!data) return []
@@ -49,63 +61,36 @@ const STATUS_COLORS = {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const TREK_ROUTES = [
-  {
-    name: 'Annapurna Circuit',
-    days: '12-16 Days',
-    region: 'Gandaki',
-    image: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=500&q=80',
-  },
-  {
-    name: 'Everest Base Camp',
-    days: '14 Days',
-    region: 'Khumbu',
-    image: 'https://images.unsplash.com/photo-1585409677983-0f6c41ca9c3b?auto=format&fit=crop&w=500&q=80',
-  },
-  {
-    name: 'Langtang Valley',
-    days: '7-9 Days',
-    region: 'Bagmati',
-    image: '/images/langtang-valley.jpg',
-  },
-  {
-    name: 'Mardi Himal Trek',
-    days: '5-6 Days',
-    region: 'Annapurna',
-    image: 'https://images.unsplash.com/photo-1575550959106-5a7defe28b56?auto=format&fit=crop&w=500&q=80',
-  },
-]
-
 export default function GuideDashboard() {
   const { token, user } = useAuth()
   const [bookings, setBookings] = useState([])
-  const [availability, setAvailability] = useState([])
   const [analytics, setAnalytics] = useState(null)
+  const [destinations, setDestinations] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
-      const [bookRes, availRes, anRes] = await Promise.all([
+      const [bookRes, anRes, destRes] = await Promise.all([
         apiFetch('/api/guide/bookings', { token }),
-        apiFetch('/api/guide/availability', { token }),
         apiFetch('/api/guide/analytics', { token }),
+        apiFetch('/api/destinations?limit=4', { token }),
       ])
       setBookings(bookRes.ok ? listFrom(bookRes.data, ['items', 'bookings']) : [])
-      setAvailability(availRes.ok ? listFrom(availRes.data, ['items', 'dates', 'availability']) : [])
       setAnalytics(anRes.ok ? anRes.data?.stats || anRes.data : null)
+      setDestinations(destRes.ok ? listFrom(destRes.data, ['items', 'destinations']) : [])
       setLoading(false)
     }
     load()
   }, [token])
 
   const stats = useMemo(() => ({
-    bookings: analytics?.bookings ?? bookings.length,
-    availableDays: analytics?.availableDays ?? availability.length,
+    bookings: analytics?.bookings ?? analytics?.totalBookings ?? bookings.length,
+    availableDays: analytics?.availableDays ?? 0,
     completed: analytics?.completed ?? bookings.filter((b) => String(b.status).toLowerCase() === 'completed').length,
-    revenue: analytics?.revenue ?? 0,
-    rating: analytics?.rating ?? (user?.rating || 4.8),
+    revenue: analytics?.revenue ?? analytics?.earnings ?? 0,
+    rating: analytics?.rating ?? (user?.rating || 0),
     pending: bookings.filter((b) => ['pending', 'requested'].includes(String(b.status || '').toLowerCase())).length,
-  }), [analytics, bookings, availability, user])
+  }), [analytics, bookings, user])
 
   const bookingsByStatus = useMemo(() => {
     if (bookings.length === 0) {
@@ -139,15 +124,8 @@ export default function GuideDashboard() {
         revenue: Number(row.revenue) || 0,
       }))
     }
-    return [
-      { label: 'Oct', value: bookings.length ? 1 : 0 },
-      { label: 'Nov', value: 0 },
-      { label: 'Dec', value: 0 },
-      { label: 'Jan', value: 0 },
-      { label: 'Feb', value: 0 },
-      { label: 'Mar', value: 0 },
-    ]
-  }, [analytics, bookings.length])
+    return []
+  }, [analytics])
 
   const trekPopularity = useMemo(() => {
     const counts = {}
@@ -157,13 +135,6 @@ export default function GuideDashboard() {
     })
     const colorPool = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4']
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1])
-    if (entries.length === 0) {
-      return [
-        { label: 'Annapurna Circuit', value: 0, color: '#10b981' },
-        { label: 'Everest Base Camp', value: 0, color: '#3b82f6' },
-        { label: 'Langtang Valley', value: 0, color: '#f59e0b' },
-      ]
-    }
     if (entries.length > 4) {
       const top4 = entries.slice(0, 4)
       const others = entries.slice(4).reduce((sum, [, count]) => sum + count, 0)
@@ -191,27 +162,13 @@ export default function GuideDashboard() {
 
   const recent = bookings.slice(0, 5)
 
-  const dateParts = useMemo(() => {
-    const d = new Date()
-    const dayName = d.toLocaleDateString(undefined, { weekday: 'long' })
-    const dayNum = d.toLocaleDateString(undefined, { day: 'numeric' })
-    const monthName = d.toLocaleDateString(undefined, { month: 'long' })
-    return { dayName, dayNum, monthName }
-  }, [])
-
   return (
     <div className="gd-prov-dash is-guide-full">
       {/* Hello Mast - Authentic Nepal design system matching TouristDashboard */}
       <section className="gd-tdash-hello">
         {/* Top: Sharp rectangular date badge */}
         <div className="gd-tdash-hello-top">
-          <div className="gd-tdash-date-badge" title="Today">
-            <span className="gd-tdash-date-fg">
-              <span className="gd-tdash-date-green">{dateParts.dayName}</span>
-              <span className="gd-tdash-date-green">{dateParts.dayNum}</span>
-              <span className="gd-tdash-date-blue">{dateParts.monthName}</span>
-            </span>
-          </div>
+          <DashboardDateBadge />
         </div>
 
         {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
@@ -222,7 +179,7 @@ export default function GuideDashboard() {
                 <ShieldCheck className="h-3 w-3 inline mr-1" />
                 Verified Mountain Guide Desk
               </span>
-              <h1>{user?.businessName || user?.name || 'Mountain Guide Desk'}</h1>
+              <h1>{user?.name || 'Mountain Guide Desk'}</h1>
             </div>
           </div>
 
@@ -291,7 +248,7 @@ export default function GuideDashboard() {
           <div>
             <b className="inline-flex items-center gap-1">
               <Star className="h-4 w-4 fill-amber-500 text-amber-500 inline" />
-              {Number(stats.rating).toFixed(1)}
+              {Number(stats.rating) > 0 ? Number(stats.rating).toFixed(1) : '—'}
             </b>
             <small>Guide Rating</small>
           </div>
@@ -309,7 +266,7 @@ export default function GuideDashboard() {
             <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : fmtMoney(stats.revenue)}</b>
             <small>Total Earnings</small>
           </div>
-          <i><DollarSign className="h-4 w-4" /></i>
+          <i><Banknote className="h-4 w-4" /></i>
         </div>
       </div>
 
@@ -391,43 +348,51 @@ export default function GuideDashboard() {
 
       </section>
 
-      {/* Featured Trekking Routes - Enhanced visual cards with 175px images */}
-      <section className="gd-htl-dash-rooms-sec">
-        <div className="gd-htl-dash-sec-head">
-          <div className="gd-htl-sec-head-left">
-            <div className="gd-htl-sec-head-icon">
-              <MapPin className="w-4 h-4 text-emerald-700" />
+      {/* Popular Trekking Destinations - from database */}
+      {destinations.length > 0 && (
+        <section className="gd-htl-dash-rooms-sec">
+          <div className="gd-htl-dash-sec-head">
+            <div className="gd-htl-sec-head-left">
+              <div className="gd-htl-sec-head-icon">
+                <MapPin className="w-4 h-4 text-emerald-700" />
+              </div>
+              <div>
+                <h2>Popular Trekking Destinations</h2>
+                <p>High-demand regions guided through GhumDhim</p>
+              </div>
             </div>
-            <div>
-              <h2>Featured Himalayan Trekking Regions</h2>
-              <p>High-demand routes guided through GhumDhim</p>
-            </div>
+            <Link to="/destinations" className="gd-htl-dash-sublink">
+              <span>Browse all</span>
+              <ChevronRight className="h-3.5 w-3.5 inline ml-1" />
+            </Link>
           </div>
-        </div>
-        <div className="gd-htl-dash-room-grid">
-          {TREK_ROUTES.map((route) => (
-            <div key={route.name} className="gd-htl-dash-room-card">
-              <div className="gd-htl-dash-room-img">
-                <img
-                  src={route.image}
-                  alt={route.name}
-                  loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.src = 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=500&q=80'
-                  }}
-                />
-                <span className="absolute left-2.5 top-2.5 rounded-md bg-white/95 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800 shadow-sm backdrop-blur-sm">
-                  {route.days}
-                </span>
-              </div>
-              <div className="gd-htl-dash-room-info">
-                <h4>{route.name}</h4>
-                <p><MapPin className="h-3 w-3 inline mr-1 text-slate-400" />{route.region} Province</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+          <div className="gd-htl-dash-room-grid">
+            {destinations.slice(0, 4).map((dest) => (
+              <Link to={`/destinations/${dest.slug || dest._id}`} key={dest._id || dest.slug} className="gd-htl-dash-room-card">
+                <div className="gd-htl-dash-room-img">
+                  <img
+                    src={dest.image || 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=500&q=80'}
+                    alt={dest.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.src = 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=500&q=80'
+                    }}
+                  />
+                  {dest.category && (
+                    <span className="absolute left-2.5 top-2.5 rounded-md bg-panel/95 px-2 py-0.5 text-[10.5px] font-bold text-brand shadow-sm backdrop-blur-sm">
+                      {dest.category}
+                    </span>
+                  )}
+                </div>
+                <div className="gd-htl-dash-room-info">
+                  <h4>{dest.name}</h4>
+                  <p><MapPin className="h-3 w-3 inline mr-1 text-muted" />{dest.region || dest.location || 'Nepal'}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Main Grid: Recent Bookings & Actions - flush fit */}
       <div className="gd-htl-dash-body">
@@ -442,29 +407,51 @@ export default function GuideDashboard() {
             <p className="gd-ops-empty">No traveller booking requests yet. Once tourists select your guide profile, they will appear here.</p>
           ) : (
             <ul className="gd-htl-dash-list">
-              {recent.map((b) => (
+              {recent.map((b) => {
+                const profileTo = travellerProfileHref(b)
+                const guestName =
+                  b.tourist?.name || b.touristName || b.title || 'Traveller'
+                const when = formatDashboardSideWhen(
+                  b.startDate || b.date || b.checkIn,
+                  b.createdAt
+                )
+                return (
                 <li key={b.id || b._id}>
-                  <span className="gd-htl-dash-guest-avatar">
-                    {(b.tourist?.name || b.touristName || 'T').charAt(0).toUpperCase()}
-                  </span>
+                  {profileTo ? (
+                    <Link to={profileTo} className="gd-htl-dash-guest-avatar">
+                      {guestName.charAt(0).toUpperCase()}
+                    </Link>
+                  ) : (
+                    <span className="gd-htl-dash-guest-avatar">
+                      {guestName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <strong className="block truncate">
-                      {b.tourist?.name || b.touristName || b.title || 'Traveller'}
+                      {profileTo ? (
+                        <Link to={profileTo} className="gd-guide-dash-guest-link">
+                          {guestName}
+                        </Link>
+                      ) : (
+                        guestName
+                      )}
                     </strong>
                     <small className="gd-htl-dash-guest-sub truncate">
-                      {b.title || 'Trekking expedition'} · {b.destination || 'Nepal'}
+                      {bookingDisplayName(b)} · {b.destination || 'Nepal'}
                     </small>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <time className="block text-xs opacity-70">
-                      {String(b.startDate || b.date || b.checkIn || '').slice(0, 10) || '—'}
+                    <time className="gd-htl-dash-when">
+                      <span>{when.date}</span>
+                      {when.time ? <span>{when.time}</span> : null}
                     </time>
                     <span className="gd-htl-dash-status-pill" data-status={b.status}>
                       {String(b.status || 'pending').replace(/_/g, ' ')}
                     </span>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </section>

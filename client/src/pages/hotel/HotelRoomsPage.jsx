@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Plus, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 import Select from '../../components/ui/Select'
 import { OpsImageListField } from '../../components/ui/OpsImageField'
 
@@ -18,22 +21,34 @@ const ROOM_TYPES = [
 
 const emptyForm = {
   name: '',
-  type: 'Double',
-  capacity: 2,
+  type: '',
+  capacity: '',
   pricePerNight: '',
-  quantity: 1,
+  quantity: '',
   images: '',
   blockedDates: [],
   blockDateInput: '',
 }
 
+function keepNonNegative(value) {
+  if (value === '') return ''
+  if (String(value).includes('-')) return ''
+  const n = Number(value)
+  if (Number.isNaN(n) || n < 0) return ''
+  return value
+}
+
+function blockMinusKey(event) {
+  if (['-', '+', 'e', 'E'].includes(event.key)) event.preventDefault()
+}
+
 function roomToForm(room) {
   return {
     name: room.name || '',
-    type: room.type || 'Double',
-    capacity: room.capacity ?? 2,
+    type: room.type || '',
+    capacity: room.capacity ?? '',
     pricePerNight: room.pricePerNight ?? '',
-    quantity: room.totalCount ?? room.quantity ?? 1,
+    quantity: room.totalCount ?? room.quantity ?? '',
     images: Array.isArray(room.images) ? room.images.join(', ') : '',
     blockedDates: (room.blockedDates || []).map((d) =>
       String(d).slice(0, 10)
@@ -42,12 +57,23 @@ function roomToForm(room) {
   }
 }
 
+function kycReady(user) {
+  return (
+    user?.verificationStatus === 'verified' &&
+    Boolean(user?.kycCitizenshipPhoto) &&
+    Boolean(user?.kycBusinessPhoto)
+  )
+}
+
 export default function HotelRoomsPage() {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const canManageRooms = kycReady(user)
   const toast = useToast()
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(true)
   const [editingId, setEditingId] = useState(null)
+  const [formMode, setFormMode] = useState('add')
+  const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [typeFilter, setTypeFilter] = useState('all')
 
@@ -65,6 +91,27 @@ export default function HotelRoomsPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  const closeForm = useCallback(() => {
+    setFormOpen(false)
+    setEditingId(null)
+    setFormMode('add')
+    setForm(emptyForm)
+  }, [])
+
+  useEffect(() => {
+    if (!formOpen) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') closeForm()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [formOpen, closeForm])
 
   const filtered = useMemo(() => {
     if (typeFilter === 'all') return rooms
@@ -88,14 +135,41 @@ export default function HotelRoomsPage() {
     [form.images]
   )
 
+  const openAdd = () => {
+    if (!canManageRooms) {
+      toast.error('Complete KYC Verify and wait for admin approval before adding rooms.')
+      return
+    }
+    setEditingId(null)
+    setFormMode('add')
+    setForm(emptyForm)
+    setFormOpen(true)
+  }
+
   const save = async (e) => {
     e.preventDefault()
+    if (formMode === 'view') return
+    if (!canManageRooms) {
+      toast.error('Complete KYC Verify and wait for admin approval before adding rooms.')
+      return
+    }
+    const capacity = Number(form.capacity)
+    const pricePerNight = Number(form.pricePerNight)
+    const quantity = Number(form.quantity)
+    if (!form.type) {
+      toast.error('Choose a room type')
+      return
+    }
+    if (!(capacity > 0) || !(quantity > 0) || pricePerNight < 0 || form.pricePerNight === '') {
+      toast.error('Capacity, price and quantity must be zero or more, and capacity and quantity must be at least 1.')
+      return
+    }
     const payload = {
       name: form.name,
-      type: form.type || 'Double',
-      capacity: Number(form.capacity),
-      pricePerNight: Number(form.pricePerNight),
-      totalCount: Number(form.quantity) || 1,
+      type: form.type,
+      capacity,
+      pricePerNight,
+      totalCount: quantity,
       images: parseImages(),
       blockedDates: form.blockedDates,
     }
@@ -133,19 +207,26 @@ export default function HotelRoomsPage() {
       return
     }
     toast.success(editingId ? 'Room updated' : 'Room saved')
-    setForm(emptyForm)
-    setEditingId(null)
+    closeForm()
     load()
   }
 
-  const startEdit = (room) => {
+  const startView = (room) => {
     setEditingId(room.id || room._id)
+    setFormMode('view')
     setForm(roomToForm(room))
+    setFormOpen(true)
   }
 
-  const cancelEdit = () => {
-    setEditingId(null)
-    setForm(emptyForm)
+  const startEdit = (room) => {
+    if (!canManageRooms) {
+      toast.error('Complete KYC Verify and wait for admin approval before adding rooms.')
+      return
+    }
+    setEditingId(room.id || room._id)
+    setFormMode('edit')
+    setForm(roomToForm(room))
+    setFormOpen(true)
   }
 
   const addBlockedDate = () => {
@@ -167,6 +248,10 @@ export default function HotelRoomsPage() {
   }
 
   const remove = async (id) => {
+    if (!canManageRooms) {
+      toast.error('Complete KYC Verify and wait for admin approval before adding rooms.')
+      return
+    }
     const { ok, data } = await apiFetch(`/api/hotel/rooms/${id}`, {
       method: 'DELETE',
       token,
@@ -176,24 +261,43 @@ export default function HotelRoomsPage() {
       return
     }
     toast.success('Room removed')
-    if (String(editingId) === String(id)) cancelEdit()
+    if (String(editingId) === String(id)) closeForm()
     load()
   }
 
   return (
-    <div className="gd-htl-rooms">
-      <header className="gd-htl-rooms-head">
+    <div className="gd-hrooms">
+      <header className="gd-hrooms-head">
         <div>
           <h1>Room inventory</h1>
-          <p>Type rail, editor and live stock board</p>
+          <p>Filter by type and manage room stock</p>
         </div>
-        <span style={{ fontSize: 13, fontWeight: 800 }}>
-          {rooms.length} room type{rooms.length === 1 ? '' : 's'}
-        </span>
+        <div className="gd-hrooms-head-actions">
+          <span className="gd-hrooms-count">
+            {rooms.length}{' '}
+            {rooms.length === 1 ? 'room type' : 'room types'}
+          </span>
+          <button
+            type="button"
+            className="gd-hrooms-btn"
+            onClick={openAdd}
+            disabled={!canManageRooms}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add room
+          </button>
+        </div>
       </header>
 
-      <div className="gd-htl-rooms-board">
-        <aside className="gd-htl-rooms-rail" aria-label="Filter by type">
+      {!canManageRooms ? (
+        <p className="gd-hrooms-kyc">
+          Complete KYC Verify and wait for admin approval before adding rooms.{' '}
+          <Link to="/hotel/kyc">Open KYC Verify</Link>
+        </p>
+      ) : null}
+
+      <div className="gd-hrooms-board">
+        <aside className="gd-hrooms-rail" aria-label="Filter by type">
           <button
             type="button"
             className={typeFilter === 'all' ? 'is-on' : ''}
@@ -213,150 +317,266 @@ export default function HotelRoomsPage() {
           ))}
         </aside>
 
-        <div className="gd-htl-rooms-main">
-          <section className="gd-htl-rooms-editor">
-            <h2>{editingId ? 'Edit room' : 'Add room'}</h2>
-            <form onSubmit={save}>
-              <input
-                required
-                placeholder="Room name"
-                value={form.name}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, name: e.target.value }))
-                }
-              />
-              <Select
-                value={form.type}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, type: e.target.value }))
-                }
-                options={ROOM_TYPES.map((t) => ({ value: t, label: t }))}
-                aria-label="Room type"
-              />
-              <div className="gd-htl-rooms-grid3">
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Capacity"
-                  value={form.capacity}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, capacity: e.target.value }))
-                  }
-                />
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  placeholder="Price"
-                  value={form.pricePerNight}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, pricePerNight: e.target.value }))
-                  }
-                />
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Qty"
-                  value={form.quantity}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, quantity: e.target.value }))
-                  }
-                />
-              </div>
-              <OpsImageListField
-                token={token}
-                values={imageList}
-                onChange={(next) =>
-                  setForm((p) => ({ ...p, images: next.join(', ') }))
-                }
-              />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="date"
-                  value={form.blockDateInput}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, blockDateInput: e.target.value }))
-                  }
-                />
-                <button
-                  type="button"
-                  className="gd-ops-btn is-ghost"
-                  onClick={addBlockedDate}
-                >
-                  Block
-                </button>
-              </div>
-              {form.blockedDates.length > 0 ? (
-                <div className="gd-htl-rooms-chips">
-                  {form.blockedDates.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => removeBlockedDate(d)}
-                    >
-                      {d} ×
-                    </button>
-                  ))}
+        <section className="gd-hrooms-list">
+          <h2>Stock board</h2>
+          {loading ? (
+            <p className="gd-hrooms-empty">Loading…</p>
+          ) : filtered.length === 0 ? (
+            <p className="gd-hrooms-empty">No rooms in this filter.</p>
+          ) : (
+            filtered.map((r) => (
+              <div key={r.id || r._id} className="gd-hrooms-row">
+                <div>
+                  <h3>{r.name}</h3>
+                  <p>
+                    {r.type || 'Room'} · NPR{' '}
+                    {Number(r.pricePerNight || 0).toLocaleString()} ·{' '}
+                    {r.capacity} guests · qty{' '}
+                    {r.totalCount ?? r.quantity ?? 1}
+                    {r.images?.length
+                      ? ` · ${r.images.length} images`
+                      : ''}
+                    {r.blockedDates?.length
+                      ? ` · ${r.blockedDates.length} blocked`
+                      : ''}
+                  </p>
                 </div>
-              ) : null}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" className="gd-ops-btn">
-                  {editingId ? 'Save room' : 'Add room'}
-                </button>
-                {editingId ? (
+                <div className="gd-hrooms-acts">
+                  <button type="button" onClick={() => startView(r)}>
+                    View
+                  </button>
                   <button
                     type="button"
-                    className="gd-ops-btn is-ghost"
-                    onClick={cancelEdit}
+                    onClick={() => startEdit(r)}
+                    disabled={!canManageRooms}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(r.id || r._id)}
+                    disabled={!canManageRooms}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
+
+      {formOpen ? (
+        <div
+          className="gd-hrooms-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gd-hrooms-dialog-title"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeForm()
+          }}
+        >
+          <div className="gd-hrooms-dialog">
+            <div className="gd-hrooms-dialog-head">
+              <h2 id="gd-hrooms-dialog-title">
+                {formMode === 'view'
+                  ? 'View room'
+                  : editingId
+                    ? 'Edit room'
+                    : 'Add room'}
+              </h2>
+              <button
+                type="button"
+                className="gd-hrooms-dialog-close"
+                onClick={closeForm}
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {formMode === 'view' ? (
+              <div className="gd-hrooms-view">
+                <div className="gd-hrooms-view-grid">
+                  <div className="gd-hrooms-view-item is-full">
+                    <span>Room name</span>
+                    <strong>{form.name || '—'}</strong>
+                  </div>
+                  <div className="gd-hrooms-view-item is-full">
+                    <span>Room type</span>
+                    <strong>{form.type || '—'}</strong>
+                  </div>
+                  <div className="gd-hrooms-view-item">
+                    <span>Capacity</span>
+                    <strong>{form.capacity || '—'}</strong>
+                  </div>
+                  <div className="gd-hrooms-view-item">
+                    <span>Price</span>
+                    <strong>
+                      {form.pricePerNight === ''
+                        ? '—'
+                        : `NPR ${Number(form.pricePerNight).toLocaleString()}`}
+                    </strong>
+                  </div>
+                  <div className="gd-hrooms-view-item">
+                    <span>Qty</span>
+                    <strong>{form.quantity || '—'}</strong>
+                  </div>
+                </div>
+                <div className="gd-hrooms-view-block">
+                  <span>Images</span>
+                  {imageList.length ? (
+                    <div className="gd-hrooms-view-photos">
+                      {imageList.map((url) => (
+                        <img key={url} src={resolveMediaUrl(url)} alt="" />
+                      ))}
+                    </div>
+                  ) : (
+                    <p>No images</p>
+                  )}
+                </div>
+                <div className="gd-hrooms-view-block">
+                  <span>Blocked dates</span>
+                  {form.blockedDates.length ? (
+                    <div className="gd-hrooms-chips">
+                      {form.blockedDates.map((d) => (
+                        <em key={d}>{d}</em>
+                      ))}
+                    </div>
+                  ) : (
+                    <p>No blocked dates</p>
+                  )}
+                </div>
+                <div className="gd-hrooms-form-actions">
+                  <button
+                    type="button"
+                    className="gd-hrooms-btn"
+                    onClick={closeForm}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <form className="gd-hrooms-form" onSubmit={save}>
+              <fieldset
+                disabled={!canManageRooms}
+                className="gd-hrooms-fieldset"
+              >
+                <input
+                  required
+                  placeholder="Room name"
+                  value={form.name}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, name: e.target.value }))
+                  }
+                />
+                <Select
+                  value={form.type}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, type: e.target.value }))
+                  }
+                  options={ROOM_TYPES.map((t) => ({ value: t, label: t }))}
+                  placeholder="Choose room type"
+                  aria-label="Room type"
+                />
+                <div className="gd-hrooms-grid3">
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="Capacity"
+                    value={form.capacity}
+                    onKeyDown={blockMinusKey}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        capacity: keepNonNegative(e.target.value),
+                      }))
+                    }
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    placeholder="Price"
+                    value={form.pricePerNight}
+                    onKeyDown={blockMinusKey}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        pricePerNight: keepNonNegative(e.target.value),
+                      }))
+                    }
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="Qty"
+                    value={form.quantity}
+                    onKeyDown={blockMinusKey}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        quantity: keepNonNegative(e.target.value),
+                      }))
+                    }
+                  />
+                </div>
+                <OpsImageListField
+                  token={token}
+                  values={imageList}
+                  onChange={(next) =>
+                    setForm((p) => ({ ...p, images: next.join(', ') }))
+                  }
+                />
+                <div className="gd-hrooms-block-row">
+                  <input
+                    type="date"
+                    value={form.blockDateInput}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, blockDateInput: e.target.value }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="gd-hrooms-btn is-ghost"
+                    onClick={addBlockedDate}
+                  >
+                    Block
+                  </button>
+                </div>
+                {form.blockedDates.length > 0 ? (
+                  <div className="gd-hrooms-chips">
+                    {form.blockedDates.map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => removeBlockedDate(d)}
+                      >
+                        {d} ×
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="gd-hrooms-form-actions">
+                  <button type="submit" className="gd-hrooms-btn">
+                    {editingId ? 'Save room' : 'Add room'}
+                  </button>
+                  <button
+                    type="button"
+                    className="gd-hrooms-btn is-ghost"
+                    onClick={closeForm}
                   >
                     Cancel
                   </button>
-                ) : null}
-              </div>
-            </form>
-          </section>
-
-          <section className="gd-htl-rooms-list">
-            <h2>Stock board</h2>
-            {loading ? (
-              <p className="gd-ops-empty">Loading…</p>
-            ) : filtered.length === 0 ? (
-              <p className="gd-ops-empty">No rooms in this filter.</p>
-            ) : (
-              filtered.map((r) => (
-                <div key={r.id || r._id} className="gd-htl-room-row">
-                  <div>
-                    <h3>{r.name}</h3>
-                    <p>
-                      {r.type || 'Room'} · NPR{' '}
-                      {Number(r.pricePerNight || 0).toLocaleString()} ·{' '}
-                      {r.capacity} guests · qty{' '}
-                      {r.totalCount ?? r.quantity ?? 1}
-                      {r.images?.length
-                        ? ` · ${r.images.length} images`
-                        : ''}
-                      {r.blockedDates?.length
-                        ? ` · ${r.blockedDates.length} blocked`
-                        : ''}
-                    </p>
-                  </div>
-                  <div className="acts">
-                    <button type="button" onClick={() => startEdit(r)}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => remove(r.id || r._id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
                 </div>
-              ))
+              </fieldset>
+            </form>
             )}
-          </section>
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   )
 }

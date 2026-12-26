@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import GenerateListingCopyButton from '../ui/GenerateListingCopyButton'
+import PlaceSearchField from '../ui/PlaceSearchField'
 
 const SPECIALIZATIONS = [
   'Trekking',
@@ -106,7 +107,7 @@ export default function GuideListingSection() {
 
   if (loading) {
     return (
-      <div className="rounded-gd-2xl border border-line bg-white/70 p-gd-6 shadow-gd-card">
+      <div className="rounded-gd-2xl border border-line bg-panel/70 p-gd-6 shadow-gd-card">
         <p className="gd-body-sm text-muted">Loading your guide listing…</p>
       </div>
     )
@@ -115,9 +116,9 @@ export default function GuideListingSection() {
   return (
     <form
       onSubmit={save}
-      className="relative overflow-hidden rounded-gd-2xl border border-line bg-white/70 p-gd-4 shadow-gd-card backdrop-blur-[2px] sm:p-gd-6"
+      className="relative overflow-hidden rounded-gd-2xl border border-line bg-panel/70 p-gd-4 shadow-gd-card backdrop-blur-[2px] sm:p-gd-6"
     >
-      <div className="pointer-events-none absolute -right-24 -top-24 h-52 w-52 rounded-full bg-gradient-to-br from-brand-soft/55 via-white to-transparent blur-2xl" />
+      <div className="pointer-events-none absolute -right-24 -top-24 h-52 w-52 rounded-full bg-gradient-to-br from-brand-soft/55 via-panel to-transparent blur-2xl" />
 
       <div className="relative space-y-gd-4">
         <div className="flex flex-wrap items-center gap-gd-3 rounded-gd-xl border border-line bg-surface p-gd-4">
@@ -142,10 +143,23 @@ export default function GuideListingSection() {
               <BadgeCheck className="h-3.5 w-3.5 text-brand" />
               Headline
             </span>
-            <div className="gd-ai-gen-row">
+            <input
+              value={form.title}
+              onChange={setField('title')}
+              placeholder="e.g. Licensed Trekking Guide"
+              className={inputClass}
+            />
+          </label>
+
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className={labelClass}>
+                <Compass className="h-3.5 w-3.5 text-brand" />
+                About you
+              </span>
               <GenerateListingCopyButton
                 entityType="guide"
-                fields={['title', 'bio']}
+                fields={['bio']}
                 getDraft={() => ({
                   name: user?.name,
                   title: form.title,
@@ -159,25 +173,11 @@ export default function GuideListingSection() {
                 onApply={(copy) =>
                   setForm((prev) => ({
                     ...prev,
-                    title: copy.title ?? prev.title,
                     bio: copy.bio ?? prev.bio,
                   }))
                 }
               />
             </div>
-            <input
-              value={form.title}
-              onChange={setField('title')}
-              placeholder="e.g. Licensed Trekking Guide"
-              className={inputClass}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5 sm:col-span-2">
-            <span className={labelClass}>
-              <Compass className="h-3.5 w-3.5 text-brand" />
-              About you
-            </span>
             <textarea
               rows={4}
               value={form.bio}
@@ -185,7 +185,7 @@ export default function GuideListingSection() {
               placeholder="Tell travellers about your experience and the trips you love to lead."
               className="w-full rounded-gd-lg border border-line px-3.5 py-2.5 gd-body-sm outline-none focus:border-brand"
             />
-          </label>
+          </div>
 
           <label className="flex flex-col gap-1.5">
             <span className={labelClass}>
@@ -200,19 +200,21 @@ export default function GuideListingSection() {
             />
           </label>
 
-          <label className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <span className={labelClass}>
               <MapPin className="h-3.5 w-3.5 text-brand" />
               Base location
             </span>
-            <input
-              required
+            <PlaceSearchField
+              token={token}
               value={form.location}
-              onChange={setField('location')}
               placeholder="e.g. Kathmandu"
-              className={inputClass}
+              inputClassName={inputClass}
+              onChange={(next) =>
+                setForm((prev) => ({ ...prev, location: next }))
+              }
             />
-          </label>
+          </div>
 
           <label className="flex flex-col gap-1.5 sm:col-span-2">
             <span className={labelClass}>
@@ -255,18 +257,21 @@ export default function GuideListingSection() {
             />
           </label>
 
-          <label className="flex flex-col gap-1.5 sm:col-span-2">
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
             <span className={labelClass}>
               <MapPin className="h-3.5 w-3.5 text-brand" />
               Default meeting point
             </span>
-            <input
+            <PlaceSearchField
+              token={token}
               value={form.meetingPointDefault}
-              onChange={setField('meetingPointDefault')}
               placeholder="e.g. Thamel, Kathmandu"
-              className={inputClass}
+              inputClassName={inputClass}
+              onChange={(next) =>
+                setForm((prev) => ({ ...prev, meetingPointDefault: next }))
+              }
             />
-          </label>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

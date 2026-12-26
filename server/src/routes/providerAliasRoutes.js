@@ -2,10 +2,17 @@ import { Router } from 'express';
 import Booking from '../models/Booking.js';
 import Activity from '../models/Activity.js';
 import CancellationPolicy from '../models/CancellationPolicy.js';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
+import { pinFromPlace } from '../services/weatherService.js';
+import {
+  applyActivityLists,
+  normalizeActivityLines,
+} from '../utils/activityLists.js';
+import { inferActivityCategory } from '../utils/activityCategory.js';
+import { normalizeTimeSlots } from '../utils/activitySlots.js';
 
 const router = Router();
-router.use(requireAuth, loadUser, requireRole('activity'));
+router.use(requireAuth, loadUser, requireRole('activity'), blockWritesIfSuspended);
 
 function slugify(text) {
   return String(text)
@@ -48,36 +55,56 @@ router.get('/activities', async (req, res) => {
 
 router.post('/activities', async (req, res) => {
   try {
-    const { name, destination, location, price, category } = req.body;
+    const { name, destination, location, price } = req.body;
+    const category = inferActivityCategory(name, req.body.category);
     if (!name?.trim()) return res.status(400).json({ message: 'Name required' });
+    if (!destination?.trim() || !location?.trim() || !req.body.duration?.trim()) {
+      return res.status(400).json({
+        message: 'Destination, location and duration are required',
+      });
+    }
+    if (!normalizeTimeSlots(req.body.timeSlots).length) {
+      return res.status(400).json({ message: 'Add at least one time slot' });
+    }
+    if (!(Number(req.body.maxParticipants) > 0)) {
+      return res.status(400).json({ message: 'Set max participants' });
+    }
     const activity = await Activity.create({
       slug: `${slugify(name)}-${Date.now().toString(36)}`,
       name: name.trim(),
-      destination: destination || 'Kathmandu',
-      location: location || destination || 'Nepal',
+      destination: destination.trim(),
+      location: location.trim(),
       description: req.body.description || '',
       image:
         req.body.image ||
         'https://images.unsplash.com/photo-1551632811-561732d1e306?w=800',
-      category: category || 'Adventure',
-      difficulty: req.body.difficulty || 'Moderate',
-      duration: req.body.duration || '4 hours',
-      durationHours: req.body.durationHours || 4,
+      category,
+      difficulty: req.body.difficulty || undefined,
+      duration: req.body.duration.trim(),
+      durationHours:
+        Number(req.body.durationHours) > 0 ? Number(req.body.durationHours) : null,
       price: Number(price) || 0,
-      rating: 4.5,
+      rating: 0,
       owner: req.user._id,
+      highlights: normalizeActivityLines(req.body.highlights, 3),
+      includes: normalizeActivityLines(req.body.includes, 3),
+      excludes: normalizeActivityLines(req.body.excludes, 3),
+      maxParticipants: Number(req.body.maxParticipants),
+      timeSlots: normalizeTimeSlots(req.body.timeSlots),
       verified: req.user.verificationStatus === 'verified',
-      latitude:
-        req.body.latitude !== undefined && req.body.latitude !== ''
-          ? Number(req.body.latitude)
-          : undefined,
-      longitude:
-        req.body.longitude !== undefined && req.body.longitude !== ''
-          ? Number(req.body.longitude)
-          : undefined,
       listingStatus:
         req.user.verificationStatus === 'verified' ? 'approved' : 'pending',
     });
+    const pin = await pinFromPlace(
+      activity.location,
+      activity.destination,
+      activity.name
+    );
+    if (pin) {
+      activity.latitude = pin.latitude;
+      activity.longitude = pin.longitude;
+      await activity.save();
+    }
     res.status(201).json({ activity });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Create failed' });
@@ -89,14 +116,30 @@ router.get('/analytics', async (req, res) => {
     const activities = await Activity.find({ owner: req.user._id }).select('_id');
     const ids = activities.map((a) => a._id);
     const bookings = await Booking.find({ activity: { $in: ids } });
+    const revenue = bookings
+      .filter((b) => ['confirmed', 'completed'].includes(b.status))
+      .reduce((s, b) => s + (b.totalAmount || 0), 0);
+
+    const monthly = await Booking.aggregate([
+      { $match: { activity: { $in: ids } } },
+      {
+        $group: {
+          _id: { y: { $year: '$createdAt' }, m: { $month: '$createdAt' } },
+          count: { $sum: 1 },
+          revenue: { $sum: '$totalAmount' },
+        },
+      },
+      { $sort: { '_id.y': -1, '_id.m': -1 } },
+      { $limit: 6 },
+    ]);
+
     res.json({
       stats: {
         activities: ids.length,
         bookings: bookings.length,
         completed: bookings.filter((b) => b.status === 'completed').length,
-        revenue: bookings
-          .filter((b) => ['confirmed', 'completed'].includes(b.status))
-          .reduce((s, b) => s + (b.totalAmount || 0), 0),
+        revenue,
+        monthly: monthly.reverse(),
       },
     });
   } catch {
@@ -167,13 +210,42 @@ router.put('/activities/:id', async (req, res) => {
       'durationHours',
       'price',
       'maxParticipants',
-      'latitude',
-      'longitude',
       'capacityPerDate',
       'cancellationPolicy',
     ];
     for (const f of fields) {
       if (req.body[f] !== undefined) activity[f] = req.body[f];
+    }
+    if (req.body.timeSlots !== undefined) {
+      const slots = normalizeTimeSlots(req.body.timeSlots);
+      if (!slots.length) {
+        return res.status(400).json({ message: 'Add at least one time slot' });
+      }
+      activity.timeSlots = slots;
+    }
+    if (req.body.maxParticipants !== undefined) {
+      if (!(Number(req.body.maxParticipants) > 0)) {
+        return res.status(400).json({ message: 'Set max participants' });
+      }
+      activity.maxParticipants = Number(req.body.maxParticipants);
+    }
+    applyActivityLists(activity, req.body);
+    if (
+      req.body.location !== undefined ||
+      req.body.destination !== undefined ||
+      req.body.name !== undefined ||
+      activity.latitude == null ||
+      activity.longitude == null
+    ) {
+      const pin = await pinFromPlace(
+        activity.location,
+        activity.destination,
+        activity.name
+      );
+      if (pin) {
+        activity.latitude = pin.latitude;
+        activity.longitude = pin.longitude;
+      }
     }
     await activity.save();
     res.json({ message: 'Updated', activity });

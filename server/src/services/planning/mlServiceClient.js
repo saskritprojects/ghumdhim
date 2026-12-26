@@ -51,11 +51,18 @@ export async function rankWithMlService(entity, items, prefs = {}) {
 export async function checkMlServiceHealth() {
   const base = getMlServiceUrl();
   if (!base) return { configured: false, ok: false };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const res = await fetch(`${base}/health`, { method: 'GET' });
+    const res = await fetch(`${base}/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
     const data = await res.json().catch(() => null);
     return { configured: true, ok: Boolean(res.ok && data?.ok), data };
   } catch (error) {
     return { configured: true, ok: false, error: error.message };
+  } finally {
+    clearTimeout(timeout);
   }
 }

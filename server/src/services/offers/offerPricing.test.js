@@ -4,7 +4,9 @@ import {
   applyOffersToHotel,
   buildPriceSnapshot,
   discountPriceFromPercent,
+  isAdminVisibleOffer,
   isOfferExpired,
+  offerCancelledByRole,
   percentFromPrices,
   publicOfferPricing,
   validateAdminFee,
@@ -141,6 +143,40 @@ describe('hotel card pricing', () => {
     assert.equal(ctx.hotelPricing.originalPrice, 8000);
     assert.equal(ctx.hotelPricing.discountPercentage, 0);
     assert.equal(ctx.hotelPricing.hasActiveOffer, false);
+  });
+
+  it('shows admin-cancelled offers and hides hotel self-cancels', () => {
+    assert.equal(
+      offerCancelledByRole({
+        cancelledByRole: 'admin',
+        history: [],
+      }),
+      'admin'
+    );
+    assert.equal(
+      offerCancelledByRole({
+        history: [
+          { toStatus: 'pending_admin_review', actorRole: 'hotel' },
+          { toStatus: 'cancelled', actorRole: 'hotel' },
+        ],
+      }),
+      'hotel'
+    );
+    assert.equal(
+      isAdminVisibleOffer({
+        status: 'cancelled',
+        history: [{ toStatus: 'cancelled', actorRole: 'admin' }],
+      }),
+      true
+    );
+    assert.equal(
+      isAdminVisibleOffer({
+        status: 'cancelled',
+        cancelledByRole: 'hotel',
+      }),
+      false
+    );
+    assert.equal(isAdminVisibleOffer({ status: 'declined' }), true);
   });
 
   it('falls back to the hotel rate when there are no rooms', () => {

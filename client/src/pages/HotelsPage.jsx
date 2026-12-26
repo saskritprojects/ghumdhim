@@ -19,9 +19,9 @@ export default function HotelsPage() {
   const [selectedDestination, setSelectedDestination] = useState(
     searchParams.get('destination') || ''
   )
-  const [minPrice, setMinPrice] = useState(1000)
+  const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState(
-    Number(searchParams.get('maxPrice')) || 20000
+    searchParams.get('maxPrice') || ''
   )
   const [selectedStars, setSelectedStars] = useState([])
   const [selectedTypes, setSelectedTypes] = useState([])
@@ -45,9 +45,9 @@ export default function HotelsPage() {
         page: String(page),
         limit: '8',
         sort,
-        minPrice: String(minPrice),
-        maxPrice: String(maxPrice),
       })
+      if (minPrice !== '' && minPrice != null) params.set('minPrice', String(minPrice))
+      if (maxPrice !== '' && maxPrice != null) params.set('maxPrice', String(maxPrice))
 
       const q = search.destination.trim()
       if (q) params.set('q', q)
@@ -122,7 +122,7 @@ export default function HotelsPage() {
       setSearch((prev) => ({ ...prev, checkIn: from }))
     }
     if (priceCap && !Number.isNaN(Number(priceCap))) {
-      setMaxPrice(Number(priceCap))
+      setMaxPrice(priceCap)
     }
     setPage(1)
   }, [searchParams])
@@ -135,8 +135,8 @@ export default function HotelsPage() {
       checkOut: '',
     }))
     setSelectedDestination('')
-    setMinPrice(1000)
-    setMaxPrice(20000)
+    setMinPrice('')
+    setMaxPrice('')
     setSelectedStars([])
     setSelectedTypes([])
     setSelectedAmenities([])

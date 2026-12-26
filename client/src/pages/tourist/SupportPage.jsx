@@ -16,9 +16,11 @@ import {
   ChevronRight,
   ShieldAlert,
 } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import { aiChatHistory } from '../../utils/aiChatHistory'
 import {
   PageHeader,
   EmptyState,
@@ -28,6 +30,8 @@ import {
 import Button from '../../components/ui/Button'
 import Select from '../../components/ui/Select'
 import { MarkdownMessage } from '../../utils/markdownMessage'
+import TicketImageField from '../../components/support/TicketImageField'
+import { uploadTicketImages } from '../../utils/uploadImage'
 
 const CATEGORIES = [
   { value: 'general', label: 'General' },
@@ -70,12 +74,21 @@ function ticketCode(t) {
   return t?.ticketNumber || `GD-${String(t?._id || '').slice(-4).toUpperCase()}`
 }
 
+function supportBase(role) {
+  if (role === 'activity') return '/provider/support'
+  return `/${role || 'tourist'}/support`
+}
+
 export default function SupportPage() {
   const { token, user } = useAuth()
   const toast = useToast()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   // Main navigation tab: 'chat' | 'tickets'
-  const [activeTab, setActiveTab] = useState('chat')
+  const [activeTab, setActiveTab] = useState(
+    searchParams.get('tab') === 'tickets' ? 'tickets' : 'chat'
+  )
 
   // Chat Support state
   const [chatInput, setChatInput] = useState('')
@@ -96,11 +109,9 @@ export default function SupportPage() {
   const [tickets, setTickets] = useState([])
   const [errors, setErrors] = useState({})
   const [form, setForm] = useState(EMPTY_FORM)
+  const [ticketImages, setTicketImages] = useState([])
   const [filter, setFilter] = useState('all')
-  const [view, setView] = useState('list') // list | create | detail
-  const [activeId, setActiveId] = useState(null)
-  const [reply, setReply] = useState('')
-  const [replyBusy, setReplyBusy] = useState(false)
+  const [view, setView] = useState('list') // list | create
 
   const loadTickets = useCallback(async () => {
     setListLoading(true)
@@ -118,11 +129,6 @@ export default function SupportPage() {
       chatStreamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
     }
   }, [activeTab, chatMessages, chatLoading])
-
-  const active = useMemo(
-    () => tickets.find((t) => String(t._id) === String(activeId)) || null,
-    [tickets, activeId]
-  )
 
   const filtered = useMemo(() => {
     if (filter === 'all') return tickets
@@ -158,6 +164,7 @@ export default function SupportPage() {
         token,
         body: {
           message: text,
+          history: aiChatHistory(chatMessages),
           context: {
             role: user?.role,
             userName: user?.name,
@@ -217,19 +224,10 @@ export default function SupportPage() {
     })
     setActiveTab('tickets')
     setView('create')
-    setActiveId(null)
   }
 
-  const openTicket = async (id) => {
-    setActiveId(id)
-    setView('detail')
-    setReply('')
-    const { ok, data } = await apiFetch(`/api/support/${id}`, { token })
-    if (ok && data?.ticket) {
-      setTickets((prev) =>
-        prev.map((t) => (String(t._id) === String(id) ? { ...t, ...data.ticket } : t))
-      )
-    }
+  const openTicket = (id) => {
+    navigate(`${supportBase(user?.role)}/${id}`)
   }
 
   const submitTicket = async (e) => {
@@ -247,6 +245,14 @@ export default function SupportPage() {
     if (Object.keys(next).length) return
 
     setLoading(true)
+    let attachments = []
+    try {
+      attachments = await uploadTicketImages(ticketImages, token)
+    } catch (err) {
+      setLoading(false)
+      toast.error(err.message || 'Could not upload image')
+      return
+    }
     const { ok, data, status } = await apiFetch('/api/support', {
       method: 'POST',
       token,
@@ -255,6 +261,7 @@ export default function SupportPage() {
         category: form.category,
         priority: form.priority,
         message: form.message.trim(),
+        attachments,
       },
     })
     setLoading(false)
@@ -270,47 +277,18 @@ export default function SupportPage() {
 
     toast.success(
       data?.ticket?.ticketNumber
-        ? `Ticket ${data.ticket.ticketNumber} opened`
+        ? `Ticket ${data.ticket.ticketNumber}${
+            data.ticket.subject ? ` · ${data.ticket.subject}` : ''
+          } opened`
         : data?.message || 'Support ticket submitted'
     )
     setForm(EMPTY_FORM)
+    setTicketImages([])
     setErrors({})
     await loadTickets()
     if (data?.ticket?._id) openTicket(data.ticket._id)
     else setView('list')
   }
-
-  const sendReply = async (e) => {
-    e.preventDefault()
-    if (!active || replyBusy) return
-    const body = reply.trim()
-    if (body.length < 2) {
-      toast.info('Write a short reply first')
-      return
-    }
-    setReplyBusy(true)
-    const { ok, data } = await apiFetch(`/api/support/${active._id}/replies`, {
-      method: 'POST',
-      token,
-      body: { body },
-    })
-    setReplyBusy(false)
-    if (!ok) {
-      toast.error(data?.message || 'Could not send reply')
-      return
-    }
-    toast.success('Reply sent')
-    setReply('')
-    if (data?.ticket) {
-      setTickets((prev) =>
-        prev.map((t) => (String(t._id) === String(active._id) ? data.ticket : t))
-      )
-    } else {
-      loadTickets()
-    }
-  }
-
-  const canReply = active && !['closed', 'resolved'].includes(String(active.status || ''))
 
   return (
     <div className="gd-support-desk">
@@ -337,7 +315,6 @@ export default function SupportPage() {
                 size="sm"
                 onClick={() => {
                   setView('create')
-                  setActiveId(null)
                 }}
               >
                 <Plus className="mr-1.5 h-4 w-4" />
@@ -376,11 +353,10 @@ export default function SupportPage() {
         {activeTab === 'chat' ? (
           <button
             type="button"
-            className="gd-support-tab-btn text-xs text-slate-600 hover:text-emerald-700"
+            className="gd-support-tab-btn text-xs text-muted hover:text-brand"
             onClick={() => {
               setActiveTab('tickets')
               setView('create')
-              setActiveId(null)
             }}
           >
             <Plus className="h-3.5 w-3.5 inline mr-1" />
@@ -389,7 +365,7 @@ export default function SupportPage() {
         ) : (
           <button
             type="button"
-            className="gd-support-tab-btn text-xs text-slate-600 hover:text-emerald-700"
+            className="gd-support-tab-btn text-xs text-muted hover:text-brand"
             onClick={() => setActiveTab('chat')}
           >
             <Bot className="h-3.5 w-3.5 inline mr-1" />
@@ -471,7 +447,7 @@ export default function SupportPage() {
                   <div className="gd-support-bubble-head">
                     <span>GhumDhim Support Desk</span>
                   </div>
-                  <p className="text-xs text-slate-500 font-semibold animate-pulse">
+                  <p className="text-xs text-muted font-semibold animate-pulse">
                     Analyzing support inquiry and preparing answer…
                   </p>
                 </div>
@@ -523,17 +499,6 @@ export default function SupportPage() {
           ===================================================================== */}
       {activeTab === 'tickets' ? (
         <div className="gd-tk">
-          {/* Quick Support Banner */}
-          <aside className="gd-support-tickets-banner">
-            <p>
-              Looking for an instant answer? Chat Support is online 24/7 with zero waiting time.
-            </p>
-            <button type="button" onClick={() => setActiveTab('chat')}>
-              <MessageSquare className="h-3 w-3 inline" />
-              Launch Chat Support
-            </button>
-          </aside>
-
           {view === 'create' ? (
             <Panel className="gd-tk-panel">
               <button
@@ -605,6 +570,11 @@ export default function SupportPage() {
                     <span className="gd-caption text-red-600">{errors.message}</span>
                   ) : null}
                 </label>
+                <TicketImageField
+                  files={ticketImages}
+                  onChange={setTicketImages}
+                  disabled={loading}
+                />
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Submitting…' : 'Submit ticket'}
                 </Button>
@@ -667,93 +637,6 @@ export default function SupportPage() {
                   ))}
                 </ul>
               )}
-            </div>
-          ) : null}
-
-          {view === 'detail' && active ? (
-            <div className="gd-tk-thread-wrap">
-              <button
-                type="button"
-                className="gd-tk-back"
-                onClick={() => {
-                  setView('list')
-                  setActiveId(null)
-                }}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                All tickets
-              </button>
-
-              <Panel className="gd-tk-panel mt-3">
-                <div className="gd-tk-thread-head">
-                  <div>
-                    <p className="gd-tk-code">
-                      <Ticket className="h-3.5 w-3.5" />
-                      {ticketCode(active)}
-                    </p>
-                    <h2 className="gd-h4 mt-1 text-ink">{active.subject}</h2>
-                    <p className="gd-caption mt-1 capitalize text-muted">
-                      {active.category} · {active.priority} priority · opened{' '}
-                      {formatDate(active.createdAt)}
-                    </p>
-                  </div>
-                  <StatusBadge status={active.status || 'open'} />
-                </div>
-
-                <div className="gd-tk-thread">
-                  {(active.replies?.length
-                    ? active.replies
-                    : [
-                        {
-                          role: 'user',
-                          authorName: 'You',
-                          body: active.message,
-                          createdAt: active.createdAt,
-                        },
-                      ]
-                  ).map((r, idx) => (
-                    <article
-                      key={r._id || `${r.role}-${idx}`}
-                      className={`gd-tk-bubble ${r.role === 'admin' ? 'is-admin' : 'is-user'}`}
-                    >
-                      <header>
-                        <strong>
-                          {r.role === 'admin'
-                            ? r.authorName || 'Support team'
-                            : r.authorName || 'You'}
-                        </strong>
-                        <span>{formatDate(r.createdAt)}</span>
-                      </header>
-                      <p>{r.body}</p>
-                    </article>
-                  ))}
-                </div>
-
-                {canReply ? (
-                  <form onSubmit={sendReply} className="gd-tk-reply">
-                    <label className="gd-label text-ink" htmlFor="tk-reply">
-                      <MessageSquare className="mr-1 inline h-3.5 w-3.5" />
-                      Add a reply
-                    </label>
-                    <textarea
-                      id="tk-reply"
-                      rows={3}
-                      value={reply}
-                      onChange={(e) => setReply(e.target.value)}
-                      placeholder="Write your reply to admin…"
-                      className="gd-tk-input gd-tk-textarea"
-                    />
-                    <Button type="submit" disabled={replyBusy}>
-                      <Send className="mr-1.5 h-4 w-4" />
-                      {replyBusy ? 'Sending…' : 'Send reply'}
-                    </Button>
-                  </form>
-                ) : (
-                  <p className="gd-caption mt-4 text-muted">
-                    This ticket is {active.status}. Open a new ticket if you still need help.
-                  </p>
-                )}
-              </Panel>
             </div>
           ) : null}
         </div>

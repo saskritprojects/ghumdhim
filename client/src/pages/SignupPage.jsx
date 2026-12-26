@@ -21,7 +21,7 @@ import Button from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { validateSignup, isValidEmail } from '../utils/validation'
-import { dashboardPathForRole, isProviderRole } from '../utils/roles'
+import { dashboardPathForRole, isProviderRole, kycPathForRole } from '../utils/roles'
 
 const ROLE_OPTIONS = [
   {
@@ -190,7 +190,7 @@ export default function SignupPage() {
       const createdRole = data.user?.role || form.role
       navigate(
         isProviderRole(createdRole)
-          ? '/profile?setup=business'
+          ? kycPathForRole(createdRole)
           : dashboardPathForRole(createdRole)
       )
     } catch (err) {
@@ -400,7 +400,7 @@ export default function SignupPage() {
         onSuccess={(user) =>
           navigate(
             isProviderRole(user?.role)
-              ? '/profile?setup=business'
+              ? kycPathForRole(user?.role)
               : dashboardPathForRole(user?.role)
           )
         }
@@ -421,8 +421,8 @@ export default function SignupPage() {
 
       {isProviderRole(form.role) ? (
         <p className="gd-caption mt-gd-3 text-center text-muted">
-          Your provider account is created first. Add your business details from
-          your profile afterward to continue with verification.
+          Your provider account is created first. Complete KYC Verify with your
+          citizenship and business document photos for admin review.
         </p>
       ) : null}
         </div>

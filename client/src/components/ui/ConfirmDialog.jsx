@@ -16,6 +16,7 @@ export default function ConfirmDialog({
   inputLabel,
   inputValue = '',
   inputPlaceholder = '',
+  inputMultiline = false,
   requireInput = false,
   loading = false,
   onConfirm,
@@ -60,7 +61,7 @@ export default function ConfirmDialog({
         if (e.target === e.currentTarget) onCancel?.()
       }}
     >
-      <form className="gd-confirm" onSubmit={submit}>
+      <div className="gd-confirm" role="document">
         <div className="gd-confirm-body">
           <span className={`gd-confirm-icon${neutral ? ' is-neutral' : ''}`}>
             <Icon className="h-5 w-5" />
@@ -68,14 +69,33 @@ export default function ConfirmDialog({
           <h2>{title}</h2>
           {message ? <p>{message}</p> : null}
           {inputLabel ? (
-            <input
-              ref={inputRef}
-              className="gd-confirm-input"
-              value={value}
-              placeholder={inputPlaceholder}
-              aria-label={inputLabel}
-              onChange={(e) => setValue(e.target.value)}
-            />
+            inputMultiline ? (
+              <textarea
+                ref={inputRef}
+                className="gd-confirm-input is-multiline"
+                value={value}
+                placeholder={inputPlaceholder}
+                aria-label={inputLabel}
+                rows={4}
+                maxLength={500}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e)
+                }}
+              />
+            ) : (
+              <input
+                ref={inputRef}
+                className="gd-confirm-input"
+                value={value}
+                placeholder={inputPlaceholder}
+                aria-label={inputLabel}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submit(e)
+                }}
+              />
+            )
           ) : null}
         </div>
         <div className="gd-confirm-actions">
@@ -84,14 +104,15 @@ export default function ConfirmDialog({
           </button>
           <button
             ref={confirmRef}
-            type="submit"
+            type="button"
             className={`is-primary${neutral ? ' is-neutral' : ''}`}
             disabled={loading || (requireInput && !value.trim())}
+            onClick={submit}
           >
             {loading ? 'Working…' : confirmLabel}
           </button>
         </div>
-      </form>
+      </div>
     </div>
   )
 }

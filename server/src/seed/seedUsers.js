@@ -5,6 +5,10 @@ import Activity from '../models/Activity.js';
 import Destination from '../models/Destination.js';
 import Festival from '../models/Festival.js';
 import Package from '../models/Package.js';
+import { geocodePlace } from '../services/weatherService.js';
+import { catalogDailyBudget } from '../services/nearbyPlaces.js';
+import { destinationDetails } from './destinationDetails.js';
+import { AUTO_HOTEL_SLUG_RE } from '../utils/hotelSlug.js';
 
 const DEMO_USERS = [
   {
@@ -58,7 +62,50 @@ const COORDS = {
   Bandipur: { lat: 27.9333, lng: 84.4167 },
 };
 
-const AUTO_HOTEL_SLUG_RE = /^hotel-[a-f\d]{6}-/i;
+async function listingCoords(...queries) {
+  for (const query of queries) {
+    const text = String(query || '').trim();
+    if (!text) continue;
+    const geo = await geocodePlace(text);
+    if (geo) return { lat: geo.latitude, lng: geo.longitude };
+  }
+  const fallbackKey = queries.find((query) => COORDS[query]);
+  return fallbackKey ? COORDS[fallbackKey] : null;
+}
+
+
+function parseBestMonths(bestTime) {
+  const text = String(bestTime || '').toLowerCase();
+  const names = [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ];
+  const found = [];
+  names.forEach((name, idx) => {
+    if (text.includes(name)) found.push(idx + 1);
+  });
+  if (found.length < 2) return found;
+  const start = found[0];
+  const end = found[found.length - 1];
+  if (start <= end) {
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  }
+  return [
+    ...Array.from({ length: 12 - start + 1 }, (_, i) => start + i),
+    ...Array.from({ length: end }, (_, i) => i + 1),
+  ];
+}
+
 const GUIDE_OWNER_PASSWORD = 'Guide1234';
 const DEMO_GUIDE_SLUG = 'demo-tour-guide';
 
@@ -119,12 +166,10 @@ async function ensureDemoGuideListing(demoGuideUser) {
   guide.name = demoGuideUser.name;
   guide.title = demoGuideUser.businessName || 'Licensed Tour Guide';
   guide.owner = demoGuideUser._id;
-  guide.specialization = guide.specialization || 'Cultural';
-  guide.location = guide.location || 'Kathmandu, Nepal';
-  guide.languages = guide.languages?.length
-    ? guide.languages
-    : ['English', 'Nepali'];
-  guide.experienceYears = guide.experienceYears || 6;
+  guide.specialization = guide.specialization || '';
+  guide.location = guide.location || '';
+  guide.languages = guide.languages?.length ? guide.languages : [];
+  guide.experienceYears = Number(guide.experienceYears) > 0 ? guide.experienceYears : 0;
   guide.bio =
     guide.bio ||
     'Licensed guide for cultural walks and short treks around Kathmandu Valley.';
@@ -132,8 +177,9 @@ async function ensureDemoGuideListing(demoGuideUser) {
     guide.image ||
     demoGuideUser.avatar ||
     'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=800&q=80';
-  guide.rating = guide.rating ?? 4.7;
-  guide.dailyRate = guide.dailyRate || 5500;
+  guide.rating = guide.reviewCount ? guide.rating || 0 : 0;
+  guide.reviewCount = guide.reviewCount || 0;
+  if (Number(guide.dailyRate) === 5500) guide.dailyRate = null;
   guide.verified = true;
   guide.listingStatus = 'approved';
   await guide.save();
@@ -186,31 +232,19 @@ export async function seedUsers() {
     hotel.owner = hotelOwner._id;
     hotel.verified = true;
     hotel.listingStatus = 'approved';
-    if (!hotel.rooms?.length) {
-      hotel.rooms = [
-        {
-          name: 'Standard Room',
-          type: 'Standard',
-          pricePerNight: hotel.pricePerNight,
-          capacity: 2,
-          totalCount: 4,
-          amenities: [],
-        },
-        {
-          name: 'Deluxe Room',
-          type: 'Deluxe',
-          pricePerNight: Math.round(hotel.pricePerNight * 1.4),
-          capacity: 3,
-          totalCount: 2,
-          amenities: [],
-        },
-      ];
+    // Catalog seed listings have a nightly rate only; room inventory is provider-owned.
+    hotel.rooms = [];
+    const coords = await listingCoords(
+      hotel.location,
+      `${hotel.location || ''} Nepal`,
+      `${hotel.name || ''} ${hotel.destination || ''}`,
+      hotel.destination
+    );
+    if (coords) {
+      hotel.latitude = coords.lat;
+      hotel.longitude = coords.lng;
     }
-    const coords = COORDS[hotel.destination] || COORDS.Kathmandu;
-    if (hotel.latitude == null) {
-      hotel.latitude = coords.lat + (Math.random() - 0.5) * 0.05;
-      hotel.longitude = coords.lng + (Math.random() - 0.5) * 0.05;
-    }
+    hotel.nearby = [];
     await hotel.save();
   }
 
@@ -223,7 +257,28 @@ export async function seedUsers() {
     guide.owner = owner._id;
     guide.verified = true;
     guide.listingStatus = 'approved';
-    if (!guide.dailyRate) guide.dailyRate = 5500;
+    const demoOwned =
+      !guide.owner ||
+      String(guide.owner) === String(guideOwner._id) ||
+      String(owner.email || '').endsWith('@guides.ghumdhim.com');
+    if (demoOwned && [3500, 5000, 5500].includes(Number(guide.dailyRate))) {
+      guide.dailyRate = null;
+    }
+    if (demoOwned) {
+      guide.experienceYears = 0;
+    }
+    const unfinishedDefault =
+      guide.bio === 'Update your guide profile.' &&
+      Number(guide.dailyRate) === 5000 &&
+      Number(guide.experienceYears) === 3;
+    if (unfinishedDefault) {
+      guide.dailyRate = null;
+      guide.experienceYears = 0;
+      guide.languages = [];
+      guide.location = '';
+      guide.specialization = '';
+    }
+    guide.isTopRated = false;
     // Keep destinations as Destination ObjectIds only — skip string locations
     if (Array.isArray(guide.destinations)) {
       guide.destinations = guide.destinations.filter((d) => {
@@ -246,11 +301,22 @@ export async function seedUsers() {
     activity.owner = activityOwner._id;
     activity.verified = true;
     activity.listingStatus = 'approved';
-    const coords = COORDS[activity.destination] || COORDS.Pokhara;
-    if (activity.latitude == null) {
+    const coords = await listingCoords(
+      activity.location,
+      `${activity.location || ''} Nepal`,
+      `${activity.name || ''} ${activity.destination || ''}`,
+      activity.destination
+    );
+    if (coords) {
       activity.latitude = coords.lat;
       activity.longitude = coords.lng;
     }
+    if (Number(activity.maxParticipants) === 20) {
+      activity.maxParticipants = null;
+    }
+    activity.highlights = [];
+    activity.includes = [];
+    activity.excludes = [];
     await activity.save();
   }
 
@@ -269,55 +335,46 @@ export async function seedUsers() {
   // Destination coords + budgets
   const destinations = await Destination.find({});
   for (const dest of destinations) {
-    const key = Object.keys(COORDS).find((k) =>
-      dest.name.toLowerCase().includes(k.toLowerCase().split(' ')[0])
+    const extra = destinationDetails[dest.slug] || {};
+    const coords = await listingCoords(
+      dest.mapQuery,
+      extra.mapQuery,
+      `${dest.name} ${dest.region || ''} Nepal`,
+      dest.name
     );
-    const coords = key ? COORDS[key] : COORDS.Kathmandu;
-    if (dest.latitude == null) {
+    if (coords) {
       dest.latitude = coords.lat;
       dest.longitude = coords.lng;
     }
-    if (!dest.estimatedDailyBudget) dest.estimatedDailyBudget = 5000;
-    if (!dest.bestMonths?.length) {
-      dest.bestMonths = [3, 4, 5, 9, 10, 11];
+    if (!(Number(dest.estimatedDailyBudget) > 0) || Number(dest.estimatedDailyBudget) === 5000) {
+      dest.estimatedDailyBudget = await catalogDailyBudget(dest.name);
     }
+    dest.bestTime = '';
+    dest.bestMonths = [];
+    dest.languages = '';
+    dest.seasons = [];
+    dest.temperature = '';
+    dest.population = '';
+    dest.recommendedDays = dest.recommendedDays || '';
     await dest.save();
   }
 
-  // Sample festivals
-  const ktm = await Destination.findOne({
-    name: /kathmandu/i,
-  });
-  const count = await Festival.countDocuments();
-  if (count === 0 && ktm) {
-    const year = new Date().getFullYear();
-    await Festival.insertMany([
+  await Festival.deleteMany({
+    $or: [
       {
         name: 'Dashain',
-        destination: ktm._id,
-        startDate: new Date(`${year}-10-01`),
-        endDate: new Date(`${year}-10-15`),
         description: 'Nepal’s largest festival celebrating victory of good over evil.',
-        type: 'festival',
       },
       {
         name: 'Tihar (Deepawali)',
-        destination: ktm._id,
-        startDate: new Date(`${year}-10-20`),
-        endDate: new Date(`${year}-10-24`),
         description: 'Festival of lights with decorations and family gatherings.',
-        type: 'festival',
       },
       {
         name: 'Holi',
-        destination: ktm._id,
-        startDate: new Date(`${year}-03-14`),
-        endDate: new Date(`${year}-03-15`),
         description: 'Festival of colours welcoming spring.',
-        type: 'festival',
       },
-    ]);
-  }
+    ],
+  });
 
   return {
     admin: created.admin?.email,

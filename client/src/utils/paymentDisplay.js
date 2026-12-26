@@ -98,7 +98,6 @@ export function refundLabel(booking) {
  * paid before invoice numbers were issued at payment time.
  */
 export function hasInvoice(booking) {
-  if (booking?.invoiceNumber) return true
   return ['paid', 'refunded'].includes(paymentState(booking))
 }
 

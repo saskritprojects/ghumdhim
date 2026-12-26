@@ -25,7 +25,7 @@ const CATEGORY_META = [
 
 export default function ActivityCategories({ selected, onSelect }) {
   return (
-    <section className="border-b border-line bg-white py-gd-8 sm:py-gd-10">
+    <section className="border-b border-line bg-panel py-gd-8 sm:py-gd-10">
       <Container wide>
         <div className="mb-gd-5 flex items-end justify-between gap-gd-4">
           <h2 className="gd-h3 text-ink">Browse by Categories</h2>
@@ -49,7 +49,7 @@ export default function ActivityCategories({ selected, onSelect }) {
                 className={`flex min-w-[108px] flex-col items-center gap-2 rounded-gd-xl border px-gd-4 py-gd-4 transition ${
                   active
                     ? 'border-brand bg-brand-soft text-brand'
-                    : 'border-line bg-white text-muted hover:border-brand/40 hover:text-brand'
+                    : 'border-line bg-panel text-muted hover:border-brand/40 hover:text-brand'
                 }`}
               >
                 <Icon className={`h-6 w-6 ${active ? 'text-brand' : ''}`} />

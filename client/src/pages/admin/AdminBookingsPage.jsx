@@ -15,6 +15,7 @@ import {
   toneForStatus,
 } from '../../components/admin/AdminPrimitives'
 import { paymentChipLabel, refundLabel } from '../../utils/paymentDisplay'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 
 export default function AdminBookingsPage() {
   const { token } = useAuth()
@@ -79,12 +80,7 @@ export default function AdminBookingsPage() {
     load()
   }
 
-  const listingName = (b) =>
-    b.hotel?.name ||
-    b.guide?.name ||
-    b.activity?.name ||
-    b.package?.name ||
-    b.type
+  const listingName = (b) => bookingDisplayName(b)
 
   const columns = useMemo(
     () => [
@@ -95,7 +91,7 @@ export default function AdminBookingsPage() {
           <div>
             <strong>{listingName(r)}</strong>
             <div className="gd-adm-muted" style={{ padding: 0 }}>
-              {r.type} · {r.tourist?.name || 'Traveller'}
+              {r.tourist?.name || 'Traveller'}
             </div>
           </div>
         ),
@@ -142,7 +138,7 @@ export default function AdminBookingsPage() {
     <AdmShell>
       <AdmMast
         title="Bookings"
-        subtitle="Monitor reservations, intervene safely, and process refunds"
+        subtitle="Monitor reservations and process refunds. Accept, reject, and cancel stay with the traveller or the hotel, guide, or activity owner."
       />
       <div className="gd-adm-body">
         <AdmFilters>
@@ -204,71 +200,20 @@ export default function AdminBookingsPage() {
         onClose={() => setSelected(null)}
         wide
         footer={
-          selected ? (
-            <>
-              {selected.refundStatus === 'pending' ? (
-                <button
-                  type="button"
-                  className="gd-adm-btn"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'refund',
-                      title: 'Mark refund as paid?',
-                      message: 'This confirms the refund was processed.',
-                    })
-                  }
-                >
-                  Process refund
-                </button>
-              ) : null}
-              {['pending', 'requested'].includes(selected.status) ? (
-                <>
-                  <button
-                    type="button"
-                    className="gd-adm-btn"
-                    onClick={() =>
-                      setConfirm({
-                        action: 'accept',
-                        title: 'Accept booking?',
-                        message: 'Traveller will be notified.',
-                      })
-                    }
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    className="gd-adm-btn is-danger"
-                    onClick={() =>
-                      setConfirm({
-                        action: 'reject',
-                        title: 'Reject booking?',
-                        message: 'This cannot be easily undone.',
-                      })
-                    }
-                  >
-                    Reject
-                  </button>
-                </>
-              ) : null}
-              {!['cancelled', 'completed', 'rejected'].includes(
-                selected.status
-              ) ? (
-                <button
-                  type="button"
-                  className="gd-adm-btn is-ghost"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'cancel',
-                      title: 'Cancel booking?',
-                      message: 'Refund rules of the provider still apply.',
-                    })
-                  }
-                >
-                  Cancel
-                </button>
-              ) : null}
-            </>
+          selected?.refundStatus === 'pending' ? (
+            <button
+              type="button"
+              className="gd-adm-btn"
+              onClick={() =>
+                setConfirm({
+                  action: 'refund',
+                  title: 'Mark refund as paid?',
+                  message: 'This confirms the refund was processed.',
+                })
+              }
+            >
+              Process refund
+            </button>
           ) : null
         }
       >
@@ -372,9 +317,7 @@ export default function AdminBookingsPage() {
         message={confirm?.message}
         confirmLabel="Confirm"
         loading={busy}
-        tone={
-          ['reject', 'cancel'].includes(confirm?.action) ? 'danger' : 'neutral'
-        }
+        tone="neutral"
         onCancel={() => setConfirm(null)}
         onConfirm={runAction}
       />

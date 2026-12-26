@@ -5,6 +5,8 @@ import Booking from '../models/Booking.js';
 import { isGuideAvailable } from '../services/booking/availability.js';
 import { scoreGuides } from '../services/planning/scoreGuides.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
+import { applyLiveReviewStats } from '../services/reviewStats.js';
+import { publicCancellationPolicy } from '../utils/publicPolicy.js';
 
 const router = Router();
 
@@ -16,6 +18,12 @@ const SPECIALIZATION_LABELS = {
   City: 'City Guides',
   Photography: 'Photography Guides',
 };
+
+function listingImage(guide) {
+  const ownerAvatar =
+    guide.owner && typeof guide.owner === 'object' ? guide.owner.avatar : '';
+  return String(guide.image || ownerAvatar || '').trim();
+}
 
 function mapGuide(guide) {
   const experienceYears = Number(guide.experienceYears) || 0;
@@ -29,30 +37,30 @@ function mapGuide(guide) {
     languages: guide.languages,
     experienceYears,
     bio: guide.bio,
-    image: guide.image,
+    image: listingImage(guide),
     rating: guide.rating,
     reviewCount: guide.reviewCount,
     verified: guide.verified,
-    isTopRated: guide.isTopRated,
+    isTopRated:
+      Number(guide.reviewCount) >= 3 && Number(guide.rating) >= 4.5,
     dailyRate:
-      guide.dailyRate != null
-        ? guide.dailyRate
-        : 3500 + experienceYears * 400,
+      Number(guide.dailyRate) > 0 ? Number(guide.dailyRate) : null,
     meetingPointDefault: guide.meetingPointDefault || '',
-    cancellationPolicy: guide.cancellationPolicy || null,
+    cancellationPolicy: publicCancellationPolicy(guide.cancellationPolicy),
   };
 }
 
 function mapGuideDetail(guide) {
   return {
     ...mapGuide(guide),
-    gallery: [guide.image].filter(Boolean),
+    gallery: [listingImage(guide)].filter(Boolean),
     latitude: guide.latitude ?? null,
     longitude: guide.longitude ?? null,
-    owner: guide.owner || null,
-    cancellationPolicy:
-      guide.cancellationPolicy ||
-      'Free cancellation up to 48 hours before the tour start. Partial refund may apply within 48 hours.',
+    owner:
+      guide.owner && typeof guide.owner === 'object'
+        ? guide.owner._id?.toString?.() || guide.owner._id || null
+        : guide.owner || null,
+    cancellationPolicy: publicCancellationPolicy(guide.cancellationPolicy),
     specialties: [
       guide.specialization,
       ...(guide.languages || []).slice(0, 2).map((l) => `${l} speaking`),
@@ -140,7 +148,12 @@ router.get('/', async (req, res) => {
     if (sort === 'name') sortQuery = { name: 1 };
 
     const [items, total, specializationCounts] = await Promise.all([
-      Guide.find(filter).sort(sortQuery).skip(skip).limit(limitNum).lean(),
+      Guide.find(filter)
+        .populate('owner', 'avatar')
+        .sort(sortQuery)
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
       Guide.countDocuments(filter),
       Guide.aggregate([
         { $group: { _id: '$specialization', count: { $sum: 1 } } },
@@ -148,8 +161,9 @@ router.get('/', async (req, res) => {
       ]),
     ]);
 
+    const liveItems = await applyLiveReviewStats(items, 'guide');
     res.json({
-      items: items.map(mapGuide),
+      items: liveItems.map(mapGuide),
       total,
       page: pageNum,
       pages: Math.max(1, Math.ceil(total / limitNum)),
@@ -169,11 +183,12 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const guides = await Guide.find({ ...publicListingFilter(), isTopRated: true })
-      .sort({ rating: -1, reviewCount: -1 })
+    const guides = await Guide.find(publicListingFilter())
+      .populate('owner', 'avatar')
+      .sort({ reviewCount: -1, rating: -1, name: 1 })
       .limit(4)
       .lean();
-    res.json(guides.map(mapGuide));
+    res.json((await applyLiveReviewStats(guides, 'guide')).map(mapGuide));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -191,7 +206,7 @@ router.get('/recommend', async (req, res) => {
           .split(',')
           .map((x) => x.trim())
           .filter(Boolean);
-    const days = Math.max(1, Number(req.query.days) || 3);
+    const days = Number(req.query.days) > 0 ? Number(req.query.days) : 0;
     const month = req.query.month || '';
 
     const INTEREST_TO_SPECIALIZATION = {
@@ -225,8 +240,8 @@ router.get('/recommend', async (req, res) => {
     if (language) {
       filter.languages = { $elemMatch: { $regex: language, $options: 'i' } };
     }
-    if (budget > 0) {
-      filter.dailyRate = { $lte: Math.max(2000, Math.round(budget / 5)) };
+    if (budget > 0 && days > 0) {
+      filter.dailyRate = { $lte: Math.round(budget / days) };
     }
 
     const MONTHS = [
@@ -250,10 +265,14 @@ router.get('/recommend', async (req, res) => {
     const checkOut = new Date(checkIn.getTime());
     checkOut.setDate(checkOut.getDate() + days);
 
-    const items = await Guide.find(filter)
-      .sort({ rating: -1, dailyRate: 1 })
-      .limit(12)
-      .lean();
+    const items = await applyLiveReviewStats(
+      await Guide.find(filter)
+        .populate('owner', 'avatar')
+        .sort({ rating: -1, dailyRate: 1 })
+        .limit(12)
+        .lean(),
+      'guide'
+    );
 
     const guideIds = items.map((g) => g._id);
     const existingBookings = await Booking.find({
@@ -327,11 +346,13 @@ router.get('/:slug', async (req, res) => {
   try {
     const guide = await Guide.findOne(
       publicListingFilter({ slug: req.params.slug })
-    ).lean();
+    )
+      .populate('owner', 'avatar')
+      .lean();
     if (!guide) {
       return res.status(404).json({ message: 'Guide not found' });
     }
-    res.json(mapGuideDetail(guide));
+    res.json(mapGuideDetail(await applyLiveReviewStats(guide, 'guide')));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

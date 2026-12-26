@@ -7,6 +7,7 @@ import SectionHeader from './SectionHeader'
 import { offerEndsLabel, OfferRibbon } from '../hotels/OfferPrice'
 import { useLanguage } from '../../context/LanguageContext'
 import { resolveApiUrl } from '../../utils/api'
+import { hasPublicRating, publicRatingLabel } from '../../utils/ratings'
 
 function OfferCard({ hotel }) {
   const { t, tMoney, tNumber } = useLanguage()
@@ -22,12 +23,14 @@ function OfferCard({ hotel }) {
           discountPercentage={hotel.discountPercentage}
           className="is-sm"
         />
-        {hotel.rating != null ? (
+        {hasPublicRating(hotel) ? (
           <span className="gd-ofc-rating">
             <Star className="h-3 w-3 fill-[#f5a623] text-[#f5a623]" />
-            {tNumber(Number(hotel.rating).toFixed(1))}
+            {tNumber(publicRatingLabel(hotel))}
           </span>
-        ) : null}
+        ) : (
+          <span className="gd-ofc-rating">{t('New', 'New')}</span>
+        )}
       </div>
 
       <div className="gd-ofc-body">

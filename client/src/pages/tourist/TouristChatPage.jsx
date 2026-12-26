@@ -97,22 +97,13 @@ function profileHref(c) {
 
 function meetHint(c) {
   if (c.hotel) {
-    if (c.hotel.latitude != null && c.hotel.longitude != null) {
-      return `${c.hotel.latitude.toFixed?.(4) ?? c.hotel.latitude}, ${c.hotel.longitude.toFixed?.(4) ?? c.hotel.longitude}`
-    }
-    if (c.hotel.location) return c.hotel.location
+    return c.hotel.location || c.hotel.name || null
   }
   if (c.guide) {
-    if (c.guide.meetingPointDefault) return c.guide.meetingPointDefault
-    if (c.guide.latitude != null && c.guide.longitude != null) {
-      return `${c.guide.latitude}, ${c.guide.longitude}`
-    }
+    return c.guide.meetingPointDefault || c.guide.location || c.guide.name || null
   }
   if (c.activity) {
-    if (c.activity.latitude != null && c.activity.longitude != null) {
-      return `${c.activity.latitude}, ${c.activity.longitude}`
-    }
-    if (c.activity.location) return c.activity.location
+    return c.activity.location || c.activity.name || null
   }
   if (c.package?.location) return c.package.location
   return null
@@ -342,9 +333,9 @@ export default function TouristChatPage() {
   let lastDay = ''
 
   return (
-    <div className={`gd-msg ${mobilePane === 'thread' ? 'is-thread' : ''}`.trim()}>
-      <aside className="gd-msg-rail">
-        <div className="gd-msg-rail-head">
+    <div className={`gd-tmsg ${mobilePane === 'thread' ? 'is-thread' : ''}`.trim()}>
+      <aside className="gd-tmsg-rail">
+        <div className="gd-tmsg-rail-head">
           <div>
             <span>Inbox</span>
             <h1>Messages</h1>
@@ -353,7 +344,7 @@ export default function TouristChatPage() {
             {connected ? 'Live' : 'Connecting'}
           </em>
         </div>
-        <label className="gd-msg-search">
+        <label className="gd-tmsg-search">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -361,16 +352,16 @@ export default function TouristChatPage() {
           />
         </label>
         {loading ? (
-          <ul className="gd-msg-list">
+          <ul className="gd-tmsg-list">
             {[0, 1, 2].map((n) => (
-              <li key={n} className="gd-msg-row is-skel" />
+              <li key={n} className="gd-tmsg-row is-skel" />
             ))}
           </ul>
         ) : conversations.length === 0 ? (
-          <div className="gd-msg-empty-rail">
+          <div className="gd-tmsg-empty-rail">
             <p>No threads yet.</p>
             <p>Open a hotel, guide, activity, or package and tap Chat.</p>
-            <div className="gd-msg-empty-links">
+            <div className="gd-tmsg-empty-links">
               <Link to="/hotels">Hotels</Link>
               <Link to="/guides">Guides</Link>
               <Link to="/activities">Activities</Link>
@@ -378,9 +369,9 @@ export default function TouristChatPage() {
             </div>
           </div>
         ) : (
-          <ul className="gd-msg-list">
+          <ul className="gd-tmsg-list">
             {filtered.length === 0 ? (
-              <li className="gd-msg-empty-rail">
+              <li className="gd-tmsg-empty-rail">
                 <p>No names match that search.</p>
               </li>
             ) : (
@@ -393,27 +384,27 @@ export default function TouristChatPage() {
                 return (
                   <li key={id}>
                     <div
-                      className={`gd-msg-row ${on ? 'is-on' : ''} ${
+                      className={`gd-tmsg-row ${on ? 'is-on' : ''} ${
                         unread ? 'is-unread' : ''
                       }`.trim()}
                     >
                       {toProfile ? (
                         <Link
                           to={toProfile}
-                          className="gd-msg-ava gd-msg-ava-link"
+                          className="gd-tmsg-ava gd-tmsg-ava-link"
                           title={`Open ${name} profile`}
                         >
                           {initials(name)}
                         </Link>
                       ) : (
-                        <span className="gd-msg-ava">{initials(name)}</span>
+                        <span className="gd-tmsg-ava">{initials(name)}</span>
                       )}
                       <button
                         type="button"
-                        className="gd-msg-row-main"
+                        className="gd-tmsg-row-main"
                         onClick={() => openThread(id)}
                       >
-                        <span className="gd-msg-row-copy">
+                        <span className="gd-tmsg-row-copy">
                           <strong>{name}</strong>
                           <small>
                             {previews[String(id)] ||
@@ -421,7 +412,7 @@ export default function TouristChatPage() {
                               'Conversation'}
                           </small>
                         </span>
-                        <span className="gd-msg-row-meta">
+                        <span className="gd-tmsg-row-meta">
                           <time>{formatListTime(c.lastMessageAt)}</time>
                           {unread > 0 ? (
                             <b>{unread > 9 ? '9+' : unread}</b>
@@ -437,19 +428,19 @@ export default function TouristChatPage() {
         )}
       </aside>
 
-      <section className="gd-msg-thread">
+      <section className="gd-tmsg-thread">
         {!active ? (
-          <div className="gd-msg-blank">
+          <div className="gd-tmsg-blank">
             <span>01</span>
             <h2>Pick a conversation</h2>
             <p>Your travel-provider threads will open here.</p>
           </div>
         ) : (
           <>
-            <header className="gd-msg-thread-head">
+            <header className="gd-tmsg-thread-head">
               <button
                 type="button"
-                className="gd-msg-back"
+                className="gd-tmsg-back"
                 onClick={() => setMobilePane('list')}
                 aria-label="Back to inbox"
               >
@@ -458,47 +449,41 @@ export default function TouristChatPage() {
               {profileTo ? (
                 <Link
                   to={profileTo}
-                  className="gd-msg-profile"
+                  className="gd-tmsg-profile"
                   title={`Open ${activeName} profile`}
                 >
-                  <span className="gd-msg-ava">{initials(activeName)}</span>
-                  <div className="gd-msg-thread-who">
+                  <span className="gd-tmsg-ava">{initials(activeName)}</span>
+                  <div className="gd-tmsg-thread-who">
                     <strong>{activeName}</strong>
-                    <small>
-                      {conversationKind(active)}
-                      {meet ? ` · ${meet}` : ''}
-                    </small>
+                    <small>{conversationKind(active)}</small>
                   </div>
                 </Link>
               ) : (
                 <>
-                  <span className="gd-msg-ava">{initials(activeName)}</span>
-                  <div className="gd-msg-thread-who">
+                  <span className="gd-tmsg-ava">{initials(activeName)}</span>
+                  <div className="gd-tmsg-thread-who">
                     <strong>{activeName}</strong>
-                    <small>
-                      {conversationKind(active)}
-                      {meet ? ` · ${meet}` : ''}
-                    </small>
+                    <small>{conversationKind(active)}</small>
                   </div>
                 </>
               )}
               {bookTo ? (
-                <Link to={bookTo} className="gd-msg-book">
+                <Link to={bookTo} className="gd-tmsg-book">
                   View
                 </Link>
               ) : null}
             </header>
 
             {meet ? (
-              <p className="gd-msg-meet">
+              <p className="gd-tmsg-meet">
                 <MapPin className="h-3.5 w-3.5" />
                 {meet}
               </p>
             ) : null}
 
-            <div className="gd-msg-stream">
+            <div className="gd-tmsg-stream">
               {messages.length === 0 ? (
-                <div className="gd-msg-blank is-soft">
+                <div className="gd-tmsg-blank is-soft">
                   <h2>Say hello</h2>
                   <p>This thread is empty. Ask about availability, dates, or details.</p>
                 </div>
@@ -510,8 +495,8 @@ export default function TouristChatPage() {
                   lastDay = day
                   return (
                     <div key={m.id || m._id || m.createdAt}>
-                      {showDay ? <p className="gd-msg-day">{day}</p> : null}
-                      <div className={`gd-msg-bubble ${mine ? 'is-mine' : ''}`.trim()}>
+                      {showDay ? <p className="gd-tmsg-day">{day}</p> : null}
+                      <div className={`gd-tmsg-bubble ${mine ? 'is-mine' : ''}`.trim()}>
                         <p>{msgBody(m)}</p>
                         <time>
                           {formatMsgTime(m.createdAt)}
@@ -525,15 +510,20 @@ export default function TouristChatPage() {
               <div ref={endRef} />
             </div>
 
-            <form className="gd-msg-compose" onSubmit={send}>
+            <form className="gd-tmsg-compose" onSubmit={send}>
               <textarea
+                className="gd-tmsg-compose-input"
                 rows={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onComposerKey}
                 placeholder={`Message ${activeName}…`}
               />
-              <button type="submit" disabled={sending || !text.trim()}>
+              <button
+                type="submit"
+                className="gd-tmsg-send"
+                disabled={sending || !text.trim()}
+              >
                 <Send className="h-4 w-4" />
                 Send
               </button>

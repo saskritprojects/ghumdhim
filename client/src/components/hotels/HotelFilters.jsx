@@ -32,11 +32,11 @@ const DEFAULT_ROOM_TYPES = [
 ]
 
 const PRICE_PRESETS = [
-  { label: 'Any budget', min: 1000, max: 20000 },
-  { label: 'Under NPR 5k', min: 1000, max: 5000 },
+  { label: 'Any budget', min: '', max: '' },
+  { label: 'Under NPR 5k', min: '', max: 5000 },
   { label: 'NPR 5k – 10k', min: 5000, max: 10000 },
   { label: 'NPR 10k – 15k', min: 10000, max: 15000 },
-  { label: 'Luxury 15k+', min: 15000, max: 20000 },
+  { label: 'Luxury 15k+', min: 15000, max: '' },
 ]
 
 function Stars({ count }) {
@@ -136,7 +136,7 @@ export default function HotelFilters({
   const amenities = amenityOptions?.length ? amenityOptions : DEFAULT_AMENITIES
   const roomTypes = roomTypeOptions?.length ? roomTypeOptions : DEFAULT_ROOM_TYPES
 
-  const priceActive = maxPrice < 20000 || minPrice > 1000
+  const priceActive = maxPrice !== '' && maxPrice != null || minPrice !== '' && minPrice != null
 
   const activeTags = [
     ...(selectedDestination
@@ -146,8 +146,10 @@ export default function HotelFilters({
       ? [
           {
             key: 'price',
-            label: `Up to NPR ${maxPrice.toLocaleString()}`,
-            clear: () => onPriceChange(1000, 20000),
+            label: maxPrice
+              ? `Up to NPR ${Number(maxPrice).toLocaleString()}`
+              : `From NPR ${Number(minPrice).toLocaleString()}`,
+            clear: () => onPriceChange('', ''),
           },
         ]
       : []),
@@ -196,7 +198,7 @@ export default function HotelFilters({
   return (
     <div
       ref={rootRef}
-      className={inline ? 'gd-hotel-filters-inline' : 'border-b border-line bg-white'}
+      className={inline ? 'gd-hotel-filters-inline' : 'border-b border-line bg-panel'}
     >
       <div className={`flex flex-col gap-gd-3 ${inline ? '' : 'py-gd-3 sm:py-gd-4'}`}>
         <div
@@ -255,7 +257,9 @@ export default function HotelFilters({
             id={`${baseId}-price`}
             label={
               priceActive
-                ? `≤ NPR ${maxPrice.toLocaleString()}`
+                ? maxPrice
+                  ? `≤ NPR ${Number(maxPrice).toLocaleString()}`
+                  : `≥ NPR ${Number(minPrice).toLocaleString()}`
                 : 'Price'
             }
             icon={Wallet}
@@ -281,20 +285,21 @@ export default function HotelFilters({
                 </button>
               ))}
             </div>
-            <input
-              type="range"
-              min={1000}
-              max={20000}
-              step={500}
-              value={maxPrice}
-              onChange={(e) => onPriceChange(minPrice, Number(e.target.value))}
-              className="w-full accent-brand"
-              aria-label="Maximum price per night"
-            />
-            <p className="gd-caption mt-2 text-center font-medium text-ink">
-              NPR {minPrice.toLocaleString()} – NPR {maxPrice.toLocaleString()}
-              {maxPrice >= 20000 ? '+' : ''}
-            </p>
+            {priceActive ? (
+              <p className="gd-caption mt-2 text-center font-medium text-ink">
+                {minPrice !== '' && minPrice != null
+                  ? `From NPR ${Number(minPrice).toLocaleString()}`
+                  : 'Any minimum'}
+                {' · '}
+                {maxPrice !== '' && maxPrice != null
+                  ? `Up to NPR ${Number(maxPrice).toLocaleString()}`
+                  : 'Any maximum'}
+              </p>
+            ) : (
+              <p className="gd-caption mt-2 text-center font-medium text-ink">
+                Any price
+              </p>
+            )}
           </FilterMenu>
 
           <FilterMenu

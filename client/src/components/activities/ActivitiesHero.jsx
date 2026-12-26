@@ -46,7 +46,7 @@ export default function ActivitiesHero({
               e.preventDefault()
               onSearch()
             }}
-            className="mt-gd-6 grid w-full max-w-5xl gap-gd-2 rounded-gd-xl bg-white p-gd-3 shadow-gd-card sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]"
+            className="mt-gd-6 grid w-full max-w-5xl gap-gd-2 rounded-gd-xl bg-panel p-gd-3 shadow-gd-card sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]"
           >
             <label className="flex min-h-12 items-center gap-2 rounded-gd-lg bg-surface px-3">
               <Search className="h-4 w-4 shrink-0 text-brand" />

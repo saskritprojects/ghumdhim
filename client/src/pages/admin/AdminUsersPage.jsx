@@ -51,10 +51,22 @@ export default function AdminUsersPage() {
     load()
   }, [load])
 
+  const closeDetail = () => {
+    setDetail(null)
+    setSelected(null)
+    setEdit(null)
+    setConfirm(null)
+  }
+
   const openDetail = async (row) => {
+    const userId = row?.id || row?._id
+    if (!userId) {
+      toast.error('Could not load user')
+      return
+    }
     setSelected(row)
-    const { ok, data } = await apiFetch(`/api/admin/users/${row.id}`, { token })
-    if (!ok) {
+    const { ok, data } = await apiFetch(`/api/admin/users/${userId}`, { token })
+    if (!ok || !data?.user) {
       toast.error(data?.message || 'Could not load user')
       return
     }
@@ -88,15 +100,23 @@ export default function AdminUsersPage() {
     load()
   }
 
-  const runAction = async () => {
+  const runAction = async (reason) => {
     if (!confirm) return
     setBusy(true)
+    const isDelete = confirm.action === 'delete'
     const { ok, data } = await apiFetch(
-      `/api/admin/users/${confirm.id}/${confirm.action}`,
+      isDelete
+        ? `/api/admin/users/${confirm.id}`
+        : `/api/admin/users/${confirm.id}/${confirm.action}`,
       {
-        method: 'POST',
+        method: isDelete ? 'DELETE' : 'POST',
         token,
-        body: confirm.notes ? { notes: confirm.notes } : undefined,
+        body:
+          confirm.action === 'suspend'
+            ? { reason }
+            : !isDelete && confirm.notes
+              ? { notes: confirm.notes }
+              : undefined,
       }
     )
     setBusy(false)
@@ -106,6 +126,11 @@ export default function AdminUsersPage() {
       return
     }
     toast.success(data?.message || 'Done')
+    if (isDelete) {
+      closeDetail()
+      load()
+      return
+    }
     if (selected?.id === confirm.id) openDetail({ id: confirm.id })
     load()
   }
@@ -151,7 +176,7 @@ export default function AdminUsersPage() {
     <AdmShell>
       <AdmMast
         title="Users"
-        subtitle="Search, edit, suspend, reactivate, and reset account access"
+        subtitle="Search, edit, suspend, reactivate, reset access, and delete accounts"
       />
       <div className="gd-adm-body">
         <AdmFilters>
@@ -209,14 +234,12 @@ export default function AdminUsersPage() {
       </div>
 
       <AdmDrawer
-        open={Boolean(detail)}
+        open={Boolean(detail?.user)}
         title={detail?.user?.name || 'User'}
-        onClose={() => {
-          setDetail(null)
-          setSelected(null)
-        }}
+        onClose={closeDetail}
         wide
         footer={
+          detail?.user ? (
           <>
             <button
               type="button"
@@ -226,7 +249,7 @@ export default function AdminUsersPage() {
             >
               Save changes
             </button>
-            {detail?.user?.verificationStatus === 'suspended' ? (
+            {detail.user.verificationStatus === 'suspended' ? (
               <button
                 type="button"
                 className="gd-adm-btn is-ghost"
@@ -245,13 +268,14 @@ export default function AdminUsersPage() {
               <button
                 type="button"
                 className="gd-adm-btn is-danger"
-                disabled={String(detail?.user?.id) === String(me?.id)}
+                disabled={String(detail.user.id) === String(me?.id)}
                 onClick={() =>
                   setConfirm({
                     id: detail.user.id,
                     action: 'suspend',
                     title: 'Suspend this user?',
-                    message: 'Their sessions will be revoked immediately.',
+                    message:
+                      'They will see the reason you provide and can still sign in to read it.',
                   })
                 }
               >
@@ -286,10 +310,26 @@ export default function AdminUsersPage() {
             >
               Reset access
             </button>
+            <button
+              type="button"
+              className="gd-adm-btn is-danger"
+              disabled={String(detail.user.id) === String(me?.id) || busy}
+              onClick={() =>
+                setConfirm({
+                  id: detail.user.id,
+                  action: 'delete',
+                  title: 'Delete this user?',
+                  message: `${detail.user.email} and their listings, bookings, reviews, and messages will be permanently removed.`,
+                })
+              }
+            >
+              Delete
+            </button>
           </>
+          ) : null
         }
       >
-        {edit ? (
+        {edit && detail?.user ? (
           <div className="gd-adm-detail">
             <div className="gd-adm-dsum">
               <div className="gd-adm-dchips">
@@ -310,6 +350,12 @@ export default function AdminUsersPage() {
                     })`
                   : ''}
               </span>
+              {detail.user.verificationStatus === 'suspended' &&
+              detail.user.suspensionReason ? (
+                <span className="gd-adm-dsum-note">
+                  Suspension reason: {detail.user.suspensionReason}
+                </span>
+              ) : null}
             </div>
 
             <h3>Profile</h3>
@@ -328,15 +374,19 @@ export default function AdminUsersPage() {
                   onChange={(e) => setEdit((p) => ({ ...p, phone: e.target.value }))}
                 />
               </div>
-              <div className="gd-adm-field is-full">
-                <label>Business name</label>
-                <input
-                  value={edit.businessName}
-                  onChange={(e) =>
-                    setEdit((p) => ({ ...p, businessName: e.target.value }))
-                  }
-                />
-              </div>
+              {detail.user.role !== 'guide' ? (
+                <div className="gd-adm-field is-full">
+                  <label>
+                    {detail.user.role === 'hotel' ? 'Hotel name' : 'Business name'}
+                  </label>
+                  <input
+                    value={edit.businessName}
+                    onChange={(e) =>
+                      setEdit((p) => ({ ...p, businessName: e.target.value }))
+                    }
+                  />
+                </div>
+              ) : null}
               <div className="gd-adm-field">
                 <label>Role</label>
                 <select
@@ -389,9 +439,19 @@ export default function AdminUsersPage() {
         open={Boolean(confirm)}
         title={confirm?.title}
         message={confirm?.message}
-        confirmLabel="Confirm"
+        confirmLabel={confirm?.action === 'delete' ? 'Delete' : 'Confirm'}
         loading={busy}
-        tone={confirm?.action === 'suspend' ? 'danger' : 'neutral'}
+        tone={
+          confirm?.action === 'suspend' || confirm?.action === 'delete'
+            ? 'danger'
+            : 'neutral'
+        }
+        inputLabel={
+          confirm?.action === 'suspend' ? 'Reason the user will see' : undefined
+        }
+        inputPlaceholder="Explain why this account is being suspended"
+        inputMultiline={confirm?.action === 'suspend'}
+        requireInput={confirm?.action === 'suspend'}
         onCancel={() => setConfirm(null)}
         onConfirm={runAction}
       />

@@ -29,12 +29,16 @@ export function budgetToNprMax(budget, customBudgetNpr) {
     if (Number.isFinite(n) && n > 0) return Math.round(n)
   }
   switch (budget) {
+    case 'Under NPR 8,000':
     case 'Under $500':
       return 8000
+    case 'NPR 8,000 – 15,000':
     case '$500 – $1000':
       return 15000
+    case 'NPR 15,000 – 35,000':
     case '$1000 – $2000':
       return 35000
+    case 'NPR 35,000+':
     case '$2000+':
       return null
     default:

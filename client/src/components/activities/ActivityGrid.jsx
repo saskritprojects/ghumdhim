@@ -38,12 +38,12 @@ export default function ActivityGrid({
           {Array.from({ length: 8 }).map((_, i) => (
             <div
               key={i}
-              className="h-[300px] animate-pulse rounded-gd-xl bg-white"
+              className="h-[300px] animate-pulse rounded-gd-xl bg-panel"
             />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-gd-xl border border-line bg-white p-gd-10 text-center">
+        <div className="rounded-gd-xl border border-line bg-panel p-gd-10 text-center">
           <p className="gd-h4 text-ink">No activities found</p>
           <p className="gd-body-sm mt-gd-2 text-muted">
             Try adjusting your search or filters.

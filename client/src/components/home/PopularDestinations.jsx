@@ -6,6 +6,7 @@ import Reveal from '../ui/Reveal'
 import SectionHeader from './SectionHeader'
 import { useLanguage } from '../../context/LanguageContext'
 import { resolveApiUrl } from '../../utils/api'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 export default function PopularDestinations() {
   const { t } = useLanguage()
@@ -14,7 +15,7 @@ export default function PopularDestinations() {
 
   useEffect(() => {
     let cancelled = false
-    fetch(resolveApiUrl('/api/destinations/popular'))
+    fetch(resolveApiUrl('/api/destinations/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (!cancelled && Array.isArray(data) && data.length) {
@@ -50,7 +51,9 @@ export default function PopularDestinations() {
                 key={place.id}
                 to={`/destinations/${place.id}`}
                 className="gd-destination-card relative h-[260px] w-[210px] shrink-0 overflow-hidden rounded-gd-xl sm:h-[280px] sm:w-[220px]"
-                style={{ backgroundImage: `url(${place.image})` }}
+                style={{
+                  backgroundImage: `url(${resolveMediaUrl(place.image)})`,
+                }}
               >
                 <div className="absolute inset-x-0 bottom-0 z-10 p-gd-4 text-white">
                   <h3 className="gd-h4 text-white">{t(place.name, place.name)}</h3>
@@ -67,7 +70,7 @@ export default function PopularDestinations() {
             type="button"
             onClick={scrollNext}
             aria-label={t('Next destinations', 'Next destinations')}
-            className="absolute -right-1 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-white text-ink shadow-md transition hover:text-brand sm:flex"
+            className="absolute -right-1 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-md transition hover:text-brand sm:flex"
           >
             <ChevronRight className="h-5 w-5" />
           </button>

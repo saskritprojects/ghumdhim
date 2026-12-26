@@ -5,6 +5,8 @@ import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { canUseWishlist } from '../../utils/wishlist'
 import Button from '../ui/Button'
+import TicketImageField from '../support/TicketImageField'
+import { uploadTicketImages } from '../../utils/uploadImage'
 
 /** Start chat / wishlist / report actions for hotel, guide & activity detail sidebars */
 export default function DetailActions({
@@ -18,6 +20,7 @@ export default function DetailActions({
   const [showReport, setShowReport] = useState(false)
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState('')
+  const [reportImages, setReportImages] = useState([])
   const showWishlist = canUseWishlist(user?.role)
 
   if (!targetId) return null
@@ -78,6 +81,14 @@ export default function DetailActions({
       return
     }
     setBusy(true)
+    let images = []
+    try {
+      images = await uploadTicketImages(reportImages, token)
+    } catch (err) {
+      setBusy(false)
+      toast.error(err.message || 'Could not upload image')
+      return
+    }
     const { ok, data } = await apiFetch('/api/reports', {
       method: 'POST',
       token,
@@ -86,6 +97,7 @@ export default function DetailActions({
         targetId,
         reason: reason.trim(),
         details: details.trim(),
+        images,
       },
     })
     setBusy(false)
@@ -97,6 +109,7 @@ export default function DetailActions({
     setShowReport(false)
     setReason('')
     setDetails('')
+    setReportImages([])
   }
 
   return (
@@ -138,26 +151,29 @@ export default function DetailActions({
         </Button>
       </div>
       {showReport ? (
-        <form
-          onSubmit={submitReport}
-          className="rounded-gd-lg border border-line bg-surface p-3"
-        >
-          <p className="gd-label text-ink">Report this {type}</p>
+        <form onSubmit={submitReport} className="gd-rpt-form">
+          <p className="gd-rpt-title">Report this {type}</p>
           <input
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason"
-            className="mt-2 h-10 w-full rounded-gd-md border border-line px-2.5 text-[13px]"
+            className="gd-rpt-input"
           />
           <textarea
             rows={2}
             value={details}
             onChange={(e) => setDetails(e.target.value)}
             placeholder="Details (optional)"
-            className="mt-2 w-full rounded-gd-md border border-line px-2.5 py-2 text-[13px]"
+            className="gd-rpt-textarea"
           />
-          <Button type="submit" size="sm" className="mt-2" disabled={busy}>
+          <TicketImageField
+            files={reportImages}
+            onChange={setReportImages}
+            disabled={busy}
+            label="Attach images"
+          />
+          <Button type="submit" size="sm" disabled={busy}>
             Submit report
           </Button>
         </form>

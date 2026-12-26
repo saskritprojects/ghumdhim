@@ -32,12 +32,9 @@ export default function ContactPage() {
         <ContactHero />
         <ContactAboutSection />
 
-        <section
-          id="contact-tickets"
-          className="scroll-mt-24 bg-surface py-gd-10 sm:py-gd-12"
-        >
+        <section id="contact-tickets" className="gd-contact-desk">
           <Container wide>
-            <div className="grid gap-gd-8 lg:grid-cols-[0.9fr_1.15fr_0.95fr]">
+            <div className="gd-contact-desk-grid">
               <ContactInfo />
               <ContactFormCard />
               <ContactMapPanel />

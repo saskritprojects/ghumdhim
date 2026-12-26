@@ -217,6 +217,65 @@ export function loadSankalpMonth(year, month) {
   return yearJson[String(toInt(month))] || yearJson[toInt(month)] || null;
 }
 
+function isoFromUtc(date) {
+  return isoDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+function correctAdDate(adDate, englishDay) {
+  const target = toInt(englishDay);
+  if (!adDate || !target) return adDate;
+  const computed = new Date(`${adDate}T12:00:00Z`);
+  if (Number.isNaN(computed.getTime())) return adDate;
+  if (computed.getUTCDate() === target) return adDate;
+  for (const delta of [-2, -1, 1, 2, 3]) {
+    const next = new Date(computed);
+    next.setUTCDate(next.getUTCDate() + delta);
+    if (next.getUTCDate() === target) return isoFromUtc(next);
+  }
+  return adDate;
+}
+
+function extendMonthWithSankalp(base, monthJson) {
+  if (!base?.days?.length || !monthJson) return base;
+  const cells = Array.isArray(monthJson.days) ? monthJson.days : [];
+  let maxDay = base.days.length;
+  for (const cell of cells) {
+    const np = npToInt(cell?.n);
+    if (np > maxDay) maxDay = np;
+  }
+  if (maxDay <= base.days.length) return base;
+
+  const days = [...base.days];
+  let prevAd = days[days.length - 1]?.adDate;
+  for (let d = days.length + 1; d <= maxDay; d += 1) {
+    let adDate = null;
+    if (prevAd) {
+      const next = new Date(`${prevAd}T12:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      adDate = isoFromUtc(next);
+      prevAd = adDate;
+    }
+    days.push({
+      bsDay: d,
+      bsDate: isoDate(base.bsYear, base.bsMonth, d),
+      adDate,
+      englishDay: adDate ? Number(adDate.slice(8, 10)) : null,
+      weekday: adDate ? new Date(`${adDate}T12:00:00Z`).getUTCDay() : 0,
+      weekdayName: '',
+      np: String(d),
+      en: adDate ? String(Number(adDate.slice(8, 10))) : '',
+      tithi: '',
+      event: '',
+      festival: '',
+      holiFest: '',
+      holiday: false,
+      specialDay: false,
+      raw: null,
+    });
+  }
+  return { ...base, days };
+}
+
 export function mergeSankalpMonth(base, monthJson) {
   if (!base?.days?.length || !monthJson) return base;
   const cells = Array.isArray(monthJson.days) ? monthJson.days : [];
@@ -236,10 +295,14 @@ export function mergeSankalpMonth(base, monthJson) {
     const weekdayName = Object.keys(WEEKDAY_INDEX).find(
       (k) => WEEKDAY_INDEX[k] === weekday
     ) || '';
+    const englishDay = cleanText(cell.e) || String(day.englishDay || '');
+    const adDate = correctAdDate(day.adDate, englishDay);
     return {
       ...day,
+      adDate,
+      englishDay: englishDay ? Number(englishDay) || day.englishDay : day.englishDay,
       np: String(npToInt(cell.n) || day.bsDay),
-      en: cleanText(cell.e) || String(day.englishDay || ''),
+      en: englishDay,
       tithi,
       event,
       festival: event,
@@ -293,7 +356,7 @@ export async function fetchCalendarYear(year) {
 export async function getBsMonth({ year, month }) {
   const base = localMonth({ year, month });
   const sankalp = loadSankalpMonth(base.bsYear, base.bsMonth);
-  if (sankalp) return mergeSankalpMonth(base, sankalp);
+  if (sankalp) return mergeSankalpMonth(extendMonthWithSankalp(base, sankalp), sankalp);
   return base;
 }
 

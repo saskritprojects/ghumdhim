@@ -1,40 +1,65 @@
 import { Router } from 'express';
+import { getSeasonalClimate, getWeatherReport, resolveCoords, searchPlaces } from '../services/weatherService.js';
+import { requireAuth } from '../utils/auth.js';
 
 const router = Router();
 
 router.get('/', async (req, res) => {
   try {
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) {
-      return res.status(400).json({ message: 'lat and lng required' });
-    }
+    const report = await getWeatherReport({
+      lat: req.query.lat,
+      lng: req.query.lng,
+      place: req.query.place,
+    });
+    res.json(report);
+  } catch (error) {
+    res.status(error.status || 500).json({
+      message: error.message || 'Weather failed',
+    });
+  }
+});
 
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      return res.status(502).json({ message: 'Weather provider unavailable' });
+router.get('/geocode', requireAuth, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      return res.status(400).json({ message: 'Enter a place name to search' });
     }
-    const data = await response.json();
-    const code = data.current?.weather_code;
-    let suggestion =
-      'Pleasant conditions — good for sightseeing. Carry a light layer.';
-    if (code >= 61 && code < 80) {
-      suggestion =
-        'Rain likely — pack a jacket and allow buffer time for mountain roads.';
-    } else if (code >= 71) {
-      suggestion = 'Snow/ice possible at elevation — check trek conditions.';
-    } else if (code <= 3 && data.current?.temperature_2m > 28) {
-      suggestion = 'Warm day — hydrate and prefer morning outdoor activities.';
+    const items = await searchPlaces(q);
+    if (!items.length) {
+      return res.status(404).json({
+        message: `No Nepal location found for "${q}"`,
+      });
     }
+    res.json({ items, best: items[0] });
+  } catch (error) {
+    res.status(500).json({
+      message: error.message || 'Could not search location',
+    });
+  }
+});
 
+router.get('/climate', async (req, res) => {
+  try {
+    const coords = await resolveCoords({
+      lat: req.query.lat,
+      lng: req.query.lng,
+      place: req.query.place,
+    });
+    if (!coords) {
+      return res.status(400).json({ message: 'lat and lng, or a place name, are required' });
+    }
+    const climate = await getSeasonalClimate(coords.latitude, coords.longitude);
     res.json({
-      current: data.current,
-      daily: data.daily,
-      suggestion,
+      ...climate,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      place: coords.place || req.query.place || null,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message || 'Weather failed' });
+    res.status(error.status || 500).json({
+      message: error.message || 'Climate lookup failed',
+    });
   }
 });
 

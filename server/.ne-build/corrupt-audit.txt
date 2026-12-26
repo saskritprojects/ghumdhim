@@ -1,0 +1,20 @@
+mixed-script-word,latin-inside 	Confirm new password 	=>	नयाँ पासवर्ड पुन: हालidig गर्नुहोस्
+latin-inside 	Could not download trip PDF 	=>	यात्राको PDF डाउनलोड गर्न सकिएन
+other-script 	Create an account and start exploring Nepal with ease. 	=>	खाता सिर्जना गर्नुहोस् र सजिलй नेपाल घुम्न थाल्नुहोस्।
+mixed-script-word 	Don 	=>	डिजोनwaters_ world- class. kgm
+latin-inside 	Explain what you need help with. Include booking IDs, dates, or details if relevant. 	=>	तपाईंलाई कुन कुरामा सहायता चाहिन्छ भनेर बताउनुहोस्। सम्बन्धित भएमा बुकिङ ID हरू, मितिहरू वा विवरणहरू समावेश गर्नुहोस्।
+html 	Homestay 	=>	<g id="1">होमस्टे</g>
+mixed-script-word,latin-inside 	My trips 	=>	मेरा यात्रा Inहरू
+mixed-script-word,latin-inside 	My Trips 	=>	मेरा यात्रा Inहरू
+mixed-script-word,latin-inside 	Namaste! Ask me anything about Nepal travel, bookings, cancellation policies, refunds, or platform help. 	=>	नमस्ते! नेपाल यात्रा, बुकिङ, रद्दीकरण नीतिहरू, फिrt भुक्तानी, वा प्लेटफर्म सहयोगको बारेमा मलाई जे पनि सोध्नुहोस्।
+mixed-script-word,latin-inside 	Namaste! Welcome to GhumDhim Support. Ask anything about booking policies, cancellations, refunds, payments, or travel planning. 	=>	नमस्ते! GhumDhim समर्थनमा स्वागत छ। बुकिङ नीतिहरू, रद्दीकरणहरू, फिrt भुक्तानी, भुक्तानी, वा यात्रा योजनाको बारेमा सोध्नुहोस्।
+mixed-script-word,latin-inside 	Namaste! Welcome to GhumDhim Support. Ask anything about bookings, cancellation policies, refund timelines, payments, or platform navigation. 	=>	नमस्ते! GhumDhim समर्थनमा स्वागत छ। बुकिङ, रद्दीकरण नीतिहरू, फिrt भुक्तानी समयसीमा, भुक्तानी, वा प्लेटफर्म नेभिगेसनको बारेमा सोध्नुहोस्।
+mixed-script-word,latin-inside 	No reports in this queue. 	=>	यess queue मा कुनै प्रतिवेदनहरू छैनन्।
+other-script 	No worries — enter your email and we’ll send a reset link. 	=>	चिन्ता नगरма — आफ्नो email हाल्नुहोस् र हामी रिसेट लिंक पठाउनेछौं।
+latin-inside 	Open your ad blocker extension 	=>	तपाईंको विज्ञापन ब्लकर (ad blocker) एक्सटेन्सन खोल्नुहोस्
+latin-inside 	Please turn off your ad blocker 	=>	कृपया आफ्नो विज्ञापन blocker (ad blocker) बन्द गर्नुहोस्
+latin-inside 	Reconnect to download the latest trip PDF 	=>	पछिल्लो ट्रिप PDF डाउनलोड गर्न पुन: जडान गर्नुहोस्
+mixed-script-word,latin-inside 	Saves the public listing and cancellation policy together. 	=>	सार्वजनिक लिsting र रद्द गर्ने नीति दुवै सँगै सेभ गर्छ।
+mixed-script-word,latin-inside 	Smart Nepal Travel Planner for every kind of traveller. 	=>	हरेs किसिमको यात्रीका लागि स्मार्ट नेपाल ट्राभल Planner।
+mixed-script-word,latin-inside 	The Khalti payment session expired. Start a new payment. 	=>	खalti भुक्तानी सत्र समाप्त भयो। नयाँ भुक्तानी सुरु गर्नुहोस्।
+mixed-script-word,latin-inside 	Weather unavailable for this place 	=>	यess ठाउँको लागि मौसम उपलब्ध छैन

@@ -67,7 +67,7 @@ export default function GuidesHero({ query, onChange, onSearch }) {
               }}
               className="mt-gd-6 flex flex-col gap-gd-2 sm:flex-row sm:items-stretch"
             >
-              <label className="flex min-h-12 flex-1 items-center gap-2 rounded-gd-lg border border-white/70 bg-white px-3 shadow-gd-search">
+              <label className="flex min-h-12 flex-1 items-center gap-2 rounded-gd-lg border border-white/70 bg-panel px-3 shadow-gd-search">
                 <Search className="h-4 w-4 shrink-0 text-brand" />
                 <input
                   type="text"

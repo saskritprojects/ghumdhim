@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
 import TravelAnalyticsSection from '../../components/dashboard/TravelAnalyticsSection'
+import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 
 function listFrom(res, keys) {
   if (!res?.ok) return []
@@ -71,26 +72,12 @@ export default function TouristAnalyticsPage() {
     [bookings]
   )
 
-  const dateParts = useMemo(() => {
-    const d = new Date()
-    const dayName = d.toLocaleDateString(undefined, { weekday: 'long' })
-    const dayNum = d.toLocaleDateString(undefined, { day: 'numeric' })
-    const monthName = d.toLocaleDateString(undefined, { month: 'long' })
-    return { dayName, dayNum, monthName }
-  }, [])
-
   return (
     <div className="gd-tourist-analytics-page">
       {/* Hello Masthead */}
       <section className="gd-tdash-hello">
         <div className="gd-tdash-hello-top">
-          <div className="gd-tdash-date-badge" title="Today">
-            <span className="gd-tdash-date-fg">
-              <span className="gd-tdash-date-green">{dateParts.dayName}</span>
-              <span className="gd-tdash-date-green">{dateParts.dayNum}</span>
-              <span className="gd-tdash-date-blue">{dateParts.monthName}</span>
-            </span>
-          </div>
+          <DashboardDateBadge />
         </div>
         <div className="gd-tdash-hello-main">
           <div className="gd-tdash-welcome-title-wrap">

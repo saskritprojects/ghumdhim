@@ -92,6 +92,7 @@ const hotelOfferSchema = new mongoose.Schema(
     activatedAt: { type: Date, default: null },
     declinedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
+    cancelledByRole: { type: String, default: '' },
     expiredAt: { type: Date, default: null },
     paymentAttempt: {
       type: mongoose.Schema.Types.ObjectId,

@@ -19,10 +19,10 @@ import {
 } from '../../utils/travel'
 
 const TONE = {
-  best: 'bg-[#eef6ea] text-brand',
-  good: 'bg-[#fff8e6] text-[#8a6d12]',
-  warm: 'bg-[#fff1e6] text-[#c45c26]',
-  cold: 'bg-[#e8f1f8] text-[#3d7ea6]',
+  best: 'bg-success-soft text-brand',
+  good: 'bg-yellow-soft text-pin',
+  warm: 'bg-orange-soft text-pin',
+  cold: 'bg-blue-soft text-logo-blue',
 }
 
 /**
@@ -103,7 +103,9 @@ export default function DestinationDetailSidebar({
   const fromLabel = String(userLocation || '').trim()
   const temp = weather?.current?.temperature_2m
   const wind = weather?.current?.wind_speed_10m
-  const weatherLabel = weatherCodeLabel(weather?.current?.weather_code)
+  const weatherLabel = weather?.label || weatherCodeLabel(weather?.current?.weather_code)
+  const humidity = weather?.current?.relative_humidity_2m
+  const feelsLike = weather?.current?.apparent_temperature
   const hasUserCoords =
     Number.isFinite(Number(userLat)) && Number.isFinite(Number(userLng))
   const hasPlaceCoords =
@@ -112,9 +114,9 @@ export default function DestinationDetailSidebar({
 
   return (
     <aside className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_0_rgba(15,26,40,0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_1px_0_rgba(15,26,40,0.04)]">
         <div
-          className="relative h-52 w-full bg-[#e8ebe6]"
+          className="relative h-52 w-full bg-surface"
           onMouseLeave={() => setMapActive(false)}
         >
           <iframe
@@ -132,7 +134,7 @@ export default function DestinationDetailSidebar({
               className="absolute inset-0 flex items-end justify-center bg-[#0f1a28]/25 px-3 pb-3"
               aria-label="Click to interact with map"
             >
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[12px] font-semibold text-ink shadow-sm ring-1 ring-black/5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-panel/95 px-3 py-1.5 text-[12px] font-semibold text-ink shadow-sm ring-1 ring-black/5">
                 <MapPin className="h-3.5 w-3.5 text-brand" />
                 Click to explore map
               </span>
@@ -154,8 +156,18 @@ export default function DestinationDetailSidebar({
                 <p className="mt-0.5 text-[12px] font-medium text-ink">
                   {weatherLabel}
                 </p>
-                {wind != null ? (
+                {feelsLike != null ? (
                   <p className="mt-1 text-[11px] text-muted">
+                    Feels like {feelsLike}°C
+                  </p>
+                ) : null}
+                {humidity != null ? (
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Humidity {humidity}%
+                  </p>
+                ) : null}
+                {wind != null ? (
+                  <p className="mt-0.5 text-[11px] text-muted">
                     Wind {wind} km/h
                   </p>
                 ) : null}
@@ -186,19 +198,22 @@ export default function DestinationDetailSidebar({
               </p>
             ) : travel ? (
               <>
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[1.35rem] font-bold tracking-tight text-ink">
-                  <Clock3 className="h-5 w-5 text-brand" />
-                  {formatDuration(travel.durationSeconds)}
-                </p>
+                {travel.durationSeconds != null ? (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-[1.35rem] font-bold tracking-tight text-ink">
+                    <Clock3 className="h-5 w-5 text-brand" />
+                    {formatDuration(travel.durationSeconds)}
+                  </p>
+                ) : null}
                 {travel.distanceMeters != null ? (
                   <p className="mt-0.5 text-[12px] font-medium text-ink">
-                    {formatDistanceKm(travel.distanceMeters)} by road
+                    {formatDistanceKm(travel.distanceMeters)}
+                    {travel.source === 'osrm' ? ' by road' : ' straight-line'}
                   </p>
                 ) : null}
                 <p className="mt-1 text-[11px] text-muted">
                   {travel.source === 'osrm'
                     ? 'Estimated driving time from your location'
-                    : 'Approx. driving time from your location'}
+                    : 'Driving route unavailable'}
                 </p>
               </>
             ) : (
@@ -214,7 +229,7 @@ export default function DestinationDetailSidebar({
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-[0_12px_40px_-24px_rgba(26,58,40,0.45)]">
+      <div className="relative overflow-hidden rounded-2xl border border-line bg-panel p-5 shadow-[0_12px_40px_-24px_rgba(26,58,40,0.45)]">
         <div
           className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-[radial-gradient(circle_at_center,rgba(61,138,74,0.18),transparent_70%)]"
           aria-hidden
@@ -235,7 +250,7 @@ export default function DestinationDetailSidebar({
           </div>
 
           {fromLabel ? (
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#f3f6f2] px-3 py-2.5">
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-surface px-3 py-2.5">
               <span className="group/loc relative min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-semibold text-ink">
                   {fromLabel}
@@ -283,7 +298,7 @@ export default function DestinationDetailSidebar({
 
           <Link
             to={`/hotels?destination=${encodeURIComponent(place.name)}`}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-[#fafaf8] px-3 py-2.5 text-[12px] font-semibold text-ink transition hover:border-brand/30 hover:bg-white hover:text-brand"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-subtle px-3 py-2.5 text-[12px] font-semibold text-ink transition hover:border-brand/30 hover:bg-panel hover:text-brand"
           >
             Browse nearby stays
             <ArrowRight className="h-3.5 w-3.5" />

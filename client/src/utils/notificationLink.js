@@ -48,8 +48,26 @@ function splitPathQuery(value) {
 export function notificationLink(notification, role) {
   const dash = dashboardPathForRole(role)
   const stored = String(notification?.link || '').trim()
+  const announcementId =
+    notification?.meta?.announcementId ||
+    (stored.startsWith('/announcements/') ? stored.slice('/announcements/'.length) : '')
+
+  if (notification?.type === 'announcement') {
+    if (role === 'admin') return '/admin/announcements'
+    return announcementId
+      ? `${dash}/announcements/${announcementId}`
+      : `${dash}/announcements`
+  }
 
   if (stored.startsWith('http')) return stored
+
+  if (stored === '/announcements' || stored.startsWith('/announcements/')) {
+    if (role === 'admin') return '/admin/announcements'
+    const id = stored.startsWith('/announcements/')
+      ? stored.slice('/announcements/'.length)
+      : ''
+    return id ? `${dash}/announcements/${id}` : `${dash}/announcements`
+  }
 
   if (stored.startsWith('/')) {
     const prefix = dashboardPrefixOf(stored)

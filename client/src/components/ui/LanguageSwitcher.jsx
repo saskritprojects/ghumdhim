@@ -24,7 +24,11 @@ export default function LanguageSwitcher({ className = '', compact = false }) {
 
   if (compact) {
     return (
-      <div className={`gd-lang-switcher-compact-wrap ${className}`.trim()}>
+      <div
+        className={`gd-lang-switcher-compact-wrap ${className}`.trim()}
+        data-no-translate
+        translate="no"
+      >
         <button
           type="button"
           onClick={handleToggle}
@@ -48,6 +52,8 @@ export default function LanguageSwitcher({ className = '', compact = false }) {
       className={`gd-lang-switcher-segmented ${className}`.trim()}
       role="group"
       aria-label="Language selection"
+      data-no-translate
+      translate="no"
     >
       <button
         type="button"

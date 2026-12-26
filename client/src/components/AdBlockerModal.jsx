@@ -112,7 +112,7 @@ export default function AdBlockerModal() {
       aria-describedby="adblock-desc"
       className="fixed inset-0 z-[110] flex items-center justify-center bg-ink/45 p-gd-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-md rounded-gd-xl border border-line bg-white p-gd-6 shadow-gd-search sm:p-8">
+      <div className="w-full max-w-md rounded-gd-xl border border-line bg-panel p-gd-6 shadow-gd-search sm:p-8">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
           <ShieldAlert className="h-7 w-7" aria-hidden="true" />
         </div>

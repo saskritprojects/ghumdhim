@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import 'leaflet/dist/leaflet.css'
 
 /**
- * OSM map: markers, optional route polyline, optional user location.
+ * OSM map: numbered stop circles, optional route line, optional user location.
  */
 export default function TripMap({
   markers = [],
@@ -20,21 +20,9 @@ export default function TripMap({
     let cancelled = false
 
     async function load() {
-      const L = await import('leaflet')
       const rl = await import('react-leaflet')
-
-      delete L.Icon.Default.prototype._getIconUrl
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl:
-          'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
-        iconUrl:
-          'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
-        shadowUrl:
-          'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
-      })
-
       if (!cancelled) {
-        setMaps({ L, ...rl })
+        setMaps(rl)
       }
     }
 
@@ -55,7 +43,6 @@ export default function TripMap({
       { enableHighAccuracy: true, timeout: 8000 }
     )
     return () => {
-      /* getCurrentPosition has no cancel; noop */
       void id
     }
   }, [showUserLocation])
@@ -70,7 +57,7 @@ export default function TripMap({
     )
   }
 
-  const { MapContainer, TileLayer, Marker, Popup, Polyline } = maps
+  const { MapContainer, TileLayer, CircleMarker, Tooltip, Polyline } = maps
   const points = markers.filter(
     (m) => Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lng))
   )
@@ -103,14 +90,38 @@ export default function TripMap({
           />
         ) : null}
         {points.map((m, i) => (
-          <Marker key={m.id || i} position={[Number(m.lat), Number(m.lng)]}>
-            {m.label ? <Popup>{m.label}</Popup> : null}
-          </Marker>
+          <CircleMarker
+            key={m.id || i}
+            center={[Number(m.lat), Number(m.lng)]}
+            radius={9}
+            pathOptions={{
+              color: '#2f5d28',
+              fillColor: '#4c7733',
+              fillOpacity: 0.92,
+              weight: 2,
+            }}
+          >
+            <Tooltip direction="top" offset={[0, -8]} opacity={1}>
+              {i + 1}
+              {m.label ? ` · ${m.label}` : ''}
+            </Tooltip>
+          </CircleMarker>
         ))}
         {userPos ? (
-          <Marker position={userPos}>
-            <Popup>Your current location</Popup>
-          </Marker>
+          <CircleMarker
+            center={userPos}
+            radius={8}
+            pathOptions={{
+              color: '#1d4f7a',
+              fillColor: '#3b82b8',
+              fillOpacity: 0.9,
+              weight: 2,
+            }}
+          >
+            <Tooltip direction="top" offset={[0, -8]} opacity={1}>
+              Your current location
+            </Tooltip>
+          </CircleMarker>
         ) : null}
       </MapContainer>
     </div>

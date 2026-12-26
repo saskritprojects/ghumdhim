@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  BedDouble,
   Check,
   Clock,
   Heart,
@@ -9,6 +10,7 @@ import {
   Mountain,
   Share2,
   Star,
+  UserRound,
   X,
 } from 'lucide-react'
 import Navbar from '../components/layout/Navbar'
@@ -18,6 +20,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import { apiFetch, resolveApiUrl } from '../utils/api'
+import { hasPublicRating, publicRatingLabel, reviewCountOf } from '../utils/ratings'
 
 function defaultStartDate() {
   const d = new Date()
@@ -147,9 +150,10 @@ export default function PackageDetailPage() {
 
     setBooking(true)
     try {
-      const qs = bookForm.startDate
-        ? `?startDate=${encodeURIComponent(bookForm.startDate)}`
-        : ''
+      const params = new URLSearchParams()
+      if (bookForm.startDate) params.set('startDate', bookForm.startDate)
+      params.set('travellers', String(Number(bookForm.guests) || 1))
+      const qs = `?${params.toString()}`
       const avail = await apiFetch(`/api/packages/${packageId}/availability${qs}`, {
         token,
       })
@@ -194,8 +198,8 @@ export default function PackageDetailPage() {
       <main>
         {loading ? (
           <div className="animate-pulse">
-            <div className="h-[420px] bg-[#22252b]" />
-            <div className="h-16 bg-white" />
+            <div className="gd-folio-skel-hero" />
+            <div className="gd-folio-skel-bar" />
           </div>
         ) : error || !pkg ? (
           <div className="gd-folio-empty">
@@ -283,29 +287,56 @@ export default function PackageDetailPage() {
                 </span>
                 <strong>{pkg.difficulty}</strong>
               </div>
+              {Number(pkg.maxTravellers) > 0 ? (
+                <div className="gd-folio-spec">
+                  <span>
+                    <UserRound className="mr-1 inline h-3 w-3" />
+                    Capacity
+                  </span>
+                  <strong>Max {pkg.maxTravellers} travellers</strong>
+                </div>
+              ) : null}
               <div className="gd-folio-spec">
                 <span>
                   <Star className="mr-1 inline h-3 w-3" />
                   Rating
                 </span>
                 <strong>
-                  {Number(pkg.rating || 0).toFixed(1)} ({pkg.reviewCount || 0})
+                  {hasPublicRating(pkg)
+                    ? `${publicRatingLabel(pkg)} (${reviewCountOf(pkg)})`
+                    : 'No reviews yet'}
                 </strong>
               </div>
             </div>
 
             <section className="gd-folio-body">
               <Container wide>
-                <div className="gd-folio-overview">
-                  <h2>The journey</h2>
-                  <p>
-                    A {pkg.durationLabel?.toLowerCase()} {pkg.tripType?.toLowerCase()}{' '}
-                    route through {pkg.destination}
-                    {pkg.location ? ` · ${pkg.location}` : ''}. Pace is{' '}
-                    {pkg.difficulty?.toLowerCase()}, with coordination support
-                    for the days on this folio.
-                  </p>
-                </div>
+                {pkg.includedAccommodation || pkg.includedGuide ? (
+                  <div className="gd-folio-stayguide">
+                    {pkg.includedAccommodation ? (
+                      <article className="gd-folio-stayguide-card">
+                        <span className="gd-folio-stayguide-icon" aria-hidden="true">
+                          <BedDouble className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <h2>Stay</h2>
+                          <p>{pkg.includedAccommodation}</p>
+                        </div>
+                      </article>
+                    ) : null}
+                    {pkg.includedGuide ? (
+                      <article className="gd-folio-stayguide-card">
+                        <span className="gd-folio-stayguide-icon" aria-hidden="true">
+                          <UserRound className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <h2>Guide</h2>
+                          <p>{pkg.includedGuide}</p>
+                        </div>
+                      </article>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {itinerary.length > 0 ? (
                   <>
@@ -338,30 +369,46 @@ export default function PackageDetailPage() {
                       </div>
                     ) : null}
                   </>
-                ) : null}
+                ) : (
+                  <div className="gd-folio-empty-itin">
+                    <p>Day-by-day itinerary has not been published for this package yet.</p>
+                  </div>
+                )}
 
                 <div className="gd-folio-ledger">
                   <div>
                     <h2>Packed in</h2>
-                    <ul>
-                      {(pkg.inclusions || []).map((item) => (
-                        <li key={item}>
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-accent)]" />
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
+                    {(pkg.inclusions || []).length ? (
+                      <ul>
+                        {(pkg.inclusions || []).map((item) => (
+                          <li key={item}>
+                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-accent)]" />
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="gd-folio-note">
+                        Inclusions will be confirmed by the provider.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <h2>Left out</h2>
-                    <ul>
-                      {(pkg.exclusions || []).map((item) => (
-                        <li key={item}>
-                          <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-mark)]" />
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
+                    {(pkg.exclusions || []).length ? (
+                      <ul>
+                        {(pkg.exclusions || []).map((item) => (
+                          <li key={item}>
+                            <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-mark)]" />
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="gd-folio-note">
+                        Exclusions will be confirmed by the provider.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -373,7 +420,7 @@ export default function PackageDetailPage() {
                       track requests in{' '}
                       <Link
                         to="/tourist/bookings"
-                        className="font-bold text-white underline"
+                        className="font-bold underline"
                       >
                         My Bookings
                       </Link>
@@ -410,7 +457,11 @@ export default function PackageDetailPage() {
                         <input
                           type="number"
                           min="1"
-                          max="20"
+                          max={
+                            Number(pkg.maxTravellers) > 0
+                              ? Number(pkg.maxTravellers)
+                              : 40
+                          }
                           value={bookForm.guests}
                           onChange={(e) =>
                             setBookForm((p) => ({
@@ -419,6 +470,11 @@ export default function PackageDetailPage() {
                             }))
                           }
                         />
+                        {Number(pkg.maxTravellers) > 0 ? (
+                          <small className="gd-pcap-note">
+                            This package allows up to {pkg.maxTravellers} travellers.
+                          </small>
+                        ) : null}
                       </label>
                       <label>
                         Notes
@@ -445,7 +501,7 @@ export default function PackageDetailPage() {
                         type="button"
                         onClick={startChat}
                         disabled={chatBusy || !pkg._id}
-                        className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/60 bg-transparent text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"
+                        className="gd-folio-chat"
                       >
                         <MessageCircle className="h-4 w-4" />
                         {chatBusy ? 'Opening…' : 'Chat with provider'}

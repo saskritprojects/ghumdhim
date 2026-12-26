@@ -9,6 +9,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import Container from '../ui/Container'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 /**
  * Full-bleed gallery hero — brand + place name only.
@@ -29,8 +30,10 @@ export default function DestinationDetailHero({
   rating = 0,
   reviewCount = 0,
 }) {
-  const images = gallery.length ? gallery : [place.image].filter(Boolean)
-  const current = activeImage || images[0]
+  const images = (gallery.length ? gallery : [place.image])
+    .map((src) => resolveMediaUrl(src))
+    .filter(Boolean)
+  const current = resolveMediaUrl(activeImage) || images[0]
   const canCycle = images.length > 1
 
   return (
@@ -84,7 +87,7 @@ export default function DestinationDetailHero({
             </div>
           </div>
 
-          <div className="max-w-3xl pb-2">
+          <div className="max-w-3xl pb-2 max-sm:px-11">
             <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-white/75">
               <MapPin className="h-3.5 w-3.5 text-brand" />
               {place.locationLabel || `${place.region}, ${place.province}`}
@@ -122,7 +125,7 @@ export default function DestinationDetailHero({
                 e.preventDefault()
                 onPrev?.()
               }}
-              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow transition hover:bg-white sm:left-6"
+              className="absolute left-3 top-[30%] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow transition hover:bg-panel sm:left-6 sm:top-1/2"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -133,7 +136,7 @@ export default function DestinationDetailHero({
                 e.preventDefault()
                 onNext?.()
               }}
-              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow transition hover:bg-white sm:right-6"
+              className="absolute right-3 top-[30%] z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-ink shadow transition hover:bg-panel sm:right-6 sm:top-1/2"
             >
               <ChevronRight className="h-5 w-5" />
             </button>
@@ -168,9 +171,9 @@ export default function DestinationDetailHero({
 }
 
 export function MediaTile({ item, to }) {
-  const src = item?.image || ''
+  const src = resolveMediaUrl(item?.image)
   const inner = (
-    <article className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-[#e8ebe6]">
+    <article className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-surface">
       {src ? (
         <img
           src={src}

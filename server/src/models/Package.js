@@ -36,7 +36,8 @@ const packageSchema = new mongoose.Schema(
     durationLabel: { type: String, required: true },
     durationDays: { type: Number, required: true, min: 1 },
     price: { type: Number, required: true, min: 0 },
-    rating: { type: Number, default: 4.5, min: 0, max: 5 },
+    maxTravellers: { type: Number, default: null, min: 1 },
+    rating: { type: Number, default: 0, min: 0, max: 5 },
     reviewCount: { type: Number, default: 0 },
     isPopular: { type: Boolean, default: false },
     owner: {

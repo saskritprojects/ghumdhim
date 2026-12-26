@@ -6,7 +6,7 @@ export default function GuidesContactBanner() {
   return (
     <section className="bg-surface pb-gd-12 pt-gd-4">
       <Container wide>
-        <div className="flex flex-col items-start gap-gd-5 overflow-hidden rounded-gd-xl border border-line bg-[#eef4f8] p-gd-6 sm:flex-row sm:items-center sm:justify-between sm:p-gd-8">
+        <div className="flex flex-col items-start gap-gd-5 overflow-hidden rounded-gd-xl border border-line bg-blue-soft p-gd-6 sm:flex-row sm:items-center sm:justify-between sm:p-gd-8">
           <div className="max-w-2xl">
             <p className="gd-h4 text-ink">
               Have questions or need help finding the right guide?

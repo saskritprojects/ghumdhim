@@ -388,7 +388,7 @@ export function DashboardDonutChart({
             )
           })
         ) : (
-          <p className="text-xs text-slate-400 py-3">{emptyLabel}</p>
+          <p className="text-xs text-muted py-3">{emptyLabel}</p>
         )}
       </div>
     </div>
@@ -404,7 +404,13 @@ export function DashboardBarChart({
   width = 300,
   barColor = '#10b981',
 }) {
-  if (!data.length) return null
+  if (!data.length) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: 90, opacity: 0.5, fontSize: '0.8125rem' }}>
+        No booking trend data yet.
+      </div>
+    )
+  }
   const max = Math.max(1, ...data.map((d) => Number(d.value) || 0))
   const pad = { top: 18, right: 10, bottom: 24, left: 10 }
   const innerW = width - pad.left - pad.right

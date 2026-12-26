@@ -85,30 +85,45 @@ export default function HotelOffersPage() {
     note: '',
   })
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const [roomRes, offerRes] = await Promise.all([
-      apiFetch('/api/hotel/offers/rooms', { token }),
-      apiFetch('/api/hotel/offers', { token }),
-    ])
-    if (roomRes.ok) {
-      const nextRooms = roomRes.data?.rooms || []
-      setRooms(nextRooms)
-      setForm((prev) =>
-        prev.roomId
-          ? prev
-          : {
-              ...prev,
-              roomId: nextRooms[0]?._id ? String(nextRooms[0]._id) : '',
-            }
-      )
-    }
-    if (offerRes.ok) setOffers(offerRes.data?.items || [])
-    setLoading(false)
-  }, [token])
+  const load = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setLoading(true)
+      const [roomRes, offerRes] = await Promise.all([
+        apiFetch('/api/hotel/offers/rooms', { token }),
+        apiFetch('/api/hotel/offers', { token }),
+      ])
+      if (roomRes.ok) {
+        const nextRooms = roomRes.data?.rooms || []
+        setRooms(nextRooms)
+        setForm((prev) =>
+          prev.roomId
+            ? prev
+            : {
+                ...prev,
+                roomId: nextRooms[0]?._id ? String(nextRooms[0]._id) : '',
+              }
+        )
+      }
+      if (offerRes.ok) setOffers(offerRes.data?.items || [])
+      setLoading(false)
+    },
+    [token]
+  )
 
   useEffect(() => {
     load()
+  }, [load])
+
+  useEffect(() => {
+    const refresh = () => load({ silent: true })
+    const id = window.setInterval(refresh, 8000)
+    window.addEventListener('gd:offers-updated', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('gd:offers-updated', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [load])
 
   useEffect(() => {
@@ -240,10 +255,6 @@ export default function HotelOffersPage() {
         <div className="gd-ofr-bar-title">
           <p>Discount console</p>
           <h1>Room offers</h1>
-          <span>
-            Ask admin for a room discount. It only goes live to tourists after
-            admin approves the final terms and you pay the administration fee.
-          </span>
         </div>
 
         <div className="gd-ofr-bar-side">

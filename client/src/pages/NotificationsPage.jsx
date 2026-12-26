@@ -156,7 +156,7 @@ export default function NotificationsPage() {
               onClick={() => setFilter('all')}
               className={`rounded-gd-md px-3 py-1.5 gd-caption font-bold transition ${
                 filter === 'all'
-                  ? 'bg-white text-ink shadow-sm'
+                  ? 'bg-panel text-ink shadow-sm'
                   : 'text-muted hover:text-ink'
               }`}
             >
@@ -167,7 +167,7 @@ export default function NotificationsPage() {
               onClick={() => setFilter('unread')}
               className={`rounded-gd-md px-3 py-1.5 gd-caption font-bold transition ${
                 filter === 'unread'
-                  ? 'bg-white text-ink shadow-sm'
+                  ? 'bg-panel text-ink shadow-sm'
                   : 'text-muted hover:text-ink'
               }`}
             >
@@ -204,7 +204,7 @@ export default function NotificationsPage() {
                 <li
                   key={item.id || item._id}
                   className={`border-b border-line last:border-0 ${
-                    unread ? 'bg-brand-soft/20' : 'bg-white'
+                    unread ? 'bg-brand-soft/20' : 'bg-panel'
                   }`}
                 >
                   <div className="flex items-start gap-3 px-gd-4 py-gd-4 sm:px-gd-5">
@@ -243,7 +243,7 @@ export default function NotificationsPage() {
                       <button
                         type="button"
                         onClick={() => markOne(item)}
-                        className="mt-1 rounded-full p-2 text-muted transition hover:bg-white hover:text-brand"
+                        className="mt-1 rounded-full p-2 text-muted transition hover:bg-panel hover:text-brand"
                         aria-label={`Mark ${item.title || 'notification'} as read`}
                         title="Mark as read"
                       >

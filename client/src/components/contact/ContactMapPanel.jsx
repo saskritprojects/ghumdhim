@@ -1,45 +1,51 @@
-import { Clock } from 'lucide-react'
+import { Clock, MapPin } from 'lucide-react'
 
 export default function ContactMapPanel() {
   return (
-    <div className="space-y-gd-4">
-      <div>
-        <h2 className="gd-h3 text-ink">Find Us</h2>
-        <p className="gd-body-sm mt-gd-2 text-muted">
-          Visit our office in Lazimpat, Kathmandu.
-        </p>
-      </div>
+    <aside className="gd-contact-card">
+      <header className="gd-contact-card-head">
+        <p className="gd-contact-kicker">Office</p>
+        <h2>Find Us</h2>
+        <p>Visit our office in Lazimpat, Kathmandu.</p>
+      </header>
 
-      <div className="overflow-hidden rounded-gd-xl border border-line">
+      <div className="gd-contact-map">
         <iframe
           title="GhumDhim office location"
           src="https://maps.google.com/maps?q=Lazimpat%20Kathmandu&t=&z=14&ie=UTF8&iwloc=&output=embed"
-          className="h-56 w-full border-0 sm:h-64"
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
         />
       </div>
 
-      <div className="rounded-gd-xl border border-line bg-white p-gd-5">
-        <div className="flex items-start gap-gd-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-            <Clock className="h-4 w-4" />
-          </span>
-          <div>
-            <h3 className="gd-h4 text-ink">Office Hours</h3>
-            <div className="mt-gd-3 space-y-2 gd-body-sm text-muted">
-              <p className="flex justify-between gap-gd-4">
-                <span className="font-semibold text-ink">Sunday – Friday</span>
-                <span>9:00 AM – 6:00 PM</span>
-              </p>
-              <p className="flex justify-between gap-gd-4">
-                <span className="font-semibold text-ink">Saturday</span>
-                <span>10:00 AM – 2:00 PM</span>
-              </p>
+      <div className="gd-contact-hours">
+        <span className="gd-contact-row-icon">
+          <Clock className="h-4 w-4" />
+        </span>
+        <div>
+          <h3>Office Hours</h3>
+          <dl>
+            <div>
+              <dt>Sunday – Friday</dt>
+              <dd>9:00 AM – 6:00 PM</dd>
             </div>
-          </div>
+            <div>
+              <dt>Saturday</dt>
+              <dd>10:00 AM – 2:00 PM</dd>
+            </div>
+          </dl>
         </div>
       </div>
-    </div>
+
+      <a
+        className="gd-contact-map-link"
+        href="https://maps.google.com/?q=Lazimpat+Kathmandu"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <MapPin className="h-3.5 w-3.5" />
+        Open in Google Maps
+      </a>
+    </aside>
   )
 }

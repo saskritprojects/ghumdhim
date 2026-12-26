@@ -8,7 +8,6 @@ import {
   Loader2,
   CloudSun,
   PartyPopper,
-  Mountain,
   Tent,
   Crown,
   Backpack,
@@ -17,6 +16,13 @@ import {
   Bot,
   Check,
   RotateCcw,
+  Mountain,
+  Leaf,
+  Landmark,
+  Heart,
+  Users,
+  UserRound,
+  MapPin,
 } from 'lucide-react'
 import Navbar from '../components/layout/Navbar'
 import Container from '../components/ui/Container'
@@ -27,14 +33,23 @@ import DateRangeCalendar, {
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { apiFetch, resolveApiUrl } from '../utils/api'
+import { resolveMediaUrl } from '../utils/mediaUrl'
+import logo from '../assets/ghumdhimlogo.png'
 
 const INTERESTS = [
   { id: 'trekking', label: 'Trekking' },
+  { id: 'hiking', label: 'Hiking' },
   { id: 'adventure', label: 'Adventure' },
   { id: 'nature', label: 'Nature' },
   { id: 'culture', label: 'Culture' },
   { id: 'food', label: 'Food' },
   { id: 'wildlife', label: 'Wildlife' },
+  { id: 'photography', label: 'Photography' },
+  { id: 'historical', label: 'Historical' },
+  { id: 'mountains', label: 'Mountains' },
+  { id: 'lakes', label: 'Lakes' },
+  { id: 'waterfalls', label: 'Waterfalls' },
+  { id: 'festivals', label: 'Festivals' },
 ]
 
 const STYLES = [
@@ -68,13 +83,54 @@ const STYLES = [
     hint: 'Top-tier stays, private guides and premium pace',
     icon: Crown,
   },
-]
-
-const TRAVELLER_OPTIONS = [
-  { value: '1', label: '1 (Just me)' },
-  { value: '2', label: '2 (Couple / Friends)' },
-  { value: '4', label: '3 – 5 (Small group)' },
-  { value: '6', label: '6+ (Large group)' },
+  {
+    id: 'adventure',
+    label: 'Adventure',
+    hint: 'Trails, altitude and active days',
+    icon: Mountain,
+  },
+  {
+    id: 'nature',
+    label: 'Nature',
+    hint: 'Parks, wildlife and quieter landscapes',
+    icon: Leaf,
+  },
+  {
+    id: 'cultural',
+    label: 'Cultural',
+    hint: 'Heritage towns, crafts and local life',
+    icon: Landmark,
+  },
+  {
+    id: 'religious',
+    label: 'Religious',
+    hint: 'Temples, monasteries and pilgrimage stops',
+    icon: Landmark,
+  },
+  {
+    id: 'relaxation',
+    label: 'Relaxation',
+    hint: 'Slow days, spas and easy pacing',
+    icon: Heart,
+  },
+  {
+    id: 'romantic',
+    label: 'Romantic',
+    hint: 'Couples trips with scenic stays',
+    icon: Heart,
+  },
+  {
+    id: 'family',
+    label: 'Family',
+    hint: 'Kid-friendly routes and easier days',
+    icon: Users,
+  },
+  {
+    id: 'solo',
+    label: 'Solo',
+    hint: 'Independent travel with flexible plans',
+    icon: UserRound,
+  },
 ]
 
 const STAGES = [
@@ -174,14 +230,17 @@ function AiSmartCard({ to, kind, image, title, meta, score, explanation }) {
   )
 }
 
-function travellerCardValue(travellers) {
-  if (travellers === '' || travellers == null) return ''
-  const n = Number(travellers)
-  if (!Number.isFinite(n) || n < 1) return ''
-  if (n <= 1) return '1'
-  if (n === 2) return '2'
-  if (n >= 3 && n <= 5) return '4'
-  return '6'
+function partyCount(adults, children) {
+  return Math.max(0, Number(adults) || 0) + Math.max(0, Number(children) || 0)
+}
+
+function splitTotal(split = {}) {
+  return (
+    (Number(split.accommodation) || 0) +
+    (Number(split.transport) || 0) +
+    (Number(split.food) || 0) +
+    (Number(split.activity) || 0)
+  )
 }
 
 function formatDateRange(startDate, endDate) {
@@ -215,9 +274,20 @@ export default function PlanTripPage() {
   const [startDate, setStartDate] = useState(null)
   const [endDate, setEndDate] = useState(null)
 
+  const [destinations, setDestinations] = useState([])
   const [form, setForm] = useState({
+    startingLocation: '',
+    adults: '2',
+    children: '0',
     budget: '',
-    travellers: '',
+    budgetPerPerson: '',
+    budgetSplit: {
+      accommodation: '',
+      transport: '',
+      food: '',
+      activity: '',
+    },
+    destinationIds: [],
     interests: [],
     travelStyle: '',
   })
@@ -225,6 +295,25 @@ export default function PlanTripPage() {
   const days = tripLengthDays(startDate, endDate)
   const month = monthNameFromDate(startDate)
   const stage = STAGES[step]
+  const travellers = partyCount(form.adults, form.children)
+  const splitSum = splitTotal(form.budgetSplit)
+  const totalBudget = Math.max(
+    Number(form.budget) || 0,
+    (Number(form.budgetPerPerson) || 0) * travellers,
+    splitSum
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadDestinations() {
+      const { ok, data } = await apiFetch('/api/destinations?limit=32&page=1')
+      if (!cancelled && ok) setDestinations(data?.items || [])
+    }
+    loadDestinations()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -246,13 +335,19 @@ export default function PlanTripPage() {
     const top = results[0]
     const lat = top?.latitude
     const lng = top?.longitude
-    if (lat == null || lng == null) {
+    if ((lat == null || lng == null) && !top?.name) {
       setWeather(null)
       return undefined
     }
     let cancelled = false
     async function loadWeather() {
-      const { ok, data } = await apiFetch(`/api/weather?lat=${lat}&lng=${lng}`)
+      const params = new URLSearchParams()
+      if (lat != null && lng != null) {
+        params.set('lat', String(lat))
+        params.set('lng', String(lng))
+      }
+      if (top?.name) params.set('place', top.name)
+      const { ok, data } = await apiFetch(`/api/weather?${params}`)
       if (!cancelled && ok) setWeather(data)
     }
     loadWeather()
@@ -279,10 +374,21 @@ export default function PlanTripPage() {
   }
 
   const planPayload = () => ({
-    budget: Number(form.budget) || 0,
-    days: days || 1,
+    startingLocation: form.startingLocation.trim(),
+    budget: totalBudget,
+    budgetPerPerson: Number(form.budgetPerPerson) || 0,
+    budgetSplit: {
+      accommodation: Number(form.budgetSplit.accommodation) || 0,
+      transport: Number(form.budgetSplit.transport) || 0,
+      food: Number(form.budgetSplit.food) || 0,
+      activity: Number(form.budgetSplit.activity) || 0,
+    },
+    days: days || 0,
     month,
-    travellers: Number(form.travellers) || 1,
+    travellers,
+    adults: Number(form.adults) || 0,
+    children: Number(form.children) || 0,
+    destinationIds: form.destinationIds,
     interests: form.interests,
     travelStyle: form.travelStyle || '',
     startDate: startDate?.toISOString?.() || undefined,
@@ -290,10 +396,12 @@ export default function PlanTripPage() {
   })
 
   const canContinueBasics =
-    Number(form.travellers) >= 1 && Boolean(form.travelStyle)
+    travellers >= 1 &&
+    Number(form.adults) >= 1 &&
+    Boolean(form.travelStyle) &&
+    Boolean(form.startingLocation.trim())
   const canContinueDates = Boolean(startDate && endDate && days >= 1)
-  const canContinueVibe =
-    Number(form.budget) >= 5000 && form.interests.length > 0
+  const canContinueVibe = totalBudget >= 5000 && form.interests.length > 0
 
   const aiSmartPicks = useMemo(() => {
     const picks = []
@@ -423,21 +531,21 @@ export default function PlanTripPage() {
         const destName = items[0]?.name || items[0]?.slug || ''
         const destinationId =
           items[0]?.destination || items[0]?._id || items[0]?.id || ''
-        const budget = Number(form.budget) || 0
+        const budget = totalBudget
         const interestsParam = form.interests.join(',')
         const [hotels, guides, activitiesRes] = await Promise.all([
           apiFetch(
             `/api/hotels/recommend?budget=${budget}&destination=${encodeURIComponent(destName)}&month=${encodeURIComponent(
               month
             )}&days=${encodeURIComponent(String(days))}&travellers=${encodeURIComponent(
-              form.travellers
+              travellers
             )}&travelStyle=${encodeURIComponent(form.travelStyle || '')}`
           ),
           apiFetch(
             `/api/guides/recommend?budget=${budget}&month=${encodeURIComponent(
               month
             )}&days=${encodeURIComponent(String(days))}&travellers=${encodeURIComponent(
-              form.travellers
+              travellers
             )}&destinationId=${encodeURIComponent(
               destinationId
             )}&interests=${encodeURIComponent(interestsParam)}`
@@ -448,7 +556,7 @@ export default function PlanTripPage() {
             )}&month=${encodeURIComponent(month)}&days=${encodeURIComponent(
               String(days)
             )}&travellers=${encodeURIComponent(
-              form.travellers
+              travellers
             )}&interests=${encodeURIComponent(interestsParam)}`
           ),
         ])
@@ -507,14 +615,23 @@ export default function PlanTripPage() {
     }
     setGenerating(true)
     try {
-      const destinationIds = [
-        ...new Set(
-          results
-            .map((r) => r.destination || r._id || r.id)
-            .filter((id) => id && String(id).match(/^[a-f\d]{24}$/i))
-            .map(String)
-        ),
-      ]
+      const dayCount = Number(planPayload().days) || 5
+      const maxPlaces = Math.max(1, Math.min(3, dayCount))
+      const chosenIds = form.destinationIds
+        .map(String)
+        .filter((id) => id && String(id).match(/^[a-f\d]{24}$/i))
+      const destinationIds = (
+        chosenIds.length
+          ? chosenIds
+          : [
+              ...new Set(
+                results
+                  .map((r) => r.destination || r._id || r.id)
+                  .filter((id) => id && String(id).match(/^[a-f\d]{24}$/i))
+                  .map(String)
+              ),
+            ]
+      ).slice(0, maxPlaces)
 
       const { ok, data } = await apiFetch('/api/trips/generate', {
         method: 'POST',
@@ -542,7 +659,7 @@ export default function PlanTripPage() {
 
   const goNext = () => {
     if (step === 0 && !canContinueBasics) {
-      toast.info('Choose travellers and travel style')
+      toast.info('Add a starting location, travellers and travel style')
       return
     }
     if (step === 1 && !canContinueDates) {
@@ -578,25 +695,46 @@ export default function PlanTripPage() {
     setGuideAiMeta(null)
     setActivityAiMeta(null)
     setForm({
+      startingLocation: '',
+      adults: '2',
+      children: '0',
       budget: '',
-      travellers: '',
+      budgetPerPerson: '',
+      budgetSplit: {
+        accommodation: '',
+        transport: '',
+        food: '',
+        activity: '',
+      },
+      destinationIds: [],
       interests: [],
       travelStyle: '',
     })
   }
 
   const destLabel =
-    results[0]?.name || results[0]?.slug || 'AI will decide'
+    form.destinationIds.length
+      ? form.destinationIds
+          .map(
+            (id) =>
+              destinations.find((place) => String(place._id) === String(id))
+                ?.name
+          )
+          .filter(Boolean)
+          .join(', ') || `${form.destinationIds.length} selected`
+      : results[0]?.name || results[0]?.slug || 'AI will decide'
 
-  const activeTraveller = travellerCardValue(form.travellers)
   const styleLabel =
     STYLES.find((s) => s.id === form.travelStyle)?.label || ''
 
   const travellerPrefLabel =
-    TRAVELLER_OPTIONS.find((o) => o.value === activeTraveller)?.label ||
-    (form.travellers
-      ? `${form.travellers} ${Number(form.travellers) === 1 ? 'person' : 'people'}`
-      : '')
+    travellers >= 1
+      ? `${form.adults || 0} adult${Number(form.adults) === 1 ? '' : 's'}${
+          Number(form.children) > 0
+            ? `, ${form.children} child${Number(form.children) === 1 ? '' : 'ren'}`
+            : ''
+        }`
+      : ''
 
   const stageDescriptions = useMemo(() => {
     const travellerBits = [travellerPrefLabel, styleLabel].filter(Boolean)
@@ -611,8 +749,8 @@ export default function PlanTripPage() {
         : STAGES[1].desc
 
     const prefBits = []
-    if (form.budget) {
-      prefBits.push(`NPR ${Number(form.budget).toLocaleString()}`)
+    if (totalBudget) {
+      prefBits.push(`NPR ${Number(totalBudget).toLocaleString()}`)
     }
     if (interestLabels.length) {
       prefBits.push(interestLabels.join(', '))
@@ -632,7 +770,7 @@ export default function PlanTripPage() {
     startDate,
     endDate,
     days,
-    form.budget,
+    totalBudget,
     interestLabels,
     searched,
     results,
@@ -668,7 +806,7 @@ export default function PlanTripPage() {
           <div className="gd-pw-layout">
             <aside className="gd-pw-rail" aria-label="Planning steps">
               <div className="gd-pw-rail-brand">
-                <Mountain className="h-5 w-5" />
+                <img src={logo} alt="" className="gd-pw-rail-logo" />
                 <div>
                   <strong>GhumDhim</strong>
                   <span>Plan Trip</span>
@@ -722,36 +860,73 @@ export default function PlanTripPage() {
                 {step === 0 ? (
                   <div className="gd-pw-stack">
                     <div className="gd-pw-block">
-                      <p className="gd-pw-label">1. How many travellers?</p>
-                      <div className="gd-pw-travellers">
-                        {TRAVELLER_OPTIONS.map((opt) => {
-                          const on = activeTraveller === opt.value
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  travellers: opt.value,
-                                }))
-                              }
-                              className={`gd-pw-choice ${on ? 'is-on' : ''}`}
-                            >
-                              {on ? (
-                                <span className="gd-pw-check">
-                                  <Check className="h-3 w-3" />
-                                </span>
-                              ) : null}
-                              <span>{opt.label}</span>
-                            </button>
-                          )
-                        })}
+                      <label className="gd-pw-label" htmlFor="pw-start">
+                        1. Starting location
+                      </label>
+                      <div className="gd-pw-loc">
+                        <MapPin className="gd-pw-loc-icon" />
+                        <input
+                          id="pw-start"
+                          value={form.startingLocation}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              startingLocation: e.target.value,
+                            }))
+                          }
+                          placeholder="e.g. Kathmandu"
+                        />
                       </div>
                     </div>
 
                     <div className="gd-pw-block">
-                      <p className="gd-pw-label">2. Travel style</p>
+                      <p className="gd-pw-label">2. Who is travelling?</p>
+                      <div className="gd-pw-party">
+                        {[
+                          { key: 'adults', label: 'Adults', min: 1 },
+                          { key: 'children', label: 'Children', min: 0 },
+                        ].map((row) => (
+                          <div key={row.key} className="gd-pw-party-row">
+                            <span>{row.label}</span>
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    [row.key]: String(
+                                      Math.max(
+                                        row.min,
+                                        (Number(prev[row.key]) || 0) - 1
+                                      )
+                                    ),
+                                  }))
+                                }
+                              >
+                                −
+                              </button>
+                              <strong>{form[row.key]}</strong>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    [row.key]: String(
+                                      Math.min(12, (Number(prev[row.key]) || 0) + 1)
+                                    ),
+                                  }))
+                                }
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="gd-pw-block">
+                      <p className="gd-pw-label">3. Travel style</p>
                       <div className="gd-pw-styles">
                         {STYLES.map(({ id, label, hint, icon: Icon }) => {
                           const on = form.travelStyle === id
@@ -799,6 +974,48 @@ export default function PlanTripPage() {
                           setEndDate(e)
                         }}
                       />
+                    </div>
+
+                    <div className="gd-pw-block">
+                      <p className="gd-pw-label">2. Preferred destinations</p>
+                      <p className="gd-pw-muted">
+                        Optional. Leave empty and GhumDhim AI will choose from
+                        your dates, budget and interests.
+                      </p>
+                      <div className="gd-pw-dest-grid">
+                        {destinations.map((place) => {
+                          const id = String(place._id || place.id)
+                          const on = form.destinationIds.includes(id)
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              className={`gd-pw-dest ${on ? 'is-on' : ''}`}
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  destinationIds: on
+                                    ? prev.destinationIds.filter((item) => item !== id)
+                                    : [...prev.destinationIds, id].slice(0, 3),
+                                }))
+                              }
+                            >
+                              {place.image ? (
+                                <img
+                                  src={resolveMediaUrl(place.image)}
+                                  alt=""
+                                />
+                              ) : (
+                                <span className="gd-pw-dest-ph" />
+                              )}
+                              <span>
+                                <b>{place.name}</b>
+                                <em>{place.region || place.province || 'Nepal'}</em>
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
                       {festivals.length > 0 ? (
                         <div className="gd-pw-note">
                           <p>
@@ -864,7 +1081,60 @@ export default function PlanTripPage() {
                       </div>
                     </div>
                     <div className="gd-pw-block">
-                      <p className="gd-pw-label">2. Interests</p>
+                      <label className="gd-pw-label" htmlFor="pw-budget-pp">
+                        2. Budget per person (NPR)
+                      </label>
+                      <div className="gd-pw-budget">
+                        <Wallet className="h-4 w-4" />
+                        <input
+                          id="pw-budget-pp"
+                          type="number"
+                          min="0"
+                          step="500"
+                          value={form.budgetPerPerson}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              budgetPerPerson: e.target.value,
+                            }))
+                          }
+                          placeholder="Optional"
+                        />
+                      </div>
+                    </div>
+                    <div className="gd-pw-block">
+                      <p className="gd-pw-label">3. Budget split (NPR)</p>
+                      <div className="gd-pw-split">
+                        {[
+                          ['accommodation', 'Stay'],
+                          ['transport', 'Transport'],
+                          ['food', 'Food'],
+                          ['activity', 'Activities'],
+                        ].map(([key, label]) => (
+                          <label key={key}>
+                            <span>{label}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="500"
+                              value={form.budgetSplit[key]}
+                              onChange={(e) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  budgetSplit: {
+                                    ...prev.budgetSplit,
+                                    [key]: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="0"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="gd-pw-block">
+                      <p className="gd-pw-label">4. Interests</p>
                       <div className="gd-pw-chips">
                         {INTERESTS.map((item) => (
                           <button
@@ -905,18 +1175,18 @@ export default function PlanTripPage() {
                           <dd>{days ? `${days} days` : 'Not set'}</dd>
                         </div>
                         <div>
+                          <dt>Starting from</dt>
+                          <dd>{form.startingLocation || 'Not set'}</dd>
+                        </div>
+                        <div>
                           <dt>Travellers</dt>
-                          <dd>
-                            {form.travellers
-                              ? `${form.travellers} ${Number(form.travellers) === 1 ? 'person' : 'people'}`
-                              : 'Not set'}
-                          </dd>
+                          <dd>{travellerPrefLabel || 'Not set'}</dd>
                         </div>
                         <div>
                           <dt>Budget</dt>
                           <dd>
-                            {form.budget
-                              ? `NPR ${Number(form.budget).toLocaleString()}`
+                            {totalBudget
+                              ? `NPR ${Number(totalBudget).toLocaleString()}`
                               : 'Not set'}
                           </dd>
                         </div>
@@ -974,6 +1244,7 @@ export default function PlanTripPage() {
                                     : '—'}
                                 </strong>
                                 <p className="mt-1 text-[11px] text-[var(--rt-muted,#64748b)]">
+                                  {weather.label ? `${weather.label}. ` : ''}
                                   {weather.suggestion}
                                 </p>
                               </div>

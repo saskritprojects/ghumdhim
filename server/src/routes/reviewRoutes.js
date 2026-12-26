@@ -6,12 +6,13 @@ import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
 import Destination from '../models/Destination.js';
 import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { publicReviewMatch } from '../services/reviewStats.js';
 
 const router = Router();
 
 router.get('/', async (req, res) => {
   try {
-    const filter = {};
+    const filter = publicReviewMatch();
     if (req.query.targetType) filter.targetType = req.query.targetType;
     if (req.query.targetId) filter.targetId = req.query.targetId;
     const items = await Review.find(filter)
@@ -60,7 +61,12 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
 
     // Update aggregate ratings lightly
     const stats = await Review.aggregate([
-      { $match: { targetType, targetId: review.targetId } },
+      {
+        $match: publicReviewMatch({
+          targetType,
+          targetId: review.targetId,
+        }),
+      },
       {
         $group: {
           _id: null,

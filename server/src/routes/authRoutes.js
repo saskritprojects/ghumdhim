@@ -5,9 +5,18 @@ import Guide from '../models/Guide.js';
 import {
   getGoogleUserFromAccessToken,
   requireAuth,
+  loadUser,
+  requireRole,
+  blockWritesIfSuspended,
   signToken,
   verifyGoogleIdToken,
 } from '../utils/auth.js';
+import {
+  isKycComplete,
+  normalizeKycPhoto,
+  serializeKyc,
+} from '../utils/kyc.js';
+import { syncProviderListings } from '../services/providerVerification.js';
 import { createTokenPair, hashToken } from '../utils/tokens.js';
 import {
   sendPasswordResetEmail,
@@ -19,6 +28,7 @@ import {
   normalizeAvatarValue,
   validateAvatar,
 } from '../utils/images.js';
+import { pinFromPlace } from '../services/weatherService.js';
 
 const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -803,6 +813,17 @@ router.get('/me', async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    const tokenVersion = user.tokenVersion || 0;
+    if (
+      decoded.tv !== undefined &&
+      Number(decoded.tv) !== Number(tokenVersion)
+    ) {
+      return res.status(401).json({
+        message: 'Session revoked. Please log in again.',
+        code: 'SESSION_REVOKED',
+      });
+    }
+
     if (!user.isEmailVerified) {
       return res.status(403).json({
         message: 'Email not verified',
@@ -816,6 +837,86 @@ router.get('/me', async (req, res) => {
     res.status(401).json({ message: 'Invalid or expired token' });
   }
 });
+
+router.get(
+  '/kyc',
+  requireAuth,
+  loadUser,
+  requireRole('hotel', 'guide', 'activity'),
+  async (req, res) => {
+    res.json({
+      kyc: serializeKyc(req.user),
+      verificationStatus: req.user.verificationStatus || 'none',
+      verificationNotes: req.user.verificationNotes || '',
+    });
+  }
+);
+
+router.put(
+  '/kyc',
+  requireAuth,
+  loadUser,
+  requireRole('hotel', 'guide', 'activity'),
+  blockWritesIfSuspended,
+  async (req, res) => {
+    try {
+      const user = req.user;
+      const alreadySubmitted =
+        Boolean(user.kycSubmittedAt) || isKycComplete(user);
+      if (user.verificationStatus === 'verified') {
+        return res.status(400).json({
+          message: 'KYC is already verified and cannot be edited',
+        });
+      }
+      if (user.verificationStatus === 'pending' && alreadySubmitted) {
+        return res.status(400).json({
+          message: 'KYC is already submitted and locked until admin review',
+        });
+      }
+      const citizenship = normalizeKycPhoto(req.body?.kycCitizenshipPhoto);
+      const business = normalizeKycPhoto(req.body?.kycBusinessPhoto);
+      const docType = 'pan';
+
+      if (!citizenship) {
+        return res
+          .status(400)
+          .json({ message: 'Upload a photo of your citizenship document' });
+      }
+      if (!business) {
+        return res.status(400).json({
+          message:
+            user.role === 'guide'
+              ? 'Upload a photo of your guide PAN or guide card'
+              : user.role === 'hotel'
+                ? 'Upload a photo of your hotel PAN'
+                : 'Upload a photo of your activity PAN',
+        });
+      }
+
+      user.kycCitizenshipPhoto = citizenship;
+      user.kycBusinessPhoto = business;
+      user.kycBusinessDocType = docType;
+      user.kycSubmittedAt = new Date();
+      if (!['verified', 'suspended'].includes(user.verificationStatus)) {
+        user.verificationStatus = 'pending';
+      }
+      if (user.verificationStatus === 'pending') {
+        user.verificationNotes = '';
+      }
+      await user.save();
+      await syncProviderListings(user, user.verificationStatus);
+
+      res.json({
+        message: 'KYC documents submitted for review',
+        kyc: serializeKyc(user),
+        user: user.toSafeJSON(),
+        kycComplete: isKycComplete(user),
+      });
+    } catch (error) {
+      res.status(500).json({ message: error.message || 'Could not save KYC' });
+    }
+  }
+);
 
 /** Limited public card for chat partners (name / avatar / role). */
 router.get('/users/:id/public', requireAuth, async (req, res) => {
@@ -844,13 +945,34 @@ router.get('/users/:id/public', requireAuth, async (req, res) => {
 
 const INTEREST_OPTIONS = [
   'trekking',
+  'hiking',
   'adventure',
   'nature',
   'culture',
   'food',
   'wildlife',
+  'photography',
+  'historical',
+  'mountains',
+  'lakes',
+  'waterfalls',
+  'festivals',
 ];
-const TRAVEL_STYLES = ['budget', 'balanced', 'comfort', 'luxury', 'backpacker'];
+const TRAVEL_STYLES = [
+  'budget',
+  'balanced',
+  'comfort',
+  'luxury',
+  'backpacker',
+  'adventure',
+  'nature',
+  'cultural',
+  'religious',
+  'relaxation',
+  'romantic',
+  'family',
+  'solo',
+];
 
 router.put('/profile', requireAuth, async (req, res) => {
   try {
@@ -881,7 +1003,9 @@ router.put('/profile', requireAuth, async (req, res) => {
       }
     }
 
-    if (businessName !== undefined && isProviderRole(user.role)) {
+    if (user.role === 'guide') {
+      user.businessName = String(user.name || '').trim().slice(0, 120);
+    } else if (businessName !== undefined && isProviderRole(user.role)) {
       const value = String(businessName || '').trim();
       if (!value) {
         errors.businessName = 'Business or professional name is required';
@@ -933,6 +1057,25 @@ router.put('/profile', requireAuth, async (req, res) => {
       }
     }
 
+    const gpsCoordsProvided =
+      locationLat != null &&
+      locationLat !== '' &&
+      locationLng != null &&
+      locationLng !== '';
+    if (
+      !gpsCoordsProvided &&
+      user.location &&
+      (location !== undefined ||
+        user.locationLat == null ||
+        user.locationLng == null)
+    ) {
+      const pin = await pinFromPlace(user.location);
+      if (pin) {
+        user.locationLat = pin.latitude;
+        user.locationLng = pin.longitude;
+      }
+    }
+
     if (avatar !== undefined) {
       const avatarError = validateAvatar(avatar);
       if (avatarError) {
@@ -981,6 +1124,60 @@ router.put('/profile', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Profile update failed:', error.message);
     res.status(500).json({ message: 'Could not update profile' });
+  }
+});
+
+router.put('/email', requireAuth, async (req, res) => {
+  try {
+    const nextEmail = String(req.body?.email || '')
+      .trim()
+      .toLowerCase();
+    const password = String(req.body?.password || '');
+    const errors = {};
+
+    if (!nextEmail || !EMAIL_RE.test(nextEmail)) {
+      errors.email = 'Enter a valid email address';
+    }
+
+    const user = await User.findById(req.auth.sub).select('+password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.password) {
+      if (!password) errors.password = 'Current password is required';
+      else {
+        const match = await user.comparePassword(password);
+        if (!match) errors.password = 'Incorrect password';
+      }
+    }
+
+    if (nextEmail && nextEmail === user.email) {
+      errors.email = 'Enter a different email address';
+    }
+
+    if (Object.keys(errors).length) {
+      return res.status(400).json({ message: 'Validation failed', errors });
+    }
+
+    const taken = await User.findOne({
+      email: nextEmail,
+      _id: { $ne: user._id },
+    }).select('_id');
+    if (taken) {
+      return res.status(409).json({
+        message: 'This email is already used by another account',
+        errors: { email: 'This email is already used by another account' },
+      });
+    }
+
+    user.email = nextEmail;
+    await user.save();
+    return res.json({
+      message: 'Email updated successfully',
+      user: user.toSafeJSON(),
+    });
+  } catch (error) {
+    console.error('Change email failed:', error.message);
+    return res.status(500).json({ message: 'Could not update email' });
   }
 });
 

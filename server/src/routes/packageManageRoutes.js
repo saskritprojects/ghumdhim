@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import Package from '../models/Package.js';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
 
 const router = Router();
-router.use(requireAuth, loadUser, requireRole('activity'));
+router.use(requireAuth, loadUser, requireRole('activity'), blockWritesIfSuspended);
 
 function slugify(text) {
   return String(text)
@@ -59,6 +59,7 @@ router.post('/', async (req, res) => {
       durationLabel,
       durationDays,
       price,
+      maxTravellers,
       difficulty,
       badge,
       tripType,
@@ -71,6 +72,9 @@ router.post('/', async (req, res) => {
 
     if (!name?.trim()) {
       return res.status(400).json({ message: 'Name required' });
+    }
+    if (!(Number(maxTravellers) > 0)) {
+      return res.status(400).json({ message: 'Set package capacity' });
     }
 
     const days = Math.max(1, Number(durationDays) || 1);
@@ -90,6 +94,7 @@ router.post('/', async (req, res) => {
       durationLabel: label,
       durationDays: days,
       price: Number(price) || 0,
+      maxTravellers: Number(maxTravellers),
       difficulty: difficulty || 'Moderate',
       badge: badge || '',
       tripType: tripType || 'Adventure',
@@ -126,12 +131,19 @@ router.put('/:id', async (req, res) => {
       'durationLabel',
       'durationDays',
       'price',
+      'maxTravellers',
       'difficulty',
       'badge',
       'tripType',
     ];
     for (const f of fields) {
       if (req.body[f] !== undefined) pkg[f] = req.body[f];
+    }
+    if (req.body.maxTravellers !== undefined) {
+      if (!(Number(req.body.maxTravellers) > 0)) {
+        return res.status(400).json({ message: 'Set package capacity' });
+      }
+      pkg.maxTravellers = Number(req.body.maxTravellers);
     }
     if (req.body.inclusions !== undefined) {
       pkg.inclusions = parseList(req.body.inclusions);

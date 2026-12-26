@@ -39,11 +39,11 @@ const SORT_OPTIONS = [
 ]
 
 const PRICE_PRESETS = [
-  { label: 'Any price', min: 500, max: 25000 },
-  { label: 'Under NPR 3k', min: 500, max: 3000 },
+  { label: 'Any price', min: '', max: '' },
+  { label: 'Under NPR 3k', min: '', max: 3000 },
   { label: 'NPR 3k – 8k', min: 3000, max: 8000 },
   { label: 'NPR 8k – 15k', min: 8000, max: 15000 },
-  { label: 'Premium 15k+', min: 15000, max: 25000 },
+  { label: 'Premium 15k+', min: 15000, max: '' },
 ]
 
 function FilterMenu({ id, label, icon: Icon, open, active, badge, onToggle, children }) {
@@ -124,7 +124,8 @@ export default function ActivityFilters({
   const [openMenu, setOpenMenu] = useState(null)
   const baseId = useId()
 
-  const priceActive = maxPrice < 25000 || minPrice > 500
+  const priceActive =
+    (maxPrice !== '' && maxPrice != null) || (minPrice !== '' && minPrice != null)
 
   const categoryList =
     categories.length > 0
@@ -156,8 +157,10 @@ export default function ActivityFilters({
       ? [
           {
             key: 'price',
-            label: `NPR ${minPrice.toLocaleString()} – ${maxPrice.toLocaleString()}${maxPrice >= 25000 ? '+' : ''}`,
-            clear: () => onPriceChange(500, 25000),
+            label: maxPrice
+              ? `Up to NPR ${Number(maxPrice).toLocaleString()}`
+              : `From NPR ${Number(minPrice).toLocaleString()}`,
+            clear: () => onPriceChange('', ''),
           },
         ]
       : []),
@@ -202,7 +205,7 @@ export default function ActivityFilters({
     <div
       ref={rootRef}
       className={
-        inline ? 'gd-hotel-filters-inline gd-guides-filters-inline' : 'border-b border-line bg-white'
+        inline ? 'gd-hotel-filters-inline gd-guides-filters-inline' : 'border-b border-line bg-panel'
       }
     >
       <div className={`flex flex-col gap-gd-3 ${inline ? '' : 'py-gd-3 sm:py-gd-4'}`}>
@@ -323,7 +326,9 @@ export default function ActivityFilters({
             id={`${baseId}-price`}
             label={
               priceActive
-                ? `≤ NPR ${maxPrice.toLocaleString()}`
+                ? maxPrice
+                  ? `≤ NPR ${Number(maxPrice).toLocaleString()}`
+                  : `≥ NPR ${Number(minPrice).toLocaleString()}`
                 : 'Price'
             }
             icon={Wallet}
@@ -349,20 +354,21 @@ export default function ActivityFilters({
                 </button>
               ))}
             </div>
-            <input
-              type="range"
-              min={500}
-              max={25000}
-              step={500}
-              value={maxPrice}
-              onChange={(e) => onPriceChange(minPrice, Number(e.target.value))}
-              className="w-full accent-brand"
-              aria-label="Maximum price per person"
-            />
-            <p className="gd-caption mt-2 text-center font-medium text-ink">
-              NPR {minPrice.toLocaleString()} – NPR {maxPrice.toLocaleString()}
-              {maxPrice >= 25000 ? '+' : ''}
-            </p>
+            {priceActive ? (
+              <p className="gd-caption mt-2 text-center font-medium text-ink">
+                {minPrice !== '' && minPrice != null
+                  ? `From NPR ${Number(minPrice).toLocaleString()}`
+                  : 'Any minimum'}
+                {' · '}
+                {maxPrice !== '' && maxPrice != null
+                  ? `Up to NPR ${Number(maxPrice).toLocaleString()}`
+                  : 'Any maximum'}
+              </p>
+            ) : (
+              <p className="gd-caption mt-2 text-center font-medium text-ink">
+                Any price
+              </p>
+            )}
           </FilterMenu>
 
           <FilterMenu

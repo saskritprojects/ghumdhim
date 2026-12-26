@@ -1,13 +1,14 @@
+import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { heroPackages } from '../../assets/heroes'
 import HeroImage from '../ui/HeroImage'
-import NumericPresetField from '../ui/NumericPresetField'
 
 const DURATION_PRESETS = [
+  { value: '', label: 'Any' },
   { value: '1-3', label: '1–3' },
   { value: '4-7', label: '4–7' },
   { value: '8-14', label: '8–14' },
-  { value: '15+', label: '15+', min: 15, openEnded: true },
+  { value: '15+', label: '15+' },
 ]
 
 const TRAVELER_PRESETS = [
@@ -19,6 +20,12 @@ function isDurationBucket(value) {
   return ['1-3', '4-7', '8-14', '15+'].includes(String(value))
 }
 
+function clampInt(raw, min, max) {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return null
+  return Math.min(max, Math.max(min, Math.round(n)))
+}
+
 export default function PackagesHero({
   destination,
   duration,
@@ -26,8 +33,70 @@ export default function PackagesHero({
   onChange,
   onSearch,
 }) {
-  const durationIsCustom =
-    duration && !isDurationBucket(duration) && duration !== '15+'
+  const durationIsCustom = Boolean(duration) && !isDurationBucket(duration)
+  const travelersAreCustom = travelers !== '1' && travelers !== '2'
+  const [durationCustomOpen, setDurationCustomOpen] = useState(durationIsCustom)
+  const [travelersCustomOpen, setTravelersCustomOpen] = useState(travelersAreCustom)
+  const [durationDraft, setDurationDraft] = useState(durationIsCustom ? String(duration) : '')
+  const [travelersDraft, setTravelersDraft] = useState(
+    travelersAreCustom ? String(travelers) : '3'
+  )
+
+  useEffect(() => {
+    if (durationIsCustom) {
+      setDurationCustomOpen(true)
+      setDurationDraft(String(duration))
+    } else {
+      setDurationCustomOpen(false)
+      setDurationDraft('')
+    }
+  }, [duration, durationIsCustom])
+
+  useEffect(() => {
+    if (travelersAreCustom) {
+      setTravelersCustomOpen(true)
+      setTravelersDraft(String(travelers))
+    } else {
+      setTravelersCustomOpen(false)
+    }
+  }, [travelers, travelersAreCustom])
+
+  const openDurationCustom = () => {
+    const next = clampInt(duration, 1, 60) ?? 3
+    setDurationCustomOpen(true)
+    setDurationDraft(String(next))
+    onChange('duration', String(next))
+  }
+
+  const openTravelersCustom = () => {
+    const next = clampInt(travelers, 1, 40) ?? 3
+    const custom = next === 1 || next === 2 ? 3 : next
+    setTravelersCustomOpen(true)
+    setTravelersDraft(String(custom))
+    onChange('travelers', String(custom))
+  }
+
+  const commitDuration = (raw) => {
+    const next = clampInt(raw, 1, 60)
+    if (next == null) {
+      setDurationDraft('3')
+      onChange('duration', '3')
+      return
+    }
+    setDurationDraft(String(next))
+    onChange('duration', String(next))
+  }
+
+  const commitTravelers = (raw) => {
+    const next = clampInt(raw, 1, 40)
+    if (next == null) {
+      setTravelersDraft('3')
+      onChange('travelers', '3')
+      return
+    }
+    setTravelersDraft(String(next))
+    onChange('travelers', String(next))
+  }
 
   return (
     <section className="gd-pkg-hero">
@@ -46,7 +115,7 @@ export default function PackagesHero({
           }}
           className="gd-pkg-search"
         >
-          <label className="gd-pkg-search-field">
+          <label className="gd-pkg-search-dest">
             <span>Destination</span>
             <input
               type="text"
@@ -56,54 +125,110 @@ export default function PackagesHero({
             />
           </label>
 
-          <div className="gd-pkg-search-field">
+          <div className="gd-pkg-search-block">
             <span>Duration</span>
-            <NumericPresetField
-              aria-label="Duration days"
-              value={
-                durationIsCustom
-                  ? duration
-                  : duration === '15+'
-                    ? '15'
-                    : duration
-              }
-              onChange={(e) => {
-                const next = e.target.value
-                // Preserve bucket labels for closed ranges; open-ended/custom → exact days
-                if (['1-3', '4-7', '8-14'].includes(next)) {
-                  onChange('duration', next)
-                  return
-                }
-                onChange('duration', next)
-              }}
-              presets={DURATION_PRESETS}
-              allowEmpty
-              emptyLabel="Any"
-              min={1}
-              max={60}
-              unit="days"
-              chipClassName="gd-num-chip"
-            />
+            <div className="gd-pkg-chips" role="group" aria-label="Duration days">
+              {DURATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`gd-pkg-chip ${
+                    !durationCustomOpen && duration === preset.value ? 'is-on' : ''
+                  }`.trim()}
+                  onClick={() => {
+                    setDurationCustomOpen(false)
+                    onChange('duration', preset.value)
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`gd-pkg-chip ${durationCustomOpen ? 'is-on' : ''}`.trim()}
+                onClick={openDurationCustom}
+                aria-label="Custom duration"
+              >
+                +
+              </button>
+            </div>
+            {durationCustomOpen ? (
+              <label className="gd-pkg-search-custom">
+                <span className="sr-only">Custom duration days</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={60}
+                  value={durationDraft}
+                  onChange={(e) => {
+                    setDurationDraft(e.target.value)
+                    const next = clampInt(e.target.value, 1, 60)
+                    if (next != null) onChange('duration', String(next))
+                  }}
+                  onBlur={() => commitDuration(durationDraft)}
+                  aria-label="Custom duration days"
+                />
+                <em>days</em>
+              </label>
+            ) : null}
           </div>
 
-          <div className="gd-pkg-search-field">
-            <span>Travelers</span>
-            <NumericPresetField
-              aria-label="Travelers"
-              value={travelers}
-              onChange={(e) => onChange('travelers', e.target.value)}
-              presets={TRAVELER_PRESETS}
-              min={1}
-              max={40}
-              unit="pax"
-              chipClassName="gd-num-chip"
-            />
-          </div>
+          <div className="gd-pkg-search-foot">
+            <div className="gd-pkg-search-block">
+              <span>Travelers</span>
+              <div className="gd-pkg-chips" role="group" aria-label="Travelers">
+                {TRAVELER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    className={`gd-pkg-chip ${
+                      !travelersCustomOpen && travelers === preset.value ? 'is-on' : ''
+                    }`.trim()}
+                    onClick={() => {
+                      setTravelersCustomOpen(false)
+                      onChange('travelers', preset.value)
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`gd-pkg-chip ${travelersCustomOpen ? 'is-on' : ''}`.trim()}
+                  onClick={openTravelersCustom}
+                  aria-label="Custom travelers"
+                >
+                  +
+                </button>
+              </div>
+              {travelersCustomOpen ? (
+                <label className="gd-pkg-search-custom">
+                  <span className="sr-only">Custom travelers</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={40}
+                    value={travelersDraft}
+                    onChange={(e) => {
+                      setTravelersDraft(e.target.value)
+                      const next = clampInt(e.target.value, 1, 40)
+                      if (next != null) onChange('travelers', String(next))
+                    }}
+                    onBlur={() => commitTravelers(travelersDraft)}
+                    aria-label="Custom travelers"
+                  />
+                  <em>pax</em>
+                </label>
+              ) : null}
+            </div>
 
-          <button type="submit" className="gd-pkg-search-go">
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Find trips
-          </button>
+            <button type="submit" className="gd-pkg-search-go">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              Find trips
+            </button>
+          </div>
         </form>
       </div>
 

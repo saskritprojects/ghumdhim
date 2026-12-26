@@ -74,7 +74,10 @@ export function LanguageProvider({ children }) {
         return defaultText !== undefined ? defaultText : key
       }
       if (!key) return defaultText || ''
-      const trimmed = String(key).trim()
+      const trimmed = String(key)
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/\s+/g, ' ')
+        .trim()
       if (TRANSLATIONS[trimmed]) return TRANSLATIONS[trimmed]
 
       // Lowercase lookup fallback
@@ -114,12 +117,14 @@ export function LanguageProvider({ children }) {
   const value = useMemo(
     () => ({
       language,
+      lang: language,
       isNepali,
       setLanguage,
       toggleLanguage,
       t,
       tNumber,
       tMoney,
+      toNepaliDigits: tNumber,
     }),
     [language, isNepali, setLanguage, toggleLanguage, t, tNumber, tMoney]
   )
@@ -137,12 +142,14 @@ export function useLanguage() {
     // Graceful fallback if used outside Provider
     return {
       language: 'en',
+      lang: 'en',
       isNepali: false,
       setLanguage: () => {},
       toggleLanguage: () => {},
       t: (k, d) => (d !== undefined ? d : k),
       tNumber: (n) => String(n ?? ''),
       tMoney: (v) => `NPR ${Number(v || 0).toLocaleString()}`,
+      toNepaliDigits: (n) => String(n ?? ''),
     }
   }
   return ctx

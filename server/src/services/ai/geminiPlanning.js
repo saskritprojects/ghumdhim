@@ -165,7 +165,10 @@ export async function enrichListingRecommendations(
 }
 
 export async function enrichItineraryDays(days, prefs = {}, retryCount = 0) {
-  if (!isGeminiConfigured() || !days?.length) {
+  if (!days?.length) {
+    return { days: days || [], provider: 'rules', model: null };
+  }
+  if (!isGeminiConfigured()) {
     return { days, provider: 'rules', model: null };
   }
 

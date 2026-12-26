@@ -13,6 +13,7 @@ import Package from '../models/Package.js';
 import Guide from '../models/Guide.js';
 import Festival from '../models/Festival.js';
 import User from '../models/User.js';
+import { syncCatalogRatings } from '../services/reviewStats.js';
 
 const MONGO_URI =
   process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/GhumDhim';
@@ -52,6 +53,8 @@ async function run() {
     console.log(`✓ Guides: ${await seedGuides()}`);
     console.log('✓ Users:', await seedUsers());
     console.log(`✓ Users total: ${await User.countDocuments()}`);
+    await syncCatalogRatings();
+    console.log('✓ Catalog ratings synced from real reviews');
 
     console.log('\nAll seed data is ready in MongoDB.');
     console.log('\nDemo logins (password in README):');

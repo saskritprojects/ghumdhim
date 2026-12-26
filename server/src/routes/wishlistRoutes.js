@@ -5,10 +5,14 @@ import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
 import Package from '../models/Package.js';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
+import {
+  applyLiveReviewStats,
+  withoutPackageReviews,
+} from '../services/reviewStats.js';
 
 const router = Router();
-router.use(requireAuth, loadUser, requireRole('tourist'));
+router.use(requireAuth, loadUser, requireRole('tourist'), blockWritesIfSuspended);
 
 function buildUrl(type, slug, itemId) {
   const key = slug || itemId;
@@ -47,6 +51,14 @@ async function hydrateItems(items) {
       detail = await Package.findById(item.itemId)
         .select('name slug image destination price rating duration')
         .lean();
+    }
+
+    if (detail) {
+      if (type === 'package') {
+        detail = withoutPackageReviews(detail);
+      } else if (['destination', 'hotel', 'guide', 'activity'].includes(type)) {
+        detail = await applyLiveReviewStats(detail, type);
+      }
     }
 
     const id = String(item._id);

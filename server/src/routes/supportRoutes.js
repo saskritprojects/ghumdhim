@@ -4,9 +4,15 @@ import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
 import {
+  sendTicketClosedEmail,
   sendTicketCreatedEmails,
   sendTicketReplyEmail,
 } from '../utils/mailer.js';
+import {
+  appendTicketClosedMessage,
+  attachmentDocs,
+  ticketLabel,
+} from '../utils/ticketHelpers.js';
 
 const router = Router();
 
@@ -31,15 +37,18 @@ function normalizePriority(value) {
   return TICKET_PRIORITIES.includes(raw) ? raw : 'medium';
 }
 
-function supportLinkForRole(role) {
-  if (role === 'activity') return '/provider/support';
+function supportLinkForRole(role, ticketId) {
   if (role === 'admin') return '/admin/support';
-  return `/${role || 'tourist'}/support`;
+  const base =
+    role === 'activity' ? '/provider/support' : `/${role || 'tourist'}/support`;
+  return ticketId ? `${base}/${ticketId}` : base;
 }
 
 function serializeTicket(ticket) {
   const plain = ticket?.toObject ? ticket.toObject() : ticket;
-  const replies = Array.isArray(plain.replies) ? [...plain.replies] : [];
+  const replies = Array.isArray(plain.replies)
+    ? plain.replies.map((reply) => ({ ...reply }))
+    : [];
   // Legacy tickets: surface old adminReply as a thread message if not already present.
   if (
     plain.adminReply &&
@@ -55,7 +64,42 @@ function serializeTicket(ticket) {
       createdAt: plain.updatedAt || plain.resolvedAt || plain.createdAt,
     });
   }
+  if (plain.attachments?.length) {
+    const firstUser = replies.find((reply) => reply.role === 'user');
+    if (firstUser && !(firstUser.attachments || []).length) {
+      firstUser.attachments = plain.attachments;
+    }
+  }
   return { ...plain, replies };
+}
+
+async function notifyTicketClosed(ticket, replyBody = '') {
+  const label = ticketLabel(ticket);
+  if (ticket.user) {
+    const owner = await User.findById(ticket.user).select('role').lean();
+    await Notification.notify(ticket.user, {
+      title: `Ticket closed: ${label}`,
+      message:
+        'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem.',
+      type: 'support',
+      link: supportLinkForRole(owner?.role, ticket._id),
+    });
+  }
+  if (ticket.guestEmail && ticket.accessToken) {
+    try {
+      await sendTicketClosedEmail({
+        name: ticket.guestName || 'there',
+        email: ticket.guestEmail,
+        subject: ticket.subject,
+        ticketNumber: ticket.ticketNumber,
+        accessToken: ticket.accessToken,
+        category: ticket.category,
+        replyBody,
+      });
+    } catch (mailErr) {
+      console.error('Ticket close email failed:', mailErr.message);
+    }
+  }
 }
 
 async function notifyAdmins(title, message, link = '/admin/support') {
@@ -77,7 +121,8 @@ router.get('/meta', (_req, res) => {
 
 router.post('/', requireAuth, loadUser, async (req, res) => {
   try {
-    const { subject, category, message, priority } = req.body;
+    const { subject, category, message, priority, attachments } = req.body;
+    const files = attachmentDocs(attachments);
     const errors = {};
     const cleanSubject = String(subject || '').trim();
     const cleanMessage = String(message || '').trim();
@@ -109,6 +154,7 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
       category: normalizeCategory(category),
       message: cleanMessage.slice(0, 4000),
       priority: normalizePriority(priority),
+      attachments: files,
       lastActivityAt: now,
       replies: [
         {
@@ -117,6 +163,7 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
           authorEmail: guestEmail,
           role: 'user',
           body: cleanMessage.slice(0, 4000),
+          attachments: files,
           createdAt: now,
         },
       ],
@@ -132,6 +179,7 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
           ticketNumber: ticket.ticketNumber,
           accessToken: ticket.accessToken,
           message: ticket.message,
+          attachments: ticket.attachments,
         });
       } catch (mailErr) {
         console.error('Logged-in ticket create email failed:', mailErr.message);
@@ -140,7 +188,7 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
 
     await notifyAdmins(
       'New support ticket',
-      `${req.user.name}: ${ticket.ticketNumber} — ${ticket.subject}`
+      `${req.user.name}: ${ticketLabel(ticket)}`
     );
 
     res.status(201).json({
@@ -212,6 +260,7 @@ router.post('/:id/replies', requireAuth, loadUser, async (req, res) => {
       return res.status(400).json({ message: 'Reply is too short' });
     }
 
+    const wasClosed = ticket.status === 'closed';
     const role = isAdmin ? 'admin' : 'user';
     ticket.replies.push({
       author: req.user._id,
@@ -227,6 +276,9 @@ router.post('/:id/replies', requireAuth, loadUser, async (req, res) => {
       if (['resolved', 'closed'].includes(ticket.status)) {
         ticket.resolvedAt = new Date();
       }
+      if (ticket.status === 'closed' && !wasClosed) {
+        appendTicketClosedMessage(ticket, req.user);
+      }
     } else if (ticket.status === 'resolved') {
       ticket.status = 'open';
       ticket.resolvedAt = null;
@@ -241,34 +293,39 @@ router.post('/:id/replies', requireAuth, loadUser, async (req, res) => {
     await ticket.save();
 
     if (isAdmin) {
-      if (ticket.user) {
-        const owner = await User.findById(ticket.user).select('role').lean();
-        await Notification.notify(ticket.user, {
-          title: `Reply on ${ticket.ticketNumber || 'your ticket'}`,
-          message: `Support replied to “${ticket.subject}”`,
-          type: 'support',
-          link: supportLinkForRole(owner?.role),
-        });
-      }
-      if (ticket.guestEmail && ticket.accessToken) {
-        try {
-          await sendTicketReplyEmail({
-            name: ticket.guestName || 'there',
-            email: ticket.guestEmail,
-            subject: ticket.subject,
-            ticketNumber: ticket.ticketNumber,
-            accessToken: ticket.accessToken,
-            replyBody: body.slice(0, 4000),
-            status: ticket.status,
+      if (ticket.status === 'closed' && !wasClosed) {
+        await notifyTicketClosed(ticket, body.slice(0, 4000));
+      } else {
+        if (ticket.user) {
+          const owner = await User.findById(ticket.user).select('role').lean();
+          await Notification.notify(ticket.user, {
+            title: `Reply on ${ticketLabel(ticket)}`,
+            message: `Support replied to “${ticket.subject}”`,
+            type: 'support',
+            link: supportLinkForRole(owner?.role, ticket._id),
           });
-        } catch (mailErr) {
-          console.error('Ticket reply email failed:', mailErr.message);
+        }
+        if (ticket.guestEmail && ticket.accessToken) {
+          try {
+            await sendTicketReplyEmail({
+              name: ticket.guestName || 'there',
+              email: ticket.guestEmail,
+              subject: ticket.subject,
+              ticketNumber: ticket.ticketNumber,
+              accessToken: ticket.accessToken,
+              replyBody: body.slice(0, 4000),
+              status: ticket.status,
+              category: ticket.category,
+            });
+          } catch (mailErr) {
+            console.error('Ticket reply email failed:', mailErr.message);
+          }
         }
       }
     } else {
       await notifyAdmins(
         'Ticket reply',
-        `${req.user.name} replied on ${ticket.ticketNumber || ticket.subject}`
+        `${req.user.name} replied on ${ticketLabel(ticket)}`
       );
     }
 
@@ -310,6 +367,7 @@ router.patch(
     try {
       const ticket = await SupportTicket.findById(req.params.id);
       if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
+      const wasClosed = ticket.status === 'closed';
       const { status, adminReply, priority } = req.body;
       if (status) ticket.status = status;
       if (priority) ticket.priority = priority;
@@ -330,37 +388,52 @@ router.patch(
       if (status === 'resolved' || status === 'closed') {
         ticket.resolvedAt = new Date();
       }
+      const justClosed = ticket.status === 'closed' && !wasClosed;
+      if (justClosed) {
+        appendTicketClosedMessage(ticket, req.user);
+        if (!ticket.accessToken) {
+          ticket.accessToken = SupportTicket.createAccessToken();
+        }
+      }
       if (replyBody && !ticket.accessToken) {
         ticket.accessToken = SupportTicket.createAccessToken();
       }
       await ticket.save();
 
-      if (ticket.user) {
-        const owner = await User.findById(ticket.user).select('role').lean();
-        await Notification.notify(ticket.user, {
-          title: 'Support ticket update',
-          message: `Your ticket ${ticket.ticketNumber || ''} “${ticket.subject}” is now ${ticket.status}.`,
-          type: 'support',
-          link: supportLinkForRole(owner?.role),
-        });
-      }
-      if (replyBody && ticket.guestEmail && ticket.accessToken) {
-        try {
-          await sendTicketReplyEmail({
-            name: ticket.guestName || 'there',
-            email: ticket.guestEmail,
-            subject: ticket.subject,
-            ticketNumber: ticket.ticketNumber,
-            accessToken: ticket.accessToken,
-            replyBody,
-            status: ticket.status,
+      if (justClosed) {
+        await notifyTicketClosed(ticket, replyBody);
+      } else {
+        if (ticket.user) {
+          const owner = await User.findById(ticket.user).select('role').lean();
+          await Notification.notify(ticket.user, {
+            title: `Support ticket update: ${ticketLabel(ticket)}`,
+            message: `Your ticket ${ticketLabel(ticket)} is now ${ticket.status}.`,
+            type: 'support',
+            link: supportLinkForRole(owner?.role, ticket._id),
           });
-        } catch (mailErr) {
-          console.error('Ticket reply email failed:', mailErr.message);
+        }
+        if (replyBody && ticket.guestEmail && ticket.accessToken) {
+          try {
+            await sendTicketReplyEmail({
+              name: ticket.guestName || 'there',
+              email: ticket.guestEmail,
+              subject: ticket.subject,
+              ticketNumber: ticket.ticketNumber,
+              accessToken: ticket.accessToken,
+              replyBody,
+              status: ticket.status,
+              category: ticket.category,
+            });
+          } catch (mailErr) {
+            console.error('Ticket reply email failed:', mailErr.message);
+          }
         }
       }
 
-      res.json({ message: 'Ticket updated', ticket: serializeTicket(ticket) });
+      res.json({
+        message: justClosed ? 'Ticket closed' : 'Ticket updated',
+        ticket: serializeTicket(ticket),
+      });
     } catch {
       res.status(500).json({ message: 'Could not update ticket' });
     }

@@ -128,13 +128,13 @@ class DestinationWeightedScorer:
         self.weights = weights or WeightedScoringWeights()
 
     def score(self, destination: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, Any]:
-        days = max(1, int(prefs.get("days") or 3))
+        days = int(prefs.get("days") or 0)
         budget = float(prefs.get("budget") or 0)
         month = str(prefs.get("month") or "").strip()
         interests = prefs.get("interests") or []
         travel_style = prefs.get("travelStyle") or ""
 
-        estimated_daily = float(destination.get("estimatedDailyBudget") or 5000)
+        estimated_daily = float(destination.get("estimatedDailyBudget") or 0)
         style_factor = style_budget_factor(travel_style)
         trip_cost_est = estimated_daily * days * style_factor
 
@@ -158,8 +158,8 @@ class DestinationWeightedScorer:
         season = season_fit_score(destination.get("bestMonths") or [], month)
 
         # Feature 4: quality (rating + review volume)
-        rating = float(destination.get("rating") or 4.7)
-        review_count = float(destination.get("reviewCount") or 120)
+        rating = float(destination.get("rating") or 0)
+        review_count = float(destination.get("reviewCount") or 0)
         rating_norm = _normalize_0_1(rating, 0.0, 5.0)
         quality = 0.7 * rating_norm + 0.3 * _normalize_0_1(np.log1p(review_count), 0.0, np.log1p(5000))
 
@@ -283,9 +283,9 @@ class HotelWeightedScorer:
         destination_pref = _norm_str(prefs.get("destination") or prefs.get("hotelDestination") or "")
 
         price_per_night = float(hotel.get("pricePerNight") or 0)
-        rating = float(hotel.get("rating") or 4.0)
-        review_count = float(hotel.get("reviewCount") or 100)
-        stars = float(hotel.get("stars") or 3)
+        rating = float(hotel.get("rating") or 0)
+        review_count = float(hotel.get("reviewCount") or 0)
+        stars = float(hotel.get("stars") or 0)
 
         # Quality
         rating_norm = _normalize_0_1(rating, 0.0, 5.0)
@@ -412,8 +412,8 @@ class GuideWeightedScorer:
         else:
             price_score = 0.55
 
-        rating = float(guide.get("rating") or 4.0)
-        review_count = float(guide.get("reviewCount") or 100)
+        rating = float(guide.get("rating") or 0)
+        review_count = float(guide.get("reviewCount") or 0)
         rating_norm = _normalize_0_1(rating, 0.0, 5.0)
         quality = 0.7 * rating_norm + 0.3 * _normalize_0_1(np.log1p(review_count), 0.0, np.log1p(5000))
 
@@ -515,8 +515,8 @@ class ActivityWeightedScorer:
         else:
             price_fit = 0.55
 
-        rating = float(activity.get("rating") or 4.0)
-        review_count = float(activity.get("reviewCount") or 100)
+        rating = float(activity.get("rating") or 0)
+        review_count = float(activity.get("reviewCount") or 0)
         rating_norm = _normalize_0_1(rating, 0.0, 5.0)
         quality = 0.7 * rating_norm + 0.3 * _normalize_0_1(np.log1p(review_count), 0.0, np.log1p(5000))
 

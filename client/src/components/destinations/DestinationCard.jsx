@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Heart, MapPin, Mountain, CalendarDays } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../../utils/wishlist'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 const FALLBACK_DESTINATION_IMAGE =
   'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80'
@@ -21,7 +22,12 @@ const categoryStyles = {
 export default function DestinationCard({ place }) {
   const { token, isAuthenticated, user } = useAuth()
   const toast = useToast()
-  const [imgSrc, setImgSrc] = useState(place.image || FALLBACK_DESTINATION_IMAGE)
+  const resolvedImage = resolveMediaUrl(place.image) || FALLBACK_DESTINATION_IMAGE
+  const [imgSrc, setImgSrc] = useState(resolvedImage)
+
+  useEffect(() => {
+    setImgSrc(resolveMediaUrl(place.image) || FALLBACK_DESTINATION_IMAGE)
+  }, [place.image])
   const showWishlist = canUseWishlist(user?.role)
   const badge =
     place.category?.charAt(0).toUpperCase() + place.category?.slice(1) || 'Place'

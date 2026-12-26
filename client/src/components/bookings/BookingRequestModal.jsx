@@ -14,6 +14,11 @@ import { OfferFlag } from '../hotels/OfferPrice'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import StayDateCalendar, {
+  blockedStayKeys,
+  rangeHitsBlocked,
+  toStayDayKey,
+} from './StayDateCalendar'
 
 function defaultDates() {
   const start = new Date()
@@ -62,6 +67,7 @@ export default function BookingRequestModal({
     roomId: rooms[0]?._id || '',
   })
   const [loading, setLoading] = useState(false)
+  const [datePicker, setDatePicker] = useState('')
 
   useEffect(() => {
     if (!open) return undefined
@@ -73,6 +79,7 @@ export default function BookingRequestModal({
       notes: '',
       roomId: initialRoomId || hotel?.rooms?.[0]?._id || '',
     })
+    setDatePicker('')
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.()
     }
@@ -88,6 +95,17 @@ export default function BookingRequestModal({
   const selectedRoom = useMemo(
     () => rooms.find((r) => String(r._id) === String(form.roomId)),
     [rooms, form.roomId]
+  )
+
+  const blockedDates = useMemo(
+    () => blockedStayKeys(selectedRoom?.blockedDates || []),
+    [selectedRoom]
+  )
+
+  const stayBlocked = rangeHitsBlocked(
+    form.startDate,
+    form.endDate,
+    blockedDates
   )
 
   const nightPrice = Number(
@@ -133,6 +151,10 @@ export default function BookingRequestModal({
       toast.error('Check-out must be after check-in')
       return
     }
+    if (stayBlocked || blockedDates.has(toStayDayKey(form.startDate))) {
+      toast.error('This room is blocked on the selected dates')
+      return
+    }
 
     setLoading(true)
     try {
@@ -167,7 +189,7 @@ export default function BookingRequestModal({
   }
 
   const fieldClass =
-    'h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12px] text-ink outline-none transition focus:border-brand'
+    'h-9 w-full rounded-lg border border-line bg-panel px-2.5 text-[12px] text-ink outline-none transition focus:border-brand'
 
   return (
     <div
@@ -183,9 +205,9 @@ export default function BookingRequestModal({
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-line bg-[#f7f6f3] shadow-[0_20px_56px_-28px_rgba(15,26,40,0.55)] sm:rounded-xl">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-line bg-bg shadow-[0_20px_56px_-28px_rgba(15,26,40,0.55)] sm:rounded-xl">
         {/* Header */}
-        <div className="shrink-0 border-b border-line bg-white px-3.5 py-2.5">
+        <div className="shrink-0 border-b border-line bg-panel px-3.5 py-2.5">
           <div className="flex items-center gap-2.5">
             {hotel.image ? (
               <img
@@ -215,7 +237,7 @@ export default function BookingRequestModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f3f1ec] text-muted transition hover:bg-line hover:text-ink"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition hover:bg-line hover:text-ink"
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" />
@@ -226,7 +248,7 @@ export default function BookingRequestModal({
         {/* Body */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
           {!isAuthenticated ? (
-            <div className="rounded-xl border border-line bg-white p-3.5">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
               <p className="text-[13px] font-semibold text-ink">Sign in to book</p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Log in as a tourist to send a booking request for this stay.
@@ -236,7 +258,7 @@ export default function BookingRequestModal({
               </Button>
             </div>
           ) : user?.role !== 'tourist' ? (
-            <div className="rounded-xl border border-line bg-white p-3.5">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
               <p className="text-[13px] font-semibold text-ink">
                 Tourist account required
               </p>
@@ -273,7 +295,7 @@ export default function BookingRequestModal({
                           onClick={() =>
                             setForm((p) => ({ ...p, roomId: room._id }))
                           }
-                          className={`relative flex min-h-[4.75rem] flex-col rounded-xl border bg-white p-2.5 text-left transition ${
+                          className={`relative flex min-h-[4.75rem] flex-col rounded-xl border bg-panel p-2.5 text-left transition ${
                             selected
                               ? 'border-brand ring-1 ring-brand/25'
                               : 'border-line hover:border-brand/40'
@@ -283,7 +305,7 @@ export default function BookingRequestModal({
                             className={`absolute right-2 top-2 inline-flex h-4 w-4 items-center justify-center rounded-full border ${
                               selected
                                 ? 'border-brand bg-brand text-white'
-                                : 'border-line bg-white text-transparent'
+                                : 'border-line bg-panel text-transparent'
                             }`}
                           >
                             <Check className="h-2.5 w-2.5" strokeWidth={3} />
@@ -332,7 +354,7 @@ export default function BookingRequestModal({
                 </section>
               ) : null}
 
-              <section className="rounded-xl border border-line bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
                   Dates & guests
                 </h3>
@@ -342,34 +364,84 @@ export default function BookingRequestModal({
                       <CalendarDays className="h-3 w-3 text-brand" />
                       Check-in
                     </span>
-                    <input
-                      type="date"
-                      required
-                      value={form.startDate}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, startDate: e.target.value }))
+                    <button
+                      type="button"
+                      className={`${fieldClass} text-left`}
+                      onClick={() =>
+                        setDatePicker((cur) => (cur === 'in' ? '' : 'in'))
                       }
-                      className={fieldClass}
-                    />
+                    >
+                      {form.startDate || 'Select check-in'}
+                    </button>
                   </label>
                   <label className="flex flex-col gap-1">
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted">
                       <CalendarDays className="h-3 w-3 text-brand" />
                       Check-out
                     </span>
-                    <input
-                      type="date"
-                      required
-                      value={form.endDate}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, endDate: e.target.value }))
+                    <button
+                      type="button"
+                      className={`${fieldClass} text-left`}
+                      onClick={() =>
+                        setDatePicker((cur) => (cur === 'out' ? '' : 'out'))
                       }
-                      className={fieldClass}
-                    />
+                    >
+                      {form.endDate || 'Select check-out'}
+                    </button>
                   </label>
                 </div>
+                {datePicker === 'in' ? (
+                  <StayDateCalendar
+                    value={form.startDate}
+                    minDate={new Date()}
+                    blockedDates={blockedDates}
+                    disableBlocked
+                    onChange={(next) => {
+                      setForm((p) => {
+                        const endDate =
+                          p.endDate && p.endDate > next
+                            ? p.endDate
+                            : (() => {
+                                const d = new Date(`${next}T00:00:00`)
+                                d.setDate(d.getDate() + 1)
+                                return toStayDayKey(d)
+                              })()
+                        return { ...p, startDate: next, endDate }
+                      })
+                      setDatePicker('out')
+                    }}
+                  />
+                ) : null}
+                {datePicker === 'out' ? (
+                  <StayDateCalendar
+                    value={form.endDate}
+                    minDate={
+                      form.startDate
+                        ? (() => {
+                            const d = new Date(`${form.startDate}T00:00:00`)
+                            d.setDate(d.getDate() + 1)
+                            return d
+                          })()
+                        : new Date()
+                    }
+                    blockedDates={blockedDates}
+                    disableBlocked={false}
+                    isDateDisabled={(key) =>
+                      rangeHitsBlocked(form.startDate, key, blockedDates)
+                    }
+                    onChange={(next) => {
+                      setForm((p) => ({ ...p, endDate: next }))
+                      setDatePicker('')
+                    }}
+                  />
+                ) : null}
+                {stayBlocked ? (
+                  <p className="gd-staycal-warn">
+                    This room is blocked on the selected dates
+                  </p>
+                ) : null}
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-[#fafaf8] px-2.5 py-1.5">
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-2.5 py-1.5">
                   <div>
                     <p className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink">
                       <Users className="h-3 w-3 text-brand" />
@@ -382,7 +454,7 @@ export default function BookingRequestModal({
                       type="button"
                       aria-label="Fewer guests"
                       onClick={() => adjustGuests(-1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-ink transition hover:border-brand hover:text-brand"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
@@ -393,7 +465,7 @@ export default function BookingRequestModal({
                       type="button"
                       aria-label="More guests"
                       onClick={() => adjustGuests(1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-ink transition hover:border-brand hover:text-brand"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -401,7 +473,7 @@ export default function BookingRequestModal({
                 </div>
               </section>
 
-              <section className="rounded-xl border border-line bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <label className="flex flex-col gap-1">
                   <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
                     Notes
@@ -416,7 +488,7 @@ export default function BookingRequestModal({
                       setForm((p) => ({ ...p, notes: e.target.value }))
                     }
                     placeholder="Arrival time, special requests…"
-                    className="min-h-[52px] w-full resize-none rounded-lg border border-line bg-white px-2.5 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
+                    className="min-h-[52px] w-full resize-none rounded-lg border border-line bg-panel px-2.5 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
                   />
                 </label>
               </section>
@@ -426,7 +498,7 @@ export default function BookingRequestModal({
 
         {/* Footer */}
         {canBook ? (
-          <div className="shrink-0 border-t border-line bg-white px-3.5 py-2.5">
+          <div className="shrink-0 border-t border-line bg-panel px-3.5 py-2.5">
             <div className="mb-2 flex items-end justify-between gap-2">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -460,7 +532,11 @@ export default function BookingRequestModal({
               type="submit"
               form="hotel-booking-form"
               className="h-9 w-full text-[13px]"
-              disabled={loading || (rooms.length > 0 && !form.roomId)}
+              disabled={
+                loading ||
+                (rooms.length > 0 && !form.roomId) ||
+                stayBlocked
+              }
             >
               {loading ? 'Sending…' : 'Send booking request'}
             </Button>

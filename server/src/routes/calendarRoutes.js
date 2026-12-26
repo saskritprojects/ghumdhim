@@ -10,6 +10,7 @@ import {
   JSON_YEAR_MIN,
   JSON_YEAR_MAX,
 } from '../services/nepaliCalendar.js';
+import { getUpcomingHolidays } from '../services/upcomingHolidays.js';
 
 const router = Router();
 
@@ -57,6 +58,16 @@ router.get('/day', async (req, res) => {
       return res.status(400).json({ message: 'year, month and day required' });
     }
     const data = await getBsDay({ year, month, day });
+    res.json(data);
+  } catch (err) {
+    handle(err, res);
+  }
+});
+
+router.get('/upcoming', async (req, res) => {
+  try {
+    const limit = Number(req.query.limit) || 6;
+    const data = await getUpcomingHolidays({ limit });
     res.json(data);
   } catch (err) {
     handle(err, res);

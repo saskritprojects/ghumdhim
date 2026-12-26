@@ -101,7 +101,7 @@ INTEREST_TO_ACT = {
 
 def hotel_features(h: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, float]:
     budget = float(prefs.get("budget") or 0)
-    days = max(1, int(prefs.get("days") or 3))
+    days = int(prefs.get("days") or 0)
     price = float(h.get("pricePerNight") or 0)
     style = _norm(prefs.get("travelStyle") or "balanced")
     style_f = _style_factor(style)
@@ -109,8 +109,10 @@ def hotel_features(h: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, float]
     if budget > 0 and price > 0:
         share = (price * days * style_f) / budget
         price_fit = float(np.clip(1.2 - share, 0, 1))
-    stars = float(h.get("stars") or 3)
-    if style == "luxury":
+    stars = float(h.get("stars") or 0)
+    if not (stars > 0):
+        style_fit = 0.5
+    elif style == "luxury":
         style_fit = 1.0 if stars >= 4 else 0.3
     elif style in {"budget", "backpacker"}:
         style_fit = 1.0 if stars <= 3 else 0.4
@@ -138,7 +140,7 @@ def guide_features(g: Dict[str, Any], prefs: Dict[str, Any]) -> Dict[str, float]
                 hits += 1
         interest_fit = hits / len(interests)
     budget = float(prefs.get("budget") or 0)
-    days = max(1, int(prefs.get("days") or 3))
+    days = int(prefs.get("days") or 0)
     rate = float(g.get("dailyRate") or 0)
     budget_fit = 0.55
     if budget > 0 and rate > 0:

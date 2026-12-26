@@ -164,7 +164,7 @@ export default function MyTripsPage() {
               className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
                 filter === f.id
                   ? 'bg-ink text-white'
-                  : 'border border-line bg-white text-muted hover:text-ink'
+                  : 'border border-line bg-panel text-muted hover:text-ink'
               }`}
             >
               {f.label}
@@ -181,7 +181,7 @@ export default function MyTripsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search trips"
-            className="h-10 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-[13px] outline-none focus:border-brand"
+            className="h-10 w-full rounded-xl border border-line bg-panel pl-9 pr-3 text-[13px] outline-none focus:border-brand"
           />
         </label>
       </div>
@@ -191,7 +191,7 @@ export default function MyTripsPage() {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-40 animate-pulse rounded-2xl border border-line bg-white"
+              className="h-40 animate-pulse rounded-2xl border border-line bg-panel"
             />
           ))}
         </div>
@@ -214,8 +214,8 @@ export default function MyTripsPage() {
             const isDraft = String(status).toLowerCase() === 'draft'
             return (
               <li key={id}>
-                <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition hover:border-brand/35">
-                  <div className="relative h-32 bg-[#e8eee9]">
+                <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-brand/35">
+                  <div className="relative h-32 bg-surface">
                     {image ? (
                       <img
                         src={image}

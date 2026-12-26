@@ -28,14 +28,15 @@ export default function PackageGrid({
 
         <div className="gd-pkg-controls">
           <label className="gd-pkg-budget">
-            Budget ≤ NPR {Number(maxPrice).toLocaleString()}
+            {maxPrice
+              ? `Budget ≤ NPR ${Number(maxPrice).toLocaleString()}`
+              : 'Any budget'}
             <input
-              type="range"
-              min={1000}
-              max={150000}
-              step={1000}
+              type="number"
+              min={0}
+              placeholder="Max NPR"
               value={maxPrice}
-              onChange={(e) => onPriceChange(1000, Number(e.target.value))}
+              onChange={(e) => onPriceChange('', e.target.value)}
               aria-label="Maximum budget per person"
             />
           </label>
@@ -65,7 +66,7 @@ export default function PackageGrid({
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-[240px] animate-pulse border border-[var(--pkg-line)] bg-white"
+              className="h-[240px] animate-pulse border border-[var(--pkg-line)] bg-panel"
             />
           ))}
         </div>

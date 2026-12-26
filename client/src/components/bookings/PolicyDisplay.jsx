@@ -5,7 +5,7 @@ export default function PolicyDisplay({ policy, title = 'Cancellation policy' })
       <div className="rounded-gd-lg border border-line bg-surface/60 p-gd-4">
         <h3 className="gd-h4 text-ink">{title}</h3>
         <p className="gd-caption mt-2 text-muted">
-          Standard cancellation rules apply. Contact the provider for details.
+          This listing has not published a cancellation policy yet.
         </p>
       </div>
     )
@@ -31,8 +31,10 @@ export default function PolicyDisplay({ policy, title = 'Cancellation policy' })
         ) : null}
         {rules.map((r, i) => (
           <li key={i}>
-            {r.hoursBefore != null ? `${r.hoursBefore}h before` : 'Partial'}:{' '}
-            {r.refundPercent ?? r.percent ?? 0}% refund
+            {r.hoursBeforeStart != null || r.hoursBefore != null
+              ? `${r.hoursBeforeStart ?? r.hoursBefore}h before`
+              : 'Partial'}
+            : {r.refundPercent ?? r.percent ?? 0}% refund
           </li>
         ))}
         {p.notes ? <li>{p.notes}</li> : null}

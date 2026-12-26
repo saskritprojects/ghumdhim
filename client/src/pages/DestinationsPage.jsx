@@ -61,7 +61,9 @@ export default function DestinationsPage() {
       if (maxBudget) params.set('maxBudget', maxBudget)
       if (month) params.set('month', month)
 
-      const res = await fetch(resolveApiUrl(`/api/destinations?${params.toString()}`))
+      const res = await fetch(resolveApiUrl(`/api/destinations?${params.toString()}`), {
+        cache: 'no-store',
+      })
       if (!res.ok) throw new Error('Failed to load destinations')
       const json = await res.json()
       setData({

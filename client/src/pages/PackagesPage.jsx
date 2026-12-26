@@ -27,9 +27,9 @@ export default function PackagesPage() {
     const tripType = searchParams.get('tripType')
     return tripType ? [tripType] : []
   })
-  const [minPrice, setMinPrice] = useState(1000)
+  const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState(
-    Number(searchParams.get('maxPrice')) || 150000
+    searchParams.get('maxPrice') || ''
   )
   const [sort, setSort] = useState('recommended')
   const [page, setPage] = useState(
@@ -50,10 +50,10 @@ export default function PackagesPage() {
         page: String(page),
         limit: '8',
         sort,
-        minPrice: String(minPrice),
-        maxPrice: String(maxPrice),
         travelers: search.travelers,
       })
+      if (minPrice !== '' && minPrice != null) params.set('minPrice', String(minPrice))
+      if (maxPrice !== '' && maxPrice != null) params.set('maxPrice', String(maxPrice))
 
       const q = search.destination.trim()
       if (selectedDestinations.length) {
@@ -117,7 +117,7 @@ export default function PackagesPage() {
       setSearch((prev) => ({ ...prev, travelers }))
     }
     if (priceCap && !Number.isNaN(Number(priceCap))) {
-      setMaxPrice(Number(priceCap))
+      setMaxPrice(priceCap)
     }
     setPage(1)
   }, [searchParams])

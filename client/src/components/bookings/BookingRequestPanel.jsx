@@ -40,7 +40,7 @@ export default function BookingRequestPanel({
 
   if (!isAuthenticated) {
     return (
-      <div className="rounded-gd-xl border border-line bg-white p-gd-5 shadow-gd-card">
+      <div className="rounded-gd-xl border border-line bg-panel p-gd-5 shadow-gd-card">
         <h3 className="gd-h4 text-ink">{title}</h3>
         <p className="gd-body-sm mt-2 text-muted">
           Log in as a tourist to request a booking.
@@ -54,7 +54,7 @@ export default function BookingRequestPanel({
 
   if (user?.role !== 'tourist') {
     return (
-      <div className="rounded-gd-xl border border-line bg-white p-gd-5 shadow-gd-card">
+      <div className="rounded-gd-xl border border-line bg-panel p-gd-5 shadow-gd-card">
         <h3 className="gd-h4 text-ink">{title}</h3>
         <p className="gd-body-sm mt-2 text-muted">
           Booking requests are available on tourist accounts.
@@ -169,7 +169,7 @@ export default function BookingRequestPanel({
   const busy = loading || checking
 
   return (
-    <div className="rounded-gd-xl border border-line bg-white p-gd-5 shadow-gd-card">
+    <div className="rounded-gd-xl border border-line bg-panel p-gd-5 shadow-gd-card">
       <h3 className="gd-h4 text-ink">{title}</h3>
       {priceLabel ? (
         <p className="gd-caption mt-1 text-muted">{priceLabel}</p>

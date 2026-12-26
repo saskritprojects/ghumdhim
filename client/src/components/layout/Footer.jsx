@@ -5,7 +5,8 @@ import BrandWordmark from '../BrandWordmark'
 import Container from '../ui/Container'
 import LanguageSwitcher from '../ui/LanguageSwitcher'
 import { useLanguage } from '../../context/LanguageContext'
-import { BRAND_CONTACT } from '../../constants/brandContact'
+import { BRAND_CONTACT, brandMailto, brandTel } from '../../constants/brandContact'
+import BrandSocialLinks from '../ui/BrandSocialLinks'
 
 const columns = [
   {
@@ -51,7 +52,7 @@ export default function Footer() {
               <img
                 src={logo}
                 alt=""
-                className="h-8 w-8 rounded-full bg-white object-cover"
+                className="h-8 w-8 rounded-full bg-panel object-cover"
               />
               <div>
                 <BrandWordmark size="sm" />
@@ -64,18 +65,27 @@ export default function Footer() {
               {t('Smart Nepal travel companion for destinations, stays, guides and activities.', 'Smart Nepal travel companion for destinations, stays, guides and activities.')}
             </p>
             <div className="mt-gd-3 space-y-1 text-[13px] text-white/70">
-              <p className="flex items-center gap-1.5">
+              <a
+                href={brandMailto()}
+                className="flex items-center gap-1.5 transition hover:text-white"
+              >
                 <Mail className="h-3.5 w-3.5 shrink-0 text-brand" />
                 {BRAND_CONTACT.email}
-              </p>
-              <p className="flex items-center gap-1.5">
+              </a>
+              {BRAND_CONTACT.phoneDisplay ? (
+              <a
+                href={brandTel()}
+                className="flex items-center gap-1.5 transition hover:text-white"
+              >
                 <Phone className="h-3.5 w-3.5 shrink-0 text-brand" />
                 {BRAND_CONTACT.phoneDisplay}
-              </p>
+              </a>
+              ) : null}
               <p className="flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" />
                 {BRAND_CONTACT.addressLine}
               </p>
+              <BrandSocialLinks variant="footer" />
             </div>
           </div>
 

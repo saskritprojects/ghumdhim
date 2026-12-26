@@ -1,11 +1,17 @@
 /** Single source for public contact details shown across the site. */
 export const BRAND_CONTACT = {
-  email: 'tajabazzar@gmail.com',
-  phoneDisplay: '+977-9800000000',
-  phoneTel: '+9779800000000',
-  whatsappDigits: '9779800000000',
+  email: 'hello@ghumdhim.com',
+  phoneDisplay: '021-012345',
+  phoneTel: '021012345',
+  whatsappDigits: '',
   addressLine: 'Kathmandu, Nepal',
   companyName: 'GhumDhim',
+  facebookUrl: 'https://www.facebook.com/ghumdhim',
+  instagramUrl: 'https://www.instagram.com/ghumdhim',
+}
+
+export function hasBrandPhone() {
+  return Boolean(String(BRAND_CONTACT.phoneDisplay || '').trim())
 }
 
 export function brandMailto() {

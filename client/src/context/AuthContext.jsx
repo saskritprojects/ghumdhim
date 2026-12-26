@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { resolveApiUrl } from '../utils/api'
@@ -66,6 +67,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => readStoredAuth().token)
   const [user, setUser] = useState(() => readStoredAuth().user)
   const [loading, setLoading] = useState(Boolean(readStoredAuth().token))
+  const authEpoch = useRef(0)
 
   const persist = useCallback((nextToken, nextUser, remember = true) => {
     setToken(nextToken)
@@ -246,8 +248,24 @@ export function AuthProvider({ children }) {
   )
 
   const logout = useCallback(() => {
+    authEpoch.current += 1
     persist(null, null)
+    setLoading(false)
   }, [persist])
+
+  const refreshUser = useCallback(async () => {
+    if (!token) return null
+    const res = await fetch(resolveApiUrl('/api/auth/me'), {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const data = await readJsonResponse(res, 'Could not refresh account')
+    if (!res.ok) return null
+    if (data.user) {
+      const remember = Boolean(localStorage.getItem(STORAGE_KEY))
+      persist(token, data.user, remember)
+    }
+    return data.user || null
+  }, [token, persist])
 
   const updateProfile = useCallback(
     async (payload) => {
@@ -276,6 +294,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false
+    const epoch = authEpoch.current
 
     async function hydrate() {
       if (!token) {
@@ -288,6 +307,8 @@ export function AuthProvider({ children }) {
           headers: { Authorization: `Bearer ${token}` },
         })
         const data = await readJsonResponse(res, 'Session expired')
+        if (cancelled || epoch !== authEpoch.current) return
+        if (!readStoredAuth().token) return
         if (!res.ok) {
           // Only clear the session for real auth failures, not proxy blips.
           if (res.status === 401 || res.status === 403) {
@@ -295,14 +316,14 @@ export function AuthProvider({ children }) {
           }
           return
         }
-        if (!cancelled && data.user) {
+        if (data.user) {
           const remember = Boolean(localStorage.getItem(STORAGE_KEY))
           persist(token, data.user, remember)
         }
       } catch {
-        if (!cancelled) persist(null, null)
+        if (!cancelled && epoch === authEpoch.current) persist(null, null)
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!cancelled && epoch === authEpoch.current) setLoading(false)
       }
     }
 
@@ -328,6 +349,7 @@ export function AuthProvider({ children }) {
       forgotPassword,
       resetPassword,
       updateProfile,
+      refreshUser,
       logout,
     }),
     [
@@ -344,6 +366,7 @@ export function AuthProvider({ children }) {
       forgotPassword,
       resetPassword,
       updateProfile,
+      refreshUser,
       logout,
     ]
   )

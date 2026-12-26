@@ -38,7 +38,7 @@ export default function CookieConsent() {
       aria-label="Cookie consent"
       className="fixed inset-x-0 bottom-0 z-[100] p-gd-4 sm:p-gd-6"
     >
-      <div className="mx-auto flex max-w-4xl flex-col gap-gd-4 rounded-gd-xl border border-line bg-white p-gd-5 shadow-gd-search sm:flex-row sm:items-center sm:p-gd-6">
+      <div className="mx-auto flex max-w-4xl flex-col gap-gd-4 rounded-gd-xl border border-line bg-panel p-gd-5 shadow-gd-search sm:flex-row sm:items-center sm:p-gd-6">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
           <Cookie className="h-5 w-5" />
         </span>

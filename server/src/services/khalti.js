@@ -83,6 +83,53 @@ export function normalizeCustomerInfo(user = {}) {
   };
 }
 
+function isKhaltiNetworkError(error) {
+  const code = String(error?.cause?.code || error?.code || error?.name || '');
+  return (
+    error?.message === 'fetch failed' ||
+    [
+      'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_CONNECT',
+      'UND_ERR_HEADERS_TIMEOUT',
+      'UND_ERR_BODY_TIMEOUT',
+      'UND_ERR_SOCKET',
+      'ENOTFOUND',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EAI_AGAIN',
+      'TimeoutError',
+      'AbortError',
+    ].includes(code)
+  );
+}
+
+export function khaltiUnreachableError(error) {
+  const { mode, baseUrl } = getKhaltiConfig();
+  let host = 'Khalti';
+  try {
+    host = new URL(baseUrl).host;
+  } catch {
+    // Keep the generic host label if the configured URL is invalid.
+  }
+  const err = new Error(
+    mode === 'sandbox'
+      ? `Could not reach Khalti sandbox (${host}). The sandbox servers are not accepting connections from this network. Try again later.`
+      : `Could not reach Khalti (${host}). Check the network connection and try again.`
+  );
+  err.status = 503;
+  err.cause = error;
+  return err;
+}
+
+async function khaltiFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    if (isKhaltiNetworkError(error)) throw khaltiUnreachableError(error);
+    throw error;
+  }
+}
+
 async function khaltiRequest(path, payload) {
   const { baseUrl, secretKey } = getKhaltiConfig();
   if (!secretKey) {
@@ -94,7 +141,7 @@ async function khaltiRequest(path, payload) {
     );
   }
 
-  const res = await fetch(`${baseUrl}${path}`, {
+  const res = await khaltiFetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: {
       Authorization: `Key ${secretKey}`,
@@ -129,7 +176,7 @@ export async function refundKhaltiPayment({
   const digits = String(mobile || '').replace(/\D/g, '').slice(-10);
   if (/^9\d{9}$/.test(digits)) payload.mobile = digits;
 
-  const res = await fetch(
+  const res = await khaltiFetch(
     `${domain}/api/merchant-transaction/${encodeURIComponent(transactionId)}/refund/`,
     {
       method: 'POST',

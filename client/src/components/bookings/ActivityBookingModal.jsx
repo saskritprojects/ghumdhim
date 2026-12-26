@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Minus, Plus, Users, X } from 'lucide-react'
+import { CalendarDays, Clock, Minus, Plus, Users, X } from 'lucide-react'
 import Button from '../ui/Button'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
@@ -12,22 +12,35 @@ function defaultDate() {
   return d.toISOString().slice(0, 10)
 }
 
-/**
- * Compact activity booking request modal — date + participants.
- */
+function activitySlots(activity) {
+  return Array.isArray(activity?.timeSlots)
+    ? activity.timeSlots.map((slot) => String(slot || '').trim()).filter(Boolean)
+    : []
+}
+
 export default function ActivityBookingModal({ open, onClose, activity }) {
   const { token, isAuthenticated, user } = useAuth()
   const toast = useToast()
+  const slots = activitySlots(activity)
   const [form, setForm] = useState({
     date: defaultDate(),
+    timeSlot: '',
     participants: 2,
     notes: '',
   })
   const [loading, setLoading] = useState(false)
+  const [availability, setAvailability] = useState(null)
 
   useEffect(() => {
     if (!open) return undefined
-    setForm({ date: defaultDate(), participants: 2, notes: '' })
+    const nextSlots = activitySlots(activity)
+    setForm({
+      date: defaultDate(),
+      timeSlot: nextSlots[0] || '',
+      participants: 2,
+      notes: '',
+    })
+    setAvailability(null)
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.()
     }
@@ -41,20 +54,70 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
   }, [open, activity?._id, onClose])
 
   const price = Number(activity?.price || 0)
-  const maxP = Math.max(1, Number(activity?.maxParticipants) || 20)
+  const listedMax = Number(activity?.maxParticipants)
+  const maxP = listedMax > 0 ? listedMax : null
   const estimate = useMemo(
     () => price * Math.max(1, Number(form.participants) || 1),
     [price, form.participants]
   )
 
+  useEffect(() => {
+    if (!open || !activity?._id || !form.date || !token) return undefined
+    if (slots.length && !form.timeSlot) {
+      setAvailability({ ok: false, reason: 'Choose a time slot' })
+      return undefined
+    }
+    let cancelled = false
+    async function check() {
+      const { ok, data } = await apiFetch('/api/bookings/availability', {
+        method: 'POST',
+        token,
+        body: {
+          type: 'activity',
+          activityId: activity._id,
+          date: form.date,
+          timeSlot: form.timeSlot,
+          participants: Number(form.participants) || 1,
+        },
+      })
+      if (!cancelled) {
+        setAvailability(
+          ok
+            ? data
+            : { ok: false, reason: data?.message || 'Could not check availability' }
+        )
+      }
+    }
+    check()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    open,
+    activity?._id,
+    form.date,
+    form.timeSlot,
+    form.participants,
+    token,
+    slots.length,
+  ])
+
   if (!open || !activity) return null
 
   const canBook = isAuthenticated && user?.role === 'tourist'
+  const slotReady = !slots.length || Boolean(form.timeSlot)
+  const canSubmit =
+    canBook && slotReady && Boolean(availability) && availability.ok !== false
 
   const adjustParticipants = (delta) => {
     setForm((p) => ({
       ...p,
-      participants: Math.min(maxP, Math.max(1, Number(p.participants) + delta)),
+      participants: Math.max(
+        1,
+        maxP
+          ? Math.min(maxP, Number(p.participants) + delta)
+          : Number(p.participants) + delta
+      ),
     }))
   }
 
@@ -68,6 +131,14 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
       toast.info('Booking requests are available on tourist accounts')
       return
     }
+    if (slots.length && !form.timeSlot) {
+      toast.error('Choose a time slot')
+      return
+    }
+    if (availability?.ok === false) {
+      toast.error(availability.reason || 'That time is not available')
+      return
+    }
 
     setLoading(true)
     try {
@@ -78,6 +149,7 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
           type: 'activity',
           activityId: activity._id,
           date: form.date,
+          timeSlot: form.timeSlot,
           participants: Number(form.participants) || 1,
           notes: form.notes.trim(),
         },
@@ -100,7 +172,7 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
   }
 
   const fieldClass =
-    'h-9 w-full rounded-lg border border-[#d9d4c8] bg-white px-2.5 text-[12px] text-[#1a1f16] outline-none transition focus:border-[#2f6b4f]'
+    'h-9 w-full rounded-lg border border-line bg-panel px-2.5 text-[12px] text-ink outline-none transition focus:border-brand'
 
   return (
     <div
@@ -112,12 +184,12 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
       <button
         type="button"
         aria-label="Close booking dialog"
-        className="absolute inset-0 bg-[#1a1f16]/55"
+        className="absolute inset-0 bg-black/55"
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-[#e5e0d4] bg-[#f7f4ee] shadow-[0_24px_60px_-28px_rgba(26,31,22,0.55)] sm:rounded-2xl">
-        <div className="shrink-0 border-b border-[#e5e0d4] bg-white px-3.5 py-2.5">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-line bg-bg shadow-[0_24px_60px_-28px_rgba(26,31,22,0.55)] sm:rounded-2xl">
+        <div className="shrink-0 border-b border-line bg-panel px-3.5 py-2.5">
           <div className="flex items-center gap-2.5">
             {activity.image ? (
               <img
@@ -127,23 +199,23 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
               />
             ) : null}
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#2f6b4f]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-brand">
                 Join activity
               </p>
               <h2
                 id="activity-booking-title"
-                className="truncate text-[14px] font-bold tracking-tight text-[#1a1f16]"
+                className="truncate text-[14px] font-bold tracking-tight text-ink"
               >
                 {activity.name}
               </h2>
-              <p className="truncate text-[11px] text-[#6b6560]">
+              <p className="truncate text-[11px] text-muted">
                 NPR {price.toLocaleString()} / person
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f0ebe3] text-[#6b6560] transition hover:bg-[#e5e0d4] hover:text-[#1a1f16]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition hover:bg-line hover:text-ink"
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" />
@@ -153,11 +225,11 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
           {!isAuthenticated ? (
-            <div className="rounded-xl border border-[#e5e0d4] bg-white p-3.5">
-              <p className="text-[13px] font-semibold text-[#1a1f16]">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
+              <p className="text-[13px] font-semibold text-ink">
                 Sign in to book
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#6b6560]">
+              <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Log in as a tourist to request this activity.
               </p>
               <Button to="/login" className="mt-3 h-9 w-full text-[13px]">
@@ -165,8 +237,8 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
               </Button>
             </div>
           ) : user?.role !== 'tourist' ? (
-            <div className="rounded-xl border border-[#e5e0d4] bg-white p-3.5">
-              <p className="text-[13px] font-semibold text-[#1a1f16]">
+            <div className="rounded-xl border border-line bg-panel p-3.5">
+              <p className="text-[13px] font-semibold text-ink">
                 Tourist account required
               </p>
               <Button to="/" variant="outline" className="mt-3 h-9 w-full text-[13px]">
@@ -179,10 +251,10 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
               onSubmit={handleSubmit}
               className="space-y-3"
             >
-              <section className="rounded-xl border border-[#e5e0d4] bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <label className="flex flex-col gap-1">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6b6560]">
-                    <CalendarDays className="h-3 w-3 text-[#2f6b4f]" />
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <CalendarDays className="h-3 w-3 text-brand" />
                     Date
                   </span>
                   <input
@@ -196,43 +268,84 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
                   />
                 </label>
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[#e5e0d4] bg-[#faf8f5] px-2.5 py-1.5">
+                {slots.length ? (
+                  <div className="gd-aslot-pick">
+                    <p className="gd-aslot-label">
+                      <Clock className="h-3 w-3" />
+                      Time slot
+                    </p>
+                    <div className="gd-aslot-chips">
+                      {slots.map((slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          className={`gd-aslot-chip ${
+                            form.timeSlot === slot ? 'is-on' : ''
+                          }`}
+                          onClick={() =>
+                            setForm((p) => ({ ...p, timeSlot: slot }))
+                          }
+                        >
+                          {slot}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-bg px-2.5 py-1.5">
                   <div>
-                    <p className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#1a1f16]">
-                      <Users className="h-3 w-3 text-[#2f6b4f]" />
+                    <p className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink">
+                      <Users className="h-3 w-3 text-brand" />
                       Participants
                     </p>
-                    <p className="text-[10px] text-[#6b6560]">Max {maxP}</p>
+                    {maxP ? (
+                      <p className="text-[10px] text-muted">Max {maxP}</p>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label="Fewer participants"
                       onClick={() => adjustParticipants(-1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#e5e0d4] bg-white text-[#1a1f16] transition hover:border-[#2f6b4f] hover:text-[#2f6b4f]"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="min-w-[2ch] text-center text-[13px] font-bold text-[#1a1f16]">
+                    <span className="min-w-[2ch] text-center text-[13px] font-bold text-ink">
                       {form.participants}
                     </span>
                     <button
                       type="button"
                       aria-label="More participants"
                       onClick={() => adjustParticipants(1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#e5e0d4] bg-white text-[#1a1f16] transition hover:border-[#2f6b4f] hover:text-[#2f6b4f]"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
                   </div>
                 </div>
+
+                {availability ? (
+                  <p
+                    className={`gd-aslot-status ${
+                      availability.ok === false ? 'is-warn' : 'is-ok'
+                    }`}
+                  >
+                    {availability.ok === false
+                      ? availability.reason || 'Not available'
+                      : availability.remaining != null
+                        ? `${availability.remaining} spots left`
+                        : 'Available for this date'}
+                  </p>
+                ) : null}
               </section>
 
-              <section className="rounded-xl border border-[#e5e0d4] bg-white p-2.5">
+              <section className="rounded-xl border border-line bg-panel p-2.5">
                 <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#1a1f16]">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink">
                     Notes
-                    <span className="ml-1 font-medium normal-case tracking-normal text-[#6b6560]">
+                    <span className="ml-1 font-medium normal-case tracking-normal text-muted">
                       optional
                     </span>
                   </span>
@@ -243,7 +356,7 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
                       setForm((p) => ({ ...p, notes: e.target.value }))
                     }
                     placeholder="Fitness level, pickup, group notes…"
-                    className="min-h-[52px] w-full resize-none rounded-lg border border-[#d9d4c8] bg-white px-2.5 py-2 text-[12px] text-[#1a1f16] outline-none transition placeholder:text-[#6b6560] focus:border-[#2f6b4f]"
+                    className="min-h-[52px] w-full resize-none rounded-lg border border-line bg-panel px-2.5 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
                   />
                 </label>
               </section>
@@ -252,31 +365,31 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
         </div>
 
         {canBook ? (
-          <div className="shrink-0 border-t border-[#e5e0d4] bg-white px-3.5 py-2.5">
+          <div className="shrink-0 border-t border-line bg-panel px-3.5 py-2.5">
             <div className="mb-2 flex items-end justify-between gap-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6b6560]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
                   {form.participants} × person
                 </p>
-                <p className="text-[14px] font-bold tracking-tight text-[#1a1f16]">
+                <p className="text-[14px] font-bold tracking-tight text-ink">
                   NPR {estimate.toLocaleString()}
                 </p>
               </div>
-              <p className="text-right text-[11px] text-[#6b6560]">
+              <p className="text-right text-[11px] text-muted">
                 {activity.duration}
               </p>
             </div>
             <Button
               type="submit"
               form="activity-booking-form"
-              className="h-9 w-full bg-[#2f6b4f] text-[13px] hover:bg-[#265a42]"
-              disabled={loading}
+              className="h-9 w-full bg-brand text-[13px] hover:bg-brand-dark"
+              disabled={loading || !canSubmit}
             >
               {loading ? 'Sending…' : 'Send booking request'}
             </Button>
-            <p className="mt-1.5 text-center text-[10px] text-[#6b6560]">
+            <p className="mt-1.5 text-center text-[10px] text-muted">
               Track in{' '}
-              <Link to="/tourist/bookings" className="font-semibold text-[#2f6b4f]">
+              <Link to="/tourist/bookings" className="font-semibold text-brand">
                 My Bookings
               </Link>
             </p>

@@ -12,6 +12,7 @@ import {
   Package,
   Wallet,
   BarChart2,
+  Megaphone,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
@@ -56,9 +57,10 @@ export default function TouristLayout() {
       icon: MessageSquare,
       badge: chatUnread,
     },
+    { to: '/tourist/announcements', label: 'Announcements', icon: Megaphone },
     { to: '/tourist/ai', label: 'AI Assistant', icon: Sparkles },
     { to: '/tourist/support', label: 'Support', icon: LifeBuoy },
   ]
 
-  return <DashboardLayout title="Tourist" navLinks={navLinks} />
+  return <DashboardLayout title="Tourist Console" navLinks={navLinks} />
 }

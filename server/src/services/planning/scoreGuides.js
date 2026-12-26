@@ -16,7 +16,7 @@ function norm(v) {
 }
 
 function qualityComp(rating, reviewCount) {
-  const r = Number(rating) || 4;
+  const r = Number(rating) || 0;
   const c = Number(reviewCount) || 0;
   return 0.7 * (r / 5) + 0.3 * (Math.log1p(c) / Math.log1p(5000));
 }
@@ -35,10 +35,10 @@ export function guideFeatures(guide, prefs = {}) {
   }
 
   const budget = Number(prefs.budget) || 0;
-  const days = Math.max(1, Number(prefs.days) || 3);
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
   const rate = Number(guide.dailyRate) || 0;
   let budget_fit = 0.55;
-  if (budget > 0 && rate > 0) {
+  if (budget > 0 && rate > 0 && days > 0) {
     const ratio = budget / days / rate;
     budget_fit = Math.max(0, Math.min(1, (ratio - 0.6) / (1.6 - 0.6)));
   }
@@ -70,7 +70,9 @@ export function scoreGuide(guide, prefs = {}, options = {}) {
   const parts = [
     guide.specialization || 'Guide',
     available ? 'Available for selected dates' : 'May be unavailable',
-    `NPR ${Number(guide.dailyRate || 0).toLocaleString()}/day`,
+    Number(guide.dailyRate) > 0
+      ? `NPR ${Number(guide.dailyRate).toLocaleString()}/day`
+      : 'Rate not listed',
   ];
   if (isModelLoaded('guide_classifier')) {
     parts.push('Ranked by trained ML preference model');

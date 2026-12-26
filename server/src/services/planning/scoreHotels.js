@@ -6,14 +6,14 @@ function norm(v) {
 }
 
 function qualityComp(rating, reviewCount) {
-  const r = Number(rating) || 4;
+  const r = Number(rating) || 0;
   const c = Number(reviewCount) || 0;
   return 0.7 * (r / 5) + 0.3 * (Math.log1p(c) / Math.log1p(5000));
 }
 
 export function hotelFeatures(hotel, prefs = {}) {
   const budget = Number(prefs.budget) || 0;
-  const days = Math.max(1, Number(prefs.days) || 3);
+  const days = Number(prefs.days) > 0 ? Number(prefs.days) : 0;
   const price = Number(hotel.pricePerNight) || 0;
   const style = norm(prefs.travelStyle) || 'balanced';
   const styleFactor =
@@ -22,14 +22,15 @@ export function hotelFeatures(hotel, prefs = {}) {
     ] || 1;
 
   let price_fit = 0.55;
-  if (budget > 0 && price > 0) {
+  if (budget > 0 && price > 0 && days > 0) {
     const hotelBudgetShare = (price * days * styleFactor) / budget;
     price_fit = Math.max(0, Math.min(1, 1.2 - hotelBudgetShare));
   }
 
-  const stars = Number(hotel.stars) || 3;
+  const stars = Number(hotel.stars) || 0;
   let style_fit = 0.5;
-  if (style === 'luxury') style_fit = stars >= 4 ? 1 : 0.3;
+  if (!(stars > 0)) style_fit = 0.5;
+  else if (style === 'luxury') style_fit = stars >= 4 ? 1 : 0.3;
   else if (style === 'budget' || style === 'backpacker')
     style_fit = stars <= 3 ? 1 : 0.4;
   else style_fit = stars >= 3 && stars <= 4 ? 0.9 : 0.6;

@@ -12,6 +12,7 @@ import {
   paymentTone,
   refundNote,
 } from '../../utils/paymentDisplay'
+import { bookingDisplayName, bookingTypeLabel } from '../../utils/bookingDisplayName'
 
 const LANES = [
   { id: 'all', label: 'All' },
@@ -51,8 +52,10 @@ function bookingWindow(b) {
   const end = b.checkOut || b.endDate || null
   const a = fmtDate(start)
   const z = fmtDate(end)
-  if (a && z && a !== z) return `${a} – ${z}`
-  return a || z || 'Dates pending'
+  const window =
+    a && z && a !== z ? `${a} – ${z}` : a || z || 'Dates pending'
+  if (b.type === 'activity' && b.timeSlot) return `${window} · ${b.timeSlot}`
+  return window
 }
 
 function partyLabel(b) {
@@ -95,6 +98,7 @@ function rescheduleBody(b, dates) {
   }
   return {
     newDate: dates.startDate,
+    newTimeSlot: dates.timeSlot || '',
     reason: 'Tourist requested new date',
   }
 }
@@ -108,7 +112,7 @@ export default function MyBookingsPage() {
   const [lane, setLane] = useState('all')
   const [kind, setKind] = useState('all')
   const [rescheduleId, setRescheduleId] = useState(null)
-  const [dates, setDates] = useState({ startDate: '', endDate: '' })
+  const [dates, setDates] = useState({ startDate: '', endDate: '', timeSlot: '' })
   const [reviewFor, setReviewFor] = useState(null)
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState('')
@@ -331,8 +335,8 @@ export default function MyBookingsPage() {
                 <div className="gd-bk-body">
                   <div className="gd-bk-top">
                     <div>
-                      <p className="gd-bk-kind">{b.type || 'booking'}</p>
-                      <h2>{b.title || b.name || `${b.type} booking`}</h2>
+                      <p className="gd-bk-kind">{bookingTypeLabel(b.type)}</p>
+                      <h2>{bookingDisplayName(b)}</h2>
                       <p className="gd-bk-meta">
                         {bookingWindow(b)}
                         <span>·</span>
@@ -422,6 +426,7 @@ export default function MyBookingsPage() {
                               endDate: String(
                                 b.checkOut || b.endDate || ''
                               ).slice(0, 10),
+                              timeSlot: b.timeSlot || '',
                             })
                           }}
                         >
@@ -483,6 +488,20 @@ export default function MyBookingsPage() {
                                 setDates((p) => ({
                                   ...p,
                                   endDate: e.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                        ) : b.activity?.timeSlots?.length || b.timeSlot ? (
+                          <label>
+                            <span>Time slot</span>
+                            <input
+                              type="time"
+                              value={dates.timeSlot || ''}
+                              onChange={(e) =>
+                                setDates((p) => ({
+                                  ...p,
+                                  timeSlot: e.target.value,
                                 }))
                               }
                             />

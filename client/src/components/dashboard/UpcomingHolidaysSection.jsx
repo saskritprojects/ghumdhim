@@ -7,110 +7,39 @@ import {
   Clock,
   MapPin,
   ArrowRight,
-  ChevronRight,
-  Compass,
-  Gift,
-  Sun,
-  Flame,
 } from 'lucide-react'
 import { apiFetch } from '../../utils/api'
 
-// Curated list of upcoming Nepal holidays & festivals with rich travel context
-const DEFAULT_HOLIDAYS = [
-  {
-    id: 'dashain-2083',
-    name: 'Dashain (Bijaya Dashami)',
-    nepaliName: 'बडा दशैं (विजया दशमी)',
-    dateRangeAd: 'Oct 17 – Oct 22, 2026',
-    dateRangeBs: '१ – ६ कात्तिक २०८३',
-    daysCount: 5,
-    daysLeft: 6,
-    category: 'major',
-    isLongWeekend: true,
-    tag: 'National Holiday',
-    badgeText: '5-Day Long Weekend',
-    badgeColor: '#2f6b4f',
-    description:
-      'Nepal’s grandest celebration under crystal-clear autumn skies. Kite-flying, traditional bamboo swings (ping), and scenic road trips.',
-    topDestinations: 'Pokhara & Annapurna, Kathmandu Valley, Bandipur',
-    image:
-      'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=700&q=80',
-    planLink: '/plan?festival=dashain',
-  },
-  {
-    id: 'tihar-2083',
-    name: 'Tihar & Deepawali (Bhai Tika)',
-    nepaliName: 'यमपञ्चक / तिहार (दीपावली)',
-    dateRangeAd: 'Nov 7 – Nov 11, 2026',
-    dateRangeBs: '२१ – २५ कात्तिक २०८३',
-    daysCount: 5,
-    daysLeft: 27,
-    category: 'major',
-    isLongWeekend: true,
-    tag: 'Festival of Lights',
-    badgeText: '5-Day Festival',
-    badgeColor: '#d97706',
-    description:
-      'Cities sparkle with thousands of oil lamps, colorful floral rangolis, festive Selroti feasts, and lively Deusi-Bhailo singing traditions.',
-    topDestinations: 'Lakeside Pokhara, Bhaktapur, Kathmandu Durbar Square',
-    image:
-      'https://images.unsplash.com/photo-1605649487212-47bdab064df7?auto=format&fit=crop&w=700&q=80',
-    planLink: '/plan?festival=tihar',
-  },
-  {
-    id: 'chhath-2083',
-    name: 'Chhath Parva (Sun Festival)',
-    nepaliName: 'छठ पर्व (सूर्य षष्ठी)',
-    dateRangeAd: 'Nov 15, 2026',
-    dateRangeBs: '३० कात्तिक २०८३',
-    daysCount: 1,
-    daysLeft: 35,
-    category: 'major',
-    isLongWeekend: false,
-    tag: 'Cultural Heritage',
-    badgeText: 'Public Holiday',
-    badgeColor: '#dc2626',
-    description:
-      'Spiritual evening and dawn prayers offered to the Sun God along riverbanks and illuminated pond ghats, accompanied by traditional Thekua.',
-    topDestinations: 'Janakpurdham, Ranipokhari (Kathmandu), Birgunj',
-    image:
-      'https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=700&q=80',
-    planLink: '/plan?festival=chhath',
-  },
-]
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=700&q=80'
 
 export default function UpcomingHolidaysSection() {
-  const [filter, setFilter] = useState('all') // 'all' | 'major' | 'long_weekend'
-  const [holidays, setHolidays] = useState(DEFAULT_HOLIDAYS)
-  const [loading, setLoading] = useState(false)
+  const [filter, setFilter] = useState('all')
+  const [holidays, setHolidays] = useState([])
+  const [meta, setMeta] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  // Fetch live upcoming holidays from Nepal calendar API
   useEffect(() => {
     let cancelled = false
     async function fetchCalendarHolidays() {
       try {
         setLoading(true)
-        const res = await apiFetch('/api/calendar/holidays')
+        setError('')
+        const res = await apiFetch('/api/calendar/upcoming?limit=6')
         if (cancelled) return
-        if (res?.ok && Array.isArray(res.data?.holidays) && res.data.holidays.length > 0) {
-          // Keep rich curated items as base and update dynamic metadata if matched
-          setHolidays((prev) =>
-            prev.map((item) => {
-              const matched = res.data.holidays.find((h) =>
-                h.name && (h.name.includes(item.nepaliName.split(' ')[0]) || item.name.toLowerCase().includes(h.name.toLowerCase()))
-              )
-              if (matched) {
-                return {
-                  ...item,
-                  tithi: matched.tithi || item.tithi,
-                }
-              }
-              return item
-            })
-          )
+        if (res?.ok && Array.isArray(res.data?.holidays)) {
+          setHolidays(res.data.holidays)
+          setMeta(res.data)
+        } else {
+          setHolidays([])
+          setError(res?.data?.message || 'Could not load upcoming holidays.')
         }
       } catch {
-        // Fall back gracefully to curated holidays
+        if (!cancelled) {
+          setHolidays([])
+          setError('Could not load upcoming holidays.')
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -131,18 +60,17 @@ export default function UpcomingHolidaysSection() {
     return holidays
   }, [filter, holidays])
 
-  // Top highlight holiday (the nearest one)
   const spotlightHoliday = holidays[0]
+  const bsYear = meta?.bsYear
 
   return (
     <section className="gd-tdash-holidays-section mt-5" aria-labelledby="upcoming-holidays-heading">
-      {/* Section Header */}
       <div className="gd-tdash-holidays-header">
         <div className="gd-tdash-holidays-title-col">
           <div className="gd-tdash-holidays-badge-strip">
             <span className="gd-tdash-holidays-pill">
               <CalendarDays className="h-3.5 w-3.5" />
-              Nepal Calendar (२०८३ BS)
+              Nepal Calendar{bsYear ? ` (${bsYear} BS)` : ''}
             </span>
             <span className="gd-tdash-holidays-pulse">
               <span className="gd-tdash-holidays-pulse-dot" />
@@ -151,12 +79,11 @@ export default function UpcomingHolidaysSection() {
           </div>
           <h2 id="upcoming-holidays-heading">Upcoming Holidays & Festivals</h2>
           <p>
-            Official Nepal public holidays, seasonal festivals, and long weekends — the best times to travel.
+            Dates come from the official Nepal calendar. Travel notes are generated from those live dates.
           </p>
         </div>
 
         <div className="gd-tdash-holidays-header-actions">
-          {/* Filter Pills */}
           <div className="gd-tdash-holidays-filter-group" role="tablist">
             <button
               type="button"
@@ -181,7 +108,6 @@ export default function UpcomingHolidaysSection() {
             </button>
           </div>
 
-          {/* Full Calendar Link */}
           <Link to="/tourist/calendar" className="gd-tdash-calendar-shortcut" title="View full Bikram Sambat calendar">
             <Calendar className="h-4 w-4" />
             <span>Full BS Calendar</span>
@@ -190,16 +116,22 @@ export default function UpcomingHolidaysSection() {
         </div>
       </div>
 
-      {/* Spotlight Next Upcoming Holiday Banner */}
+      {loading ? (
+        <p className="gd-tdash-weather-status">Loading upcoming holidays from the Nepal calendar…</p>
+      ) : error ? (
+        <p className="gd-tdash-weather-status">{error}</p>
+      ) : holidays.length === 0 ? (
+        <p className="gd-tdash-weather-status">No upcoming holidays found in the loaded calendar window.</p>
+      ) : null}
+
       {spotlightHoliday && (
         <div className="gd-tdash-holiday-spotlight">
           <div className="gd-tdash-spotlight-visual">
             <img
-              src={spotlightHoliday.image}
+              src={spotlightHoliday.image || FALLBACK_IMAGE}
               alt={spotlightHoliday.name}
               onError={(e) => {
-                e.currentTarget.src =
-                  'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=700&q=80'
+                e.currentTarget.src = FALLBACK_IMAGE
               }}
             />
             <div className="gd-tdash-spotlight-overlay" />
@@ -213,7 +145,9 @@ export default function UpcomingHolidaysSection() {
             <div className="gd-tdash-spotlight-top-tags">
               <span className="gd-tdash-spotlight-countdown">
                 <Clock className="h-3.5 w-3.5 text-emerald-600" />
-                Starts in {spotlightHoliday.daysLeft} days
+                {spotlightHoliday.daysLeft === 0
+                  ? 'Happening today'
+                  : `Starts in ${spotlightHoliday.daysLeft} days`}
               </span>
               <span className="gd-tdash-spotlight-tag" style={{ color: spotlightHoliday.badgeColor }}>
                 {spotlightHoliday.badgeText}
@@ -229,16 +163,18 @@ export default function UpcomingHolidaysSection() {
             <p className="gd-tdash-spotlight-desc">{spotlightHoliday.description}</p>
 
             <div className="gd-tdash-spotlight-footer">
+              {spotlightHoliday.topDestinations ? (
               <div className="gd-tdash-spotlight-dest">
                 <MapPin className="h-4 w-4 text-emerald-600 flex-shrink-0" />
                 <span>
                   <strong>Ideal Destinations:</strong> {spotlightHoliday.topDestinations}
                 </span>
               </div>
+              ) : null}
 
               <div className="gd-tdash-spotlight-actions">
                 <Link to={spotlightHoliday.planLink} className="gd-tdash-holiday-plan-btn">
-                  <span>Plan trip for {spotlightHoliday.name.split(' ')[0]}</span>
+                  <span>Plan trip for {String(spotlightHoliday.name).split(' ')[0]}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link to="/tourist/calendar" className="gd-tdash-holiday-dates-btn">
@@ -250,39 +186,33 @@ export default function UpcomingHolidaysSection() {
         </div>
       )}
 
-      {/* Grid of Upcoming Holidays */}
       <div className="gd-tdash-holidays-grid">
         {filteredHolidays.map((holiday) => (
           <article key={holiday.id} className="gd-tdash-holiday-card">
-            {/* Card Thumbnail */}
             <div className="gd-tdash-holiday-card-img-wrap">
               <img
-                src={holiday.image}
+                src={holiday.image || FALLBACK_IMAGE}
                 alt={holiday.name}
                 loading="lazy"
                 onError={(e) => {
-                  e.currentTarget.src =
-                    'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=600&q=80'
+                  e.currentTarget.src = FALLBACK_IMAGE
                 }}
               />
               <div className="gd-tdash-holiday-card-gradient" />
-              
-              {/* Floating Status Badge */}
+
               <div className="gd-tdash-card-badge-row">
                 <span className="gd-tdash-card-tag">{holiday.tag}</span>
                 <span className="gd-tdash-card-countdown">
-                  In {holiday.daysLeft}d
+                  {holiday.daysLeft === 0 ? 'Today' : `In ${holiday.daysLeft}d`}
                 </span>
               </div>
 
-              {/* Date banner at bottom of image */}
               <div className="gd-tdash-card-img-date">
                 <Calendar className="h-3 w-3 inline mr-1 text-emerald-400" />
                 <span>{holiday.dateRangeAd}</span>
               </div>
             </div>
 
-            {/* Card Content */}
             <div className="gd-tdash-holiday-card-body">
               <div className="gd-tdash-card-meta-line">
                 <span className="gd-tdash-card-bs-pill">{holiday.dateRangeBs}</span>
@@ -303,12 +233,13 @@ export default function UpcomingHolidaysSection() {
 
               <p className="gd-tdash-card-desc">{holiday.description}</p>
 
+              {holiday.topDestinations ? (
               <div className="gd-tdash-card-dest-row">
                 <MapPin className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
                 <span title={holiday.topDestinations}>{holiday.topDestinations}</span>
               </div>
+              ) : null}
 
-              {/* Card CTA Row */}
               <div className="gd-tdash-card-cta-row">
                 <Link to={holiday.planLink} className="gd-tdash-card-plan-cta">
                   Plan Trip

@@ -12,6 +12,7 @@ import Container from '../components/ui/Container'
 import Button from '../components/ui/Button'
 import { useToast } from '../context/ToastContext'
 import { apiFetch } from '../utils/api'
+import TicketAttachmentList from '../components/support/TicketAttachmentList'
 
 function formatDate(value) {
   if (!value) return ''
@@ -62,6 +63,7 @@ export default function TicketDetailPage() {
         role: 'user',
         authorName: ticket.guestName || 'You',
         body: ticket.message,
+        attachments: ticket.attachments || [],
         createdAt: ticket.createdAt,
       },
     ]
@@ -233,17 +235,22 @@ export default function TicketDetailPage() {
                 {messages.map((r, idx) => (
                   <article
                     key={r._id || `${r.role}-${idx}`}
-                    className={`gd-tp-bubble ${r.role === 'admin' ? 'is-admin' : 'is-user'}`}
+                    className={`gd-tp-bubble ${
+                      r.role === 'admin' || r.role === 'system'
+                        ? 'is-admin'
+                        : 'is-user'
+                    }`}
                   >
                     <header>
                       <strong>
-                        {r.role === 'admin'
+                        {r.role === 'admin' || r.role === 'system'
                           ? r.authorName || 'GhumDhim Support'
                           : r.authorName || ticket.guestName || 'You'}
                       </strong>
                       <span>{formatDate(r.createdAt)}</span>
                     </header>
                     <p>{r.body}</p>
+                    <TicketAttachmentList items={r.attachments} />
                   </article>
                 ))}
               </div>

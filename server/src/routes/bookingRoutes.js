@@ -7,20 +7,26 @@ import Package from '../models/Package.js';
 import Notification from '../models/Notification.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
 import User from '../models/User.js';
-import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
 import { toPolicySnapshot, calculateRefund } from '../services/booking/refund.js';
 import {
   isRoomAvailable,
   isGuideAvailable,
   isActivityAvailable,
+  isPackageAvailable,
+  activityTimeSlots,
 } from '../services/booking/availability.js';
+import { normalizeTimeSlot } from '../utils/activitySlots.js';
 import { nightsBetween, hoursUntil } from '../services/booking/dates.js';
 import { generateInvoiceNumber } from '../utils/invoice.js';
 import { sendBookingEmail } from '../utils/mailer.js';
 import { refundKhaltiPayment } from '../services/khalti.js';
 import { streamBookingInvoice } from '../services/pdfDocuments.js';
+import { publicHotelFilter } from '../utils/listingFilter.js';
+import { bookingDisplayName } from '../utils/bookingDisplayName.js';
 
 const router = Router();
+router.use(requireAuth, loadUser, blockWritesIfSuspended);
 
 const HOTEL_CONFIRM = ['confirmed', 'checked_in', 'completed'];
 const GUIDE_CONFIRM = ['accepted', 'upcoming', 'ongoing', 'completed'];
@@ -114,7 +120,9 @@ router.post('/availability', requireAuth, loadUser, async (req, res) => {
   try {
     const { type } = req.body;
     if (type === 'hotel') {
-      const hotel = await Hotel.findById(req.body.hotelId);
+      const hotel = await Hotel.findOne(
+        await publicHotelFilter({ _id: req.body.hotelId })
+      );
       if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
       const existing = await Booking.find({
         type: 'hotel',
@@ -155,7 +163,8 @@ router.post('/availability', requireAuth, loadUser, async (req, res) => {
           activity,
           req.body.date,
           Number(req.body.participants) || 1,
-          existing
+          existing,
+          normalizeTimeSlot(req.body.timeSlot)
         )
       );
     }
@@ -171,8 +180,10 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
     let booking;
 
     if (type === 'hotel') {
-      const hotel = await Hotel.findById(req.body.hotelId);
-      if (!hotel || hotel.listingStatus === 'suspended') {
+      const hotel = await Hotel.findOne(
+        await publicHotelFilter({ _id: req.body.hotelId })
+      );
+      if (!hotel) {
         return res.status(404).json({ message: 'Hotel not found' });
       }
       const existing = await Booking.find({
@@ -224,7 +235,7 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         guests: Number(req.body.guests) || 1,
         totalAmount: amount,
         priceSnapshot,
-        title: `${hotel.name} — ${avail.room.name}`,
+        title: `Hotel · ${hotel.name} — ${avail.room.name}`,
         destinationLabel: hotel.destination,
         notes: req.body.notes || '',
       });
@@ -259,7 +270,12 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         1,
         nightsBetween(req.body.startDate, new Date(new Date(req.body.endDate).getTime() + 86400000))
       );
-      const amount = (guide.dailyRate || 5000) * days;
+      if (!(Number(guide.dailyRate) > 0)) {
+        return res.status(400).json({
+          message: 'This guide has not published a daily rate yet',
+        });
+      }
+      const amount = Number(guide.dailyRate) * days;
 
       booking = await Booking.create({
         tourist: req.user._id,
@@ -271,7 +287,7 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         endDate: req.body.endDate,
         meetingPoint: req.body.meetingPoint || guide.meetingPointDefault || '',
         totalAmount: amount,
-        title: `Guide: ${guide.name}`,
+        title: `Tour Guide · ${guide.name}`,
         destinationLabel: guide.location,
         notes: req.body.notes || '',
       });
@@ -293,11 +309,16 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         activity: activity._id,
         status: { $nin: ['rejected', 'cancelled'] },
       });
+      const timeSlot = normalizeTimeSlot(req.body.timeSlot);
+      if (activityTimeSlots(activity).length && !timeSlot) {
+        return res.status(400).json({ message: 'Choose a time slot' });
+      }
       const avail = isActivityAvailable(
         activity,
         req.body.date,
         participants,
-        existing
+        existing,
+        timeSlot
       );
       if (!avail.ok) return res.status(409).json({ message: avail.reason });
 
@@ -308,9 +329,10 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         status: 'pending',
         activity: activity._id,
         date: req.body.date,
+        timeSlot,
         participants,
         totalAmount: activity.price * participants,
-        title: activity.name,
+        title: `Activity Provider · ${activity.name}`,
         destinationLabel: activity.destination,
         notes: req.body.notes || '',
       });
@@ -331,17 +353,21 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
           message: 'Package is not currently available for booking',
         });
       }
-      if (req.body.startDate) {
-        const start = new Date(req.body.startDate);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        if (Number.isNaN(start.getTime()) || start < today) {
-          return res.status(400).json({
-            message: 'Package start date must be today or later',
-          });
-        }
-      }
       const travellers = Number(req.body.travellers) || 1;
+      const existingPackages = await Booking.find({
+        type: 'package',
+        package: pkg._id,
+        status: { $nin: ['rejected', 'cancelled'] },
+      });
+      const packageAvail = isPackageAvailable(
+        pkg,
+        req.body.startDate,
+        travellers,
+        existingPackages
+      );
+      if (!packageAvail.ok) {
+        return res.status(409).json({ message: packageAvail.reason });
+      }
       booking = await Booking.create({
         tourist: req.user._id,
         provider: pkg.owner,
@@ -351,7 +377,7 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         startDate: req.body.startDate,
         travellers,
         totalAmount: pkg.price * travellers,
-        title: pkg.name,
+        title: `Activity Provider Package · ${pkg.name}`,
         destinationLabel: pkg.destination,
         notes: req.body.notes || '',
       });
@@ -384,7 +410,7 @@ router.get('/', requireAuth, loadUser, async (req, res) => {
     const items = await Booking.find(filter)
       .populate('hotel', 'name slug image destination')
       .populate('guide', 'name slug image location')
-      .populate('activity', 'name slug image destination')
+      .populate('activity', 'name slug image destination timeSlots maxParticipants')
       .populate('package', 'name slug image destination')
       .populate('tourist', 'name email phone')
       .sort({ createdAt: -1 })
@@ -404,7 +430,7 @@ router.get('/mine', requireAuth, loadUser, async (req, res) => {
     const items = await Booking.find(filter)
       .populate('hotel', 'name slug image destination')
       .populate('guide', 'name slug image location')
-      .populate('activity', 'name slug image destination')
+      .populate('activity', 'name slug image destination timeSlots maxParticipants')
       .populate('package', 'name slug image destination')
       .populate('tourist', 'name email phone')
       .sort({ createdAt: -1 })
@@ -420,7 +446,8 @@ router.get('/provider', requireAuth, loadUser, async (req, res) => {
     const items = await Booking.find({ provider: req.user._id })
       .populate('hotel', 'name slug image destination')
       .populate('guide', 'name slug image location')
-      .populate('activity', 'name slug image destination')
+      .populate('activity', 'name slug image destination timeSlots maxParticipants')
+      .populate('package', 'name slug image destination')
       .populate('tourist', 'name email phone')
       .sort({ createdAt: -1 })
       .lean();
@@ -448,11 +475,18 @@ router.get('/:id/invoice.pdf', requireAuth, loadUser, async (req, res) => {
     ) {
       return res.status(403).json({ message: 'Forbidden' });
     }
-    if (
-      !booking.invoiceNumber &&
-      !['paid', 'refunded'].includes(String(booking.paymentStatus || ''))
-    ) {
-      return res.status(400).json({ message: 'Invoice is not available yet' });
+    if (!['paid', 'refunded'].includes(String(booking.paymentStatus || ''))) {
+      return res.status(400).json({
+        message: 'Invoice is available after payment',
+      });
+    }
+    if (!booking.invoiceNumber) {
+      const live = await Booking.findById(booking._id);
+      if (live && !live.invoiceNumber) {
+        live.invoiceNumber = await generateInvoiceNumber();
+        await live.save();
+        booking.invoiceNumber = live.invoiceNumber;
+      }
     }
     streamBookingInvoice(res, booking);
   } catch (error) {
@@ -509,7 +543,7 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
     const ctx = await loadOwnedBooking(req, res);
     if (!ctx) return;
     const { booking, isProvider, isAdmin } = ctx;
-    if (!isProvider && !isAdmin) {
+    if (!isProvider) {
       return res.status(403).json({ message: 'Only the provider can accept' });
     }
     if (booking.status !== 'pending') {
@@ -558,7 +592,6 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
       booking.policySnapshot = toPolicySnapshot(guide.cancellationPolicy);
       booking.status = 'accepted';
       booking.confirmedAt = new Date();
-      booking.invoiceNumber = await generateInvoiceNumber();
       await booking.save();
       await notifyBoth(booking.tourist, booking.provider, {
         title: 'Guide booking accepted',
@@ -570,22 +603,52 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
       return res.json({ message: 'Booking accepted', booking });
     } else if (booking.type === 'activity') {
       const activity = await Activity.findById(booking.activity);
+      const existing = await Booking.find({
+        type: 'activity',
+        activity: booking.activity,
+        _id: { $ne: booking._id },
+        status: { $nin: ['rejected', 'cancelled'] },
+      });
+      const avail = isActivityAvailable(
+        activity,
+        booking.date,
+        booking.participants,
+        existing,
+        booking.timeSlot
+      );
+      if (!avail.ok) {
+        return res.status(409).json({ message: `Cannot confirm: ${avail.reason}` });
+      }
       booking.policySnapshot = toPolicySnapshot(activity?.cancellationPolicy);
     } else if (booking.type === 'package') {
       const pkg = await Package.findById(booking.package);
+      const existing = await Booking.find({
+        type: 'package',
+        package: booking.package,
+        _id: { $ne: booking._id },
+        status: { $nin: ['rejected', 'cancelled'] },
+      });
+      const avail = isPackageAvailable(
+        pkg,
+        booking.startDate,
+        booking.travellers,
+        existing
+      );
+      if (!avail.ok) {
+        return res.status(409).json({ message: `Cannot confirm: ${avail.reason}` });
+      }
       booking.policySnapshot = toPolicySnapshot(pkg?.cancellationPolicy);
     }
 
     if (booking.type !== 'guide') {
       booking.status = 'confirmed';
       booking.confirmedAt = new Date();
-      booking.invoiceNumber = await generateInvoiceNumber();
       await booking.save();
     }
 
     await notifyBoth(booking.tourist, booking.provider, {
       title: 'Booking confirmed',
-      message: `${booking.title} is confirmed. Invoice ${booking.invoiceNumber}`,
+      message: `${booking.title} is confirmed. Complete payment to receive the invoice.`,
       type: 'booking',
       link: '/tourist/bookings',
       providerLink: providerBookingsLink(booking.type),
@@ -594,7 +657,7 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
       booking,
       'Booking confirmed',
       `<p><strong>${booking.title}</strong> is confirmed.</p>
-       <p>Invoice: ${booking.invoiceNumber}</p>
+       <p>Complete payment to receive the invoice.</p>
        <p>Total: NPR ${booking.totalAmount}</p>`
     );
 
@@ -611,7 +674,7 @@ router.post('/:id/reject', requireAuth, loadUser, async (req, res) => {
   try {
     const ctx = await loadOwnedBooking(req, res);
     if (!ctx) return;
-    if (!ctx.isProvider && !ctx.isAdmin) {
+    if (!ctx.isProvider) {
       return res.status(403).json({ message: 'Only the provider can reject' });
     }
     if (ctx.booking.status !== 'pending') {
@@ -631,18 +694,47 @@ router.post('/:id/reject', requireAuth, loadUser, async (req, res) => {
       }
     }
     await ctx.booking.save();
+    const namedBooking = await Booking.findById(ctx.booking._id)
+      .populate('hotel', 'name')
+      .populate('guide', 'name')
+      .populate('activity', 'name')
+      .populate('package', 'name')
+      .lean();
+    const rejectedName = bookingDisplayName(namedBooking || ctx.booking);
+    const rejectNote = `${rejectedName} was rejected.${
+      wasPaid
+        ? ctx.booking.refundStatus === 'processed'
+          ? ' Your Khalti payment was refunded.'
+          : ' Your refund is pending.'
+        : ''
+    }`;
     await Notification.notify(ctx.booking.tourist, {
       title: 'Booking rejected',
-      message: `${ctx.booking.title} was rejected.${
-        wasPaid
-          ? ctx.booking.refundStatus === 'processed'
-            ? ' Your Khalti payment was refunded.'
-            : ' Your refund is pending.'
-          : ''
-      }`,
+      message: rejectNote,
       type: 'booking',
       link: '/tourist/bookings',
     });
+    try {
+      const tourist = await User.findById(ctx.booking.tourist);
+      if (tourist?.email) {
+        await sendBookingEmail({
+          to: tourist.email,
+          name: tourist.name,
+          subject: 'Booking rejected — GhumDhim',
+          headline: 'Booking rejected',
+          detailsHtml: `<p><strong>${rejectedName}</strong> was rejected.</p>
+       <p>${
+         wasPaid
+           ? ctx.booking.refundStatus === 'processed'
+             ? 'Your Khalti payment was refunded.'
+             : 'Your refund is pending.'
+           : 'No payment was collected for this request.'
+       }</p>`,
+        });
+      }
+    } catch (mailError) {
+      console.warn('Booking reject email skipped:', mailError.message);
+    }
     res.json({ message: 'Booking rejected', booking: ctx.booking });
   } catch {
     res.status(500).json({ message: 'Could not reject booking' });
@@ -653,6 +745,11 @@ router.post('/:id/cancel', requireAuth, loadUser, async (req, res) => {
   try {
     const ctx = await loadOwnedBooking(req, res);
     if (!ctx) return;
+    if (!ctx.isTourist && !ctx.isProvider) {
+      return res.status(403).json({
+        message: 'Only the traveller or provider can cancel this booking',
+      });
+    }
     const { booking } = ctx;
     if (['cancelled', 'rejected', 'completed'].includes(booking.status)) {
       return res.status(400).json({ message: 'Cannot cancel this booking' });
@@ -742,6 +839,7 @@ router.post('/:id/reschedule', requireAuth, loadUser, async (req, res) => {
       newStartDate: req.body.newStartDate || null,
       newEndDate: req.body.newEndDate || null,
       newDate: req.body.newDate || null,
+      newTimeSlot: normalizeTimeSlot(req.body.newTimeSlot || booking.timeSlot),
       status: 'pending',
       reason: req.body.reason || '',
     };
@@ -896,11 +994,14 @@ router.post(
           _id: { $ne: booking._id },
           status: { $nin: ['rejected', 'cancelled'] },
         });
+        const nextSlot =
+          booking.rescheduleRequest.newTimeSlot || booking.timeSlot || '';
         avail = isActivityAvailable(
           activity,
           booking.rescheduleRequest.newDate,
           booking.participants,
-          existing
+          existing,
+          nextSlot
         );
         if (!avail.ok) {
           booking.rescheduleRequest.status = 'rejected';
@@ -912,15 +1013,48 @@ router.post(
           });
         }
         booking.date = booking.rescheduleRequest.newDate;
+        booking.timeSlot = nextSlot;
+      } else if (booking.type === 'package') {
+        const pkg = await Package.findById(booking.package);
+        const existing = await Booking.find({
+          type: 'package',
+          package: booking.package,
+          _id: { $ne: booking._id },
+          status: { $nin: ['rejected', 'cancelled'] },
+        });
+        avail = isPackageAvailable(
+          pkg,
+          booking.rescheduleRequest.newStartDate,
+          booking.travellers,
+          existing
+        );
+        if (!avail.ok) {
+          booking.rescheduleRequest.status = 'rejected';
+          booking.rescheduleRequest.reason = avail.reason;
+          await booking.save();
+          return res.status(409).json({
+            message: `${avail.reason}. Original booking unchanged.`,
+            booking,
+          });
+        }
+        booking.startDate = booking.rescheduleRequest.newStartDate;
+        if (booking.rescheduleRequest.newEndDate) {
+          booking.endDate = booking.rescheduleRequest.newEndDate;
+        }
       }
 
       booking.rescheduleRequest.status = 'approved';
-      booking.invoiceNumber = await generateInvoiceNumber();
+      if (
+        ['paid', 'refunded'].includes(String(booking.paymentStatus || '')) &&
+        !booking.invoiceNumber
+      ) {
+        booking.invoiceNumber = await generateInvoiceNumber();
+      }
       await booking.save();
 
       await notifyBoth(booking.tourist, booking.provider, {
         title: 'Reschedule approved',
-        message: `${booking.title} dates updated. New invoice ${booking.invoiceNumber}`,
+        message: `${booking.title} dates updated.`,
         type: 'reschedule',
         link: '/tourist/bookings',
         providerLink: providerBookingsLink(booking.type),

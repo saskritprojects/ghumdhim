@@ -1,18 +1,39 @@
 import { Router } from 'express';
 import Hotel from '../models/Hotel.js';
 import HotelOffer from '../models/HotelOffer.js';
-import { publicListingFilter } from '../utils/listingFilter.js';
+import { publicHotelFilter } from '../utils/listingFilter.js';
 import Booking from '../models/Booking.js';
 import { isRoomAvailable } from '../services/booking/availability.js';
 import { scoreHotels } from '../services/planning/scoreHotels.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
+import { applyLiveReviewStats } from '../services/reviewStats.js';
 import {
   applyOffersToHotel,
   expireStaleOffers,
   resolveActiveOffersForHotel,
 } from '../services/offers/offerPricing.js';
+import { nearbyFromCoords } from '../services/nearbyPlaces.js';
+import { resolveCoords } from '../services/weatherService.js';
+import { publicCancellationPolicy } from '../utils/publicPolicy.js';
 
 const router = Router();
+
+async function livePriceRange(Model, field) {
+  const [row] = await Model.aggregate([
+    { $match: await publicHotelFilter() },
+    {
+      $group: {
+        _id: null,
+        min: { $min: `$${field}` },
+        max: { $max: `$${field}` },
+      },
+    },
+  ]);
+  return {
+    min: Number.isFinite(row?.min) ? row.min : null,
+    max: Number.isFinite(row?.max) ? row.max : null,
+  };
+}
 
 async function activeOfferHotelIds(now = new Date()) {
   return HotelOffer.distinct('hotel', {
@@ -110,17 +131,40 @@ function mapDetail(hotel, offers = []) {
     nearby: Array.isArray(hotel.nearby) ? hotel.nearby.filter((n) => n?.name) : [],
     verified: hotel.verified !== false,
     rooms: ctx.rooms,
-    cancellationPolicy: hotel.cancellationPolicy || null,
+    cancellationPolicy: publicCancellationPolicy(hotel.cancellationPolicy),
     latitude: hotel.latitude ?? null,
     longitude: hotel.longitude ?? null,
     owner: hotel.owner || null,
   };
 }
 
+async function withLiveNearby(detail, hotel) {
+  const coords = await resolveCoords({
+    lat: hotel.latitude,
+    lng: hotel.longitude,
+    place: hotel.location || hotel.destination || hotel.name,
+  });
+  if (!coords) return { ...detail, nearby: [] };
+  const nearby = await nearbyFromCoords({
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    destination: hotel.destination,
+    excludeId: hotel._id,
+    excludeName: hotel.name,
+  });
+  return {
+    ...detail,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    nearby,
+  };
+}
+
 async function withOfferMaps(hotels = []) {
   await expireStaleOffers();
+  const live = await applyLiveReviewStats(hotels, 'hotel');
   const enriched = await Promise.all(
-    hotels.map(async (hotel) => {
+    live.map(async (hotel) => {
       const offers = await resolveActiveOffersForHotel(hotel._id);
       return mapHotel(hotel, applyOffersToHotel(hotel, offers));
     })
@@ -146,7 +190,7 @@ router.get('/', async (req, res) => {
       limit = '16',
     } = req.query;
 
-    const filter = publicListingFilter();
+    const filter = await publicHotelFilter();
 
     if (q.trim()) {
       filter.$or = [
@@ -292,7 +336,7 @@ router.get('/', async (req, res) => {
           'Family',
           'Dorm',
         ],
-        priceRange: { min: 1000, max: 20000 },
+        priceRange: await livePriceRange(Hotel, 'pricePerNight'),
       },
     });
   } catch (error) {
@@ -302,7 +346,7 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const hotels = await Hotel.find({ ...publicListingFilter(), isFeatured: true })
+    const hotels = await Hotel.find({ ...(await publicHotelFilter()), isFeatured: true })
       .sort({ rating: -1, reviewCount: -1 })
       .limit(4)
       .lean();
@@ -321,7 +365,7 @@ router.get('/offers', async (req, res) => {
 
     const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 16));
     const hotels = await Hotel.find({
-      ...publicListingFilter(),
+      ...(await publicHotelFilter()),
       _id: { $in: offerIds },
     })
       .sort({ rating: -1, reviewCount: -1 })
@@ -338,15 +382,15 @@ router.get('/recommend', async (req, res) => {
   try {
     const budget = Number(req.query.budget) || 0;
     const destination = req.query.destination || '';
-    const days = Math.max(1, Number(req.query.days) || 3);
+    const days = Number(req.query.days) > 0 ? Number(req.query.days) : 0;
     const month = req.query.month || '';
-    const travellers = Math.max(1, Number(req.query.travellers) || 1);
-    const filter = publicListingFilter();
+    const travellers = Number(req.query.travellers) > 0 ? Number(req.query.travellers) : 0;
+    const filter = await publicHotelFilter();
     if (destination) {
       filter.destination = { $regex: String(destination).split(',')[0].trim(), $options: 'i' };
     }
-    if (budget > 0) {
-      filter.pricePerNight = { $lte: Math.max(1500, Math.round(budget / 7)) };
+    if (budget > 0 && days > 0) {
+      filter.pricePerNight = { $lte: Math.round(budget / days) };
     }
 
     const MONTHS = [
@@ -370,10 +414,13 @@ router.get('/recommend', async (req, res) => {
     const checkOut = new Date(checkIn.getTime());
     checkOut.setDate(checkOut.getDate() + days);
 
-    const items = await Hotel.find(filter)
-      .sort({ rating: -1, pricePerNight: 1 })
-      .limit(12)
-      .lean();
+    const items = await applyLiveReviewStats(
+      await Hotel.find(filter)
+        .sort({ rating: -1, pricePerNight: 1 })
+        .limit(12)
+        .lean(),
+      'hotel'
+    );
 
     const hotelIds = items.map((h) => h._id);
     const existingBookings = await Booking.find({
@@ -464,13 +511,14 @@ router.get('/:slug', async (req, res) => {
   try {
     await expireStaleOffers();
     const hotel = await Hotel.findOne(
-      publicListingFilter({ slug: req.params.slug })
+      await publicHotelFilter({ slug: req.params.slug })
     ).lean();
     if (!hotel) {
       return res.status(404).json({ message: 'Hotel not found' });
     }
     const offers = await resolveActiveOffersForHotel(hotel._id);
-    res.json(mapDetail(hotel, offers));
+    const live = await applyLiveReviewStats(hotel, 'hotel');
+    res.json(await withLiveNearby(mapDetail(live, offers), live));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

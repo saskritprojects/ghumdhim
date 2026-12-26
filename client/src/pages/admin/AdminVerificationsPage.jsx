@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { ROLE_LABELS } from '../../utils/roles'
 import {
   AdmShell,
@@ -49,15 +50,17 @@ export default function AdminVerificationsPage() {
     load()
   }, [load])
 
-  const act = async () => {
-    if (!confirm) return
+  const runAction = async (id, action) => {
     setBusy(true)
     const { ok, data } = await apiFetch(
-      `/api/admin/verifications/${confirm.id}/${confirm.action}`,
+      `/api/admin/verifications/${id}/${action}`,
       {
         method: 'POST',
         token,
-        body: { notes },
+        body:
+          action === 'suspend'
+            ? { notes, reason: notes }
+            : { notes },
       }
     )
     setBusy(false)
@@ -70,6 +73,37 @@ export default function AdminVerificationsPage() {
     setSelected(null)
     load()
   }
+
+  const act = async () => {
+    if (!confirm) return
+    await runAction(confirm.id, confirm.action)
+  }
+
+  const rejectProvider = async () => {
+    if (!selected?.id) return
+    if (!notes.trim()) {
+      toast.error('Add the reason in Admin notes')
+      return
+    }
+    await runAction(selected.id, 'reject')
+  }
+
+  const suspendProvider = async () => {
+    if (!selected?.id) return
+    if (!notes.trim()) {
+      toast.error('Add the reason in Admin notes')
+      return
+    }
+    await runAction(selected.id, 'suspend')
+  }
+
+  const selectedStatus = selected?.verificationStatus
+  const canApprove = Boolean(selected) && selectedStatus !== 'verified'
+  const canReject =
+    Boolean(selected) &&
+    selectedStatus !== 'verified' &&
+    selectedStatus !== 'rejected'
+  const canSuspend = Boolean(selected) && selectedStatus !== 'suspended'
 
   const columns = useMemo(
     () => [
@@ -93,7 +127,12 @@ export default function AdminVerificationsPage() {
       {
         key: 'businessName',
         label: 'Business',
-        render: (r) => r.businessName || '—',
+        render: (r) =>
+          r.role === 'hotel'
+            ? r.listing?.name || r.businessName || '—'
+            : r.role === 'guide'
+              ? r.listing?.name || r.name || '—'
+              : r.businessName || '—',
       },
       {
         key: 'verificationStatus',
@@ -179,50 +218,46 @@ export default function AdminVerificationsPage() {
         title={selected?.name || 'Provider'}
         onClose={() => setSelected(null)}
         footer={
-          <>
-            <button
-              type="button"
-              className="gd-adm-btn"
-              onClick={() =>
-                setConfirm({
-                  id: selected.id,
-                  action: 'approve',
-                  title: 'Approve provider?',
-                  message: 'Their listing will become publicly bookable.',
-                })
-              }
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              className="gd-adm-btn is-ghost"
-              onClick={() =>
-                setConfirm({
-                  id: selected.id,
-                  action: 'reject',
-                  title: 'Reject provider?',
-                  message: 'They will be notified to update their profile.',
-                })
-              }
-            >
-              Reject
-            </button>
-            <button
-              type="button"
-              className="gd-adm-btn is-danger"
-              onClick={() =>
-                setConfirm({
-                  id: selected.id,
-                  action: 'suspend',
-                  title: 'Suspend provider?',
-                  message: 'Access and listings will be suspended.',
-                })
-              }
-            >
-              Suspend
-            </button>
-          </>
+          canApprove || canReject || canSuspend ? (
+            <>
+              {canApprove ? (
+                <button
+                  type="button"
+                  className="gd-adm-btn"
+                  onClick={() =>
+                    setConfirm({
+                      id: selected.id,
+                      action: 'approve',
+                      title: 'Approve provider?',
+                      message: 'Their listing will become publicly bookable.',
+                    })
+                  }
+                >
+                  Approve
+                </button>
+              ) : null}
+              {canReject ? (
+                <button
+                  type="button"
+                  className="gd-adm-btn is-ghost"
+                  disabled={busy}
+                  onClick={rejectProvider}
+                >
+                  Reject
+                </button>
+              ) : null}
+              {canSuspend ? (
+                <button
+                  type="button"
+                  className="gd-adm-btn is-danger"
+                  disabled={busy}
+                  onClick={suspendProvider}
+                >
+                  Suspend
+                </button>
+              ) : null}
+            </>
+          ) : null
         }
       >
         {selected ? (
@@ -235,7 +270,11 @@ export default function AdminVerificationsPage() {
                 <span>{ROLE_LABELS[selected.role] || selected.role}</span>
               </div>
               <span className="gd-adm-dsum-value">
-                {selected.businessName || selected.name || 'Not set'}
+                {selected.role === 'hotel'
+                  ? selected.listing?.name || selected.businessName || 'Not set'
+                  : selected.role === 'guide'
+                    ? selected.listing?.name || selected.name || 'Not set'
+                    : selected.businessName || selected.name || 'Not set'}
               </span>
               <span className="gd-adm-dsum-note">
                 {selected.email}
@@ -275,14 +314,73 @@ export default function AdminVerificationsPage() {
               <p className="gd-adm-muted">No listing created yet.</p>
             )}
 
-            <h3>Admin notes</h3>
-            <div className="gd-adm-field">
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Internal notes for this decision"
-              />
-            </div>
+            <h3>KYC Verify</h3>
+            {selected.kycCitizenshipPhoto && selected.kycBusinessPhoto ? (
+              <div className="gd-adm-kyc">
+                <a
+                  href={resolveMediaUrl(selected.kycCitizenshipPhoto)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <img
+                    src={resolveMediaUrl(selected.kycCitizenshipPhoto)}
+                    alt="Citizenship document"
+                  />
+                  <span>Citizenship</span>
+                </a>
+                <a
+                  href={resolveMediaUrl(selected.kycBusinessPhoto)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <img
+                    src={resolveMediaUrl(selected.kycBusinessPhoto)}
+                    alt="Business document"
+                  />
+                  <span>
+                    {selected.role === 'guide'
+                      ? 'Guide document'
+                      : selected.role === 'hotel'
+                        ? 'Hotel PAN'
+                        : 'Activity PAN'}
+                  </span>
+                </a>
+              </div>
+            ) : (
+              <p className="gd-adm-muted">
+                KYC Verify documents have not been submitted yet.
+              </p>
+            )}
+
+            {selected.verificationStatus === 'suspended' &&
+            selected.suspensionReason ? (
+              <>
+                <h3>Suspension reason</h3>
+                <p className="gd-adm-muted">{selected.suspensionReason}</p>
+              </>
+            ) : null}
+
+            {canReject || canSuspend ? (
+              <>
+                <h3>Admin notes</h3>
+                <div className="gd-adm-field">
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder={
+                      canReject
+                        ? 'Reason the provider will see if you reject or suspend'
+                        : 'Reason the provider will see if you suspend'
+                    }
+                  />
+                </div>
+              </>
+            ) : selected.verificationNotes ? (
+              <>
+                <h3>Admin notes</h3>
+                <p className="gd-adm-muted">{selected.verificationNotes}</p>
+              </>
+            ) : null}
           </div>
         ) : null}
       </AdmDrawer>

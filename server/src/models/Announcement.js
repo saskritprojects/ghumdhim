@@ -21,6 +21,8 @@ const announcementSchema = new mongoose.Schema(
       index: true,
     },
     audienceCount: { type: Number, default: 0 },
+    sendEmail: { type: Boolean, default: false },
+    emailedCount: { type: Number, default: 0 },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

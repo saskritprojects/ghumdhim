@@ -20,6 +20,7 @@ const reportSchema = new mongoose.Schema(
     },
     reason: { type: String, required: true, trim: true },
     details: { type: String, default: '' },
+    images: { type: [String], default: [] },
     status: {
       type: String,
       enum: ['open', 'reviewed', 'resolved', 'dismissed'],
