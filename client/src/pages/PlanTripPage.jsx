@@ -267,6 +267,10 @@ export default function PlanTripPage() {
   const [guideRecs, setGuideRecs] = useState([])
   const [activityRecs, setActivityRecs] = useState([])
   const [aiMeta, setAiMeta] = useState(null)
+  const [locFinding, setLocFinding] = useState(false)
+  const [locMatches, setLocMatches] = useState([])
+  const [locMapped, setLocMapped] = useState('')
+  const [locError, setLocError] = useState('')
   const [hotelAiMeta, setHotelAiMeta] = useState(null)
   const [guideAiMeta, setGuideAiMeta] = useState(null)
   const [activityAiMeta, setActivityAiMeta] = useState(null)
@@ -371,6 +375,36 @@ export default function PlanTripPage() {
         ? prev.interests.filter((item) => item !== id)
         : [...prev.interests, id],
     }))
+  }
+
+  const findStartingLocation = async () => {
+    const q = form.startingLocation.trim()
+    if (!q) {
+      setLocError('Enter a place name to search')
+      setLocMatches([])
+      setLocMapped('')
+      return
+    }
+    setLocFinding(true)
+    setLocError('')
+    const { ok, data } = await apiFetch(
+      `/api/weather/geocode?q=${encodeURIComponent(q)}`,
+      { token }
+    )
+    setLocFinding(false)
+    if (!ok) {
+      setLocMatches([])
+      setLocMapped('')
+      setLocError(data?.message || 'Could not find that place')
+      return
+    }
+    const items = data?.items || []
+    setLocMatches(items)
+    const best = data?.best || items[0]
+    if (best?.name) {
+      setForm((prev) => ({ ...prev, startingLocation: best.name }))
+      setLocMapped(best.name)
+    }
   }
 
   const planPayload = () => ({
@@ -691,6 +725,10 @@ export default function PlanTripPage() {
     setGuideRecs([])
     setActivityRecs([])
     setAiMeta(null)
+    setLocFinding(false)
+    setLocMatches([])
+    setLocMapped('')
+    setLocError('')
     setHotelAiMeta(null)
     setGuideAiMeta(null)
     setActivityAiMeta(null)
@@ -863,19 +901,57 @@ export default function PlanTripPage() {
                       <label className="gd-pw-label" htmlFor="pw-start">
                         1. Starting location
                       </label>
-                      <div className="gd-pw-loc">
-                        <MapPin className="gd-pw-loc-icon" />
-                        <input
-                          id="pw-start"
-                          value={form.startingLocation}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              startingLocation: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Kathmandu"
-                        />
+                      <div className="gd-pw-loc-wrap">
+                        <div className="gd-pw-loc">
+                          <MapPin className="gd-pw-loc-icon" />
+                          <input
+                            id="pw-start"
+                            value={form.startingLocation}
+                            onChange={(e) => {
+                              setLocMapped('')
+                              setLocMatches([])
+                              setLocError('')
+                              setForm((prev) => ({
+                                ...prev,
+                                startingLocation: e.target.value,
+                              }))
+                            }}
+                            placeholder="e.g. Kathmandu"
+                          />
+                          <button
+                            type="button"
+                            disabled={locFinding}
+                            onClick={findStartingLocation}
+                          >
+                            {locFinding ? 'Finding…' : 'Find on map'}
+                          </button>
+                        </div>
+                        {locMapped ? (
+                          <p className="gd-pw-loc-ok">Mapped to {locMapped}</p>
+                        ) : null}
+                        {locError ? (
+                          <p className="gd-pw-loc-error">{locError}</p>
+                        ) : null}
+                        {locMatches.length > 1 ? (
+                          <div className="gd-pw-loc-list">
+                            {locMatches.map((match) => (
+                              <button
+                                type="button"
+                                key={`${match.name}-${match.latitude}-${match.longitude}`}
+                                onClick={() => {
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    startingLocation: match.name,
+                                  }))
+                                  setLocMapped(match.name)
+                                  setLocMatches([])
+                                }}
+                              >
+                                {match.name}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
 

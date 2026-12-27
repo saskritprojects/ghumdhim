@@ -282,7 +282,7 @@ function ticketMailShell({
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;background:#f7faf6;border:1px solid #dbe8d5;border-radius:10px;">
                   <tr>
                     <td style="padding:14px 16px;">
-                      <div style="font-size:12px;color:#5b6575;text-transform:uppercase;letter-spacing:0.04em;">Ticket</div>
+                      <div style="font-size:12px;color:#5b6575;text-transform:uppercase;letter-spacing:0.04em;">Ticket ID</div>
                       <div style="margin-top:4px;font-size:16px;font-weight:700;color:#274b2d;">${safeNumber}</div>
                       <div style="margin-top:10px;font-size:12px;color:#5b6575;text-transform:uppercase;letter-spacing:0.04em;">Subject</div>
                       <div style="margin-top:4px;font-size:15px;font-weight:700;color:#1a2433;">${safeSubject}</div>
@@ -428,6 +428,45 @@ export async function sendTicketReplyEmail({
   });
 }
 
+export async function sendTicketResolvedEmail({
+  name,
+  email,
+  subject,
+  ticketNumber,
+  accessToken,
+  category,
+  replyBody = '',
+}) {
+  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
+  const url = ticketUrl(ticketNumber, accessToken);
+  const mailer = getMailer();
+  const label = ticketLabel({ ticketNumber, subject });
+  const resolveNote =
+    'Thank you for using GhumDhim. Your support ticket is now resolved. We hope we have solved your problem. If you still need help, open the ticket or create a new one.';
+
+  await mailer.sendMail({
+    from,
+    to: email,
+    subject: `Ticket resolved: ${label} — GhumDhim`,
+    text: `Hi ${name},\n\n${resolveNote}\n\nTicket ID: ${ticketNumber || label}\nSubject: ${subject || ''}${
+      replyBody ? `\n\nSupport reply:\n${replyBody}` : ''
+    }\n\nView the ticket:\n${url}\n\nThis is a system generated email from GhumDhim Support.`,
+    html: ticketMailShell({
+      eyebrow: 'Help desk update',
+      title: 'Your support ticket is resolved',
+      introHtml: `<p style="margin:0 0 8px;">Hi ${escapeHtml(name)},</p><p style="margin:0;">${escapeHtml(resolveNote)}</p>`,
+      ticketNumber,
+      subject,
+      category,
+      status: 'resolved',
+      messageLabel: replyBody ? 'Support reply' : '',
+      message: replyBody,
+      ctaLabel: 'View resolved ticket',
+      ctaUrl: url,
+    }),
+  });
+}
+
 export async function sendTicketClosedEmail({
   name,
   email,
@@ -442,15 +481,15 @@ export async function sendTicketClosedEmail({
   const mailer = getMailer();
   const label = ticketLabel({ ticketNumber, subject });
   const closeNote =
-    'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem. If you still need help, please open a new ticket.';
+    'Thank you for using GhumDhim. Your support ticket is now closed. This request is complete, and we hope we have solved your problem. If you still need help, please open a new ticket.';
 
   await mailer.sendMail({
     from,
     to: email,
     subject: `Ticket closed: ${label} — GhumDhim`,
-    text: `Hi ${name},\n\n${closeNote}\n\nTicket: ${label}${
+    text: `Hi ${name},\n\n${closeNote}\n\nTicket ID: ${ticketNumber || label}\nSubject: ${subject || ''}${
       replyBody ? `\n\nSupport reply:\n${replyBody}` : ''
-    }\n\nView the ticket:\n${url}\n\nThis is a system generated email from GhumDhim Support.`,
+    }\n\nView the closed ticket:\n${url}\n\nThis is a system generated email from GhumDhim Support.`,
     html: ticketMailShell({
       eyebrow: 'Help desk update',
       title: 'Your support ticket is closed',
@@ -461,6 +500,7 @@ export async function sendTicketClosedEmail({
       status: 'closed',
       messageLabel: replyBody ? 'Support reply' : '',
       message: replyBody,
+      extraHtml: `<p style="margin:16px 0 0;font-size:13px;color:#5b6575;">Keep this email for your records. The ticket ID above identifies this closed request.</p>`,
       ctaLabel: 'View closed ticket',
       ctaUrl: url,
     }),

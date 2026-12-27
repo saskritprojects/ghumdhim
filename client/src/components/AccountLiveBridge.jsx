@@ -4,6 +4,16 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { API_BASE_URL } from '../utils/api'
 
+function bumpLive(payload) {
+  window.dispatchEvent(new Event('gd:notifications-updated'))
+  window.dispatchEvent(
+    new CustomEvent('gd:sidebar-updated', { detail: payload || {} })
+  )
+  if (['booking', 'refund', 'reschedule'].includes(payload?.type)) {
+    window.dispatchEvent(new Event('gd:bookings-updated'))
+  }
+}
+
 export default function AccountLiveBridge() {
   const { token, refreshUser } = useAuth()
   const toast = useToast()
@@ -25,7 +35,7 @@ export default function AccountLiveBridge() {
     }
 
     const onNotice = (payload) => {
-      window.dispatchEvent(new Event('gd:notifications-updated'))
+      bumpLive(payload)
       if (payload?.type === 'offer') {
         window.dispatchEvent(new Event('gd:offers-updated'))
       }
@@ -34,17 +44,31 @@ export default function AccountLiveBridge() {
       }
     }
 
+    const onSidebar = (payload) => {
+      bumpLive(payload)
+      if (payload?.type === 'offer') {
+        window.dispatchEvent(new Event('gd:offers-updated'))
+      }
+    }
+
+    const onChat = (payload) => {
+      bumpLive({ type: 'chat', ...(payload || {}) })
+    }
+
     const onOffer = () => {
       window.dispatchEvent(new Event('gd:offers-updated'))
+      bumpLive({ type: 'offer' })
     }
 
     const onAnnouncement = (payload) => {
-      window.dispatchEvent(new Event('gd:notifications-updated'))
+      bumpLive({ type: 'announcement', ...(payload || {}) })
       if (payload?.title) toast.info(payload.title)
     }
 
     socket.on('account:status', onStatus)
     socket.on('notification:new', onNotice)
+    socket.on('sidebar:update', onSidebar)
+    socket.on('chat:message', onChat)
     socket.on('announcement:new', onAnnouncement)
     socket.on('offer:updated', onOffer)
 
@@ -53,7 +77,6 @@ export default function AccountLiveBridge() {
       socket.disconnect()
     }
   }, [token, refreshUser, toast])
-
 
   return null
 }

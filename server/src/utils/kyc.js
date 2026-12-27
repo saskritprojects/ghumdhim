@@ -19,6 +19,20 @@ export function isKycComplete(user) {
   return user.role === 'guide' || user.role === 'hotel' || user.role === 'activity';
 }
 
+export function hasSubmittedKyc(user) {
+  return Boolean(user?.kycSubmittedAt) || isKycComplete(user);
+}
+
+export const KYC_SUBMITTED_MATCH = {
+  $or: [
+    { kycSubmittedAt: { $type: 'date' } },
+    {
+      kycCitizenshipPhoto: { $type: 'string', $gt: '' },
+      kycBusinessPhoto: { $type: 'string', $gt: '' },
+    },
+  ],
+};
+
 export function isProviderKycReady(user) {
   return user?.verificationStatus === 'verified' && isKycComplete(user);
 }

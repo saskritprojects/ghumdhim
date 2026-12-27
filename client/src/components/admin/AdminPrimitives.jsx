@@ -47,7 +47,7 @@ export function AdmTable({ columns = [], rows = [], empty, loading, onRowClick }
         <tbody>
           {rows.map((row) => (
             <tr
-              key={row.id || row._id}
+              key={`${row.type || 'row'}-${row.id || row._id}`}
               className={onRowClick ? 'is-clickable' : ''}
               onClick={() => onRowClick?.(row)}
             >

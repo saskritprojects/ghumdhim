@@ -105,10 +105,14 @@ const userSchema = new mongoose.Schema(
     tokenVersion: { type: Number, default: 0 },
     adminQueueSeen: {
       verifications: { type: Date, default: null },
+      listings: { type: Date, default: null },
       reports: { type: Date, default: null },
       support: { type: Date, default: null },
       contacts: { type: Date, default: null },
       hotelOffers: { type: Date, default: null },
+    },
+    sidebarSeen: {
+      payments: { type: Date, default: null },
     },
   },
   { timestamps: true }

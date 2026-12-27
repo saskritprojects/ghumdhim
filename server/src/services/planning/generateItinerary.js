@@ -170,6 +170,176 @@ function addDinner(items, dest, hotel, interests) {
   });
 }
 
+function samePlace(a, b) {
+  const left = String(a || '')
+    .trim()
+    .toLowerCase();
+  const right = String(b || '')
+    .trim()
+    .toLowerCase();
+  return Boolean(left) && left === right;
+}
+
+function dayHasStartingLocation(day, startingLocation) {
+  const start = String(startingLocation || '')
+    .trim()
+    .toLowerCase();
+  if (!start) return false;
+  return (day?.items || []).some((item) => {
+    const title = String(item.title || '')
+      .trim()
+      .toLowerCase();
+    const location = String(item.location || '')
+      .trim()
+      .toLowerCase();
+    return (
+      location === start ||
+      title === start ||
+      title === `start from ${start}`
+    );
+  });
+}
+
+function shiftDayItemsAfter(items, earliestStart) {
+  return (items || []).map((item) => {
+    const start = timeToMin(item.startTime);
+    if (start == null || start >= earliestStart) return item;
+    const end = timeToMin(item.endTime);
+    const duration = end != null && end > start ? end - start : 60;
+    const nextStart = earliestStart;
+    const nextEnd = Math.min(21 * 60, nextStart + duration);
+    return {
+      ...item,
+      startTime: minToTime(nextStart),
+      endTime: minToTime(nextEnd),
+    };
+  });
+}
+
+export function withDayOneStartingLocation(
+  days,
+  {
+    startingLocation = '',
+    startLat = null,
+    startLng = null,
+    travellers = 1,
+  } = {}
+) {
+  const start = String(startingLocation || '').trim();
+  if (!start || !Array.isArray(days) || !days.length) return days;
+
+  const first = days[0];
+  if (dayHasStartingLocation(first, start)) return days;
+
+  const destName = first.destinationName || first.destination?.name || '';
+  const firstPoint = (first.items || []).find(
+    (item) => item.lat != null && item.lng != null
+  );
+  const startHasCoords = hasCoords(startLat, startLng);
+  const startItem = {
+    type: 'free',
+    title: start,
+    startTime: '07:30',
+    endTime: '07:45',
+    location: start,
+    cost: 0,
+    lat: startHasCoords ? Number(startLat) : null,
+    lng: startHasCoords ? Number(startLng) : null,
+    refId: null,
+    refModel: '',
+  };
+
+  const nextItems = [startItem];
+  let readyAt = 8 * 60;
+
+  if (destName && !samePlace(start, destName)) {
+    const km =
+      startHasCoords && firstPoint
+        ? haversineKm(
+            Number(startLat),
+            Number(startLng),
+            Number(firstPoint.lat),
+            Number(firstPoint.lng)
+          )
+        : Infinity;
+    const travelHours = estimateTravelHours(km) || 4;
+    const travelMins = Math.max(60, Math.round(travelHours * 60));
+    const travelStart = 8 * 60;
+    const travelEnd = Math.min(18 * 60, travelStart + travelMins);
+    nextItems.push({
+      type: 'transport',
+      title: `Travel to ${destName}`,
+      startTime: minToTime(travelStart),
+      endTime: minToTime(travelEnd),
+      location: destName,
+      cost: Number.isFinite(km)
+        ? estimateTransportCostNpr(km, travellers)
+        : 0,
+      lat: firstPoint?.lat ?? null,
+      lng: firstPoint?.lng ?? null,
+      refId: first.destination || null,
+      refModel: first.destination ? 'Destination' : '',
+    });
+    readyAt = travelEnd + 20;
+  }
+
+  const shifted = shiftDayItemsAfter(first.items || [], readyAt);
+  const items = sortItems([...nextItems, ...shifted]);
+  const dayBudget = items.reduce((sum, item) => sum + (Number(item.cost) || 0), 0);
+
+  return [
+    {
+      ...first,
+      items,
+      dayBudget: Math.round(dayBudget),
+    },
+    ...days.slice(1),
+  ];
+}
+
+function retotalItinerary(days, travellerCount, hotels) {
+  let hotelCost = 0;
+  let activityCost = 0;
+  let transportCost = 0;
+  let foodCost = 0;
+
+  for (const day of days) {
+    for (const item of day.items || []) {
+      const c = Number(item.cost) || 0;
+      if (item.type === 'hotel') hotelCost += c;
+      else if (item.type === 'activity') activityCost += c * travellerCount;
+      else if (item.type === 'transport') transportCost += c;
+      else if (item.type === 'food' || item.type === 'meal') foodCost += c;
+    }
+  }
+
+  if (hotelCost === 0 && hotels.length) {
+    const nightly = Number(hotels[0].pricePerNight);
+    hotelCost = nightly > 0 ? nightly * Math.max(0, days.length - 1) : 0;
+  }
+
+  const guideCost = 0;
+  const total = hotelCost + activityCost + transportCost + foodCost + guideCost;
+
+  return {
+    days: days.map((day) => {
+      const dayTotal = (day.items || []).reduce(
+        (s, item) => s + (Number(item.cost) || 0),
+        0
+      );
+      return { ...day, dayBudget: Math.round(dayTotal) };
+    }),
+    estimatedCosts: {
+      hotel: Math.round(hotelCost),
+      guide: guideCost,
+      activity: Math.round(activityCost),
+      transport: Math.round(transportCost),
+      food: Math.round(foodCost),
+      total: Math.round(total),
+    },
+  };
+}
+
 /**
  * Compose a day-by-day itinerary with hotel/activity stubs.
  */
@@ -182,6 +352,9 @@ export function generateItinerary({
   hotels = [],
   activities = [],
   startDate = null,
+  startingLocation = '',
+  startLat = null,
+  startLng = null,
 }) {
   const dayCount = Number(days) > 0 ? Number(days) : 0;
   const travellerCount = Number(travellers) > 0 ? Number(travellers) : 0;
@@ -382,46 +555,16 @@ export function generateItinerary({
     };
   });
 
-  let hotelCost = 0;
-  let activityCost = 0;
-  let transportCost = 0;
-  let foodCost = 0;
-
-  for (const day of scheduled) {
-    for (const item of day.items || []) {
-      const c = Number(item.cost) || 0;
-      if (item.type === 'hotel') hotelCost += c;
-      else if (item.type === 'activity') activityCost += c * travellerCount;
-      else if (item.type === 'transport') transportCost += c;
-      else if (item.type === 'food' || item.type === 'meal') foodCost += c;
-    }
-  }
-
-  if (hotelCost === 0 && hotels.length) {
-    const nightly = Number(hotels[0].pricePerNight);
-    hotelCost = nightly > 0 ? nightly * Math.max(0, dayCount - 1) : 0;
-  }
-
-  const guideCost = 0;
-  const total =
-    hotelCost + activityCost + transportCost + foodCost + guideCost;
+  const withStart = withDayOneStartingLocation(scheduled, {
+    startingLocation,
+    startLat,
+    startLng,
+    travellers: travellerCount,
+  });
+  const totals = retotalItinerary(withStart, travellerCount, hotels);
 
   return {
-    days: scheduled.map((day) => {
-      const dayTotal = (day.items || []).reduce(
-        (s, item) => s + (Number(item.cost) || 0),
-        0
-      );
-      return { ...day, dayBudget: Math.round(dayTotal) };
-    }),
-    estimatedCosts: {
-      hotel: Math.round(hotelCost),
-      guide: guideCost,
-      activity: Math.round(activityCost),
-      transport: Math.round(transportCost),
-      food: Math.round(foodCost),
-      total: Math.round(total),
-    },
+    ...totals,
     packingChecklist: DEFAULT_PACKING.map((item) => ({ item, checked: false })),
     documentChecklist: DEFAULT_DOCUMENTS.map((item) => ({
       item,

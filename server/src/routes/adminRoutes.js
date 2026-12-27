@@ -20,18 +20,24 @@ import { createTokenPair } from '../utils/tokens.js';
 import {
   sendPasswordResetEmail,
   sendTicketReplyEmail,
-  sendTicketClosedEmail,
   sendGenericEmail,
 } from '../utils/mailer.js';
 import {
   appendTicketClosedMessage,
+  appendTicketResolvedMessage,
   ticketLabel,
 } from '../utils/ticketHelpers.js';
+import {
+  notifyTicketClosed,
+  notifyTicketResolved,
+} from '../services/ticketNotify.js';
 import { emitToUser } from '../utils/realtime.js';
 import { PUBLIC_ROLES, isProviderRole } from '../utils/roles.js';
 import { reconcileAttempt } from '../services/paymentService.js';
 import { syncProviderListings } from '../services/providerVerification.js';
-import { isKycComplete } from '../utils/kyc.js';
+import { hasSubmittedKyc, isKycComplete, KYC_SUBMITTED_MATCH } from '../utils/kyc.js';
+import { countAdminQueues, QUEUE_KEYS } from '../services/adminQueues.js';
+import { emitSidebar } from '../utils/realtime.js';
 import { findOwnHotel } from '../utils/ownerHotel.js';
 import { deleteUserAccount } from '../services/deleteUserAccount.js';
 import { geocodePlace, searchPlaces } from '../services/weatherService.js';
@@ -287,6 +293,7 @@ router.get('/stats', async (_req, res) => {
       User.countDocuments({
         role: { $in: ['hotel', 'guide', 'activity'] },
         verificationStatus: 'pending',
+        ...KYC_SUBMITTED_MATCH,
       }),
       Report.countDocuments({ status: 'open' }),
       Contact.countDocuments({ status: 'new' }),
@@ -364,61 +371,6 @@ router.get('/stats', async (_req, res) => {
   }
 });
 
-const QUEUE_KEYS = [
-  'verifications',
-  'reports',
-  'support',
-  'contacts',
-  'hotelOffers',
-];
-
-function unseenSince(seenAt) {
-  return seenAt ? { $gt: seenAt } : null;
-}
-
-async function countAdminQueues(admin) {
-  const seen = admin?.adminQueueSeen || {};
-  const verificationSeen = unseenSince(seen.verifications);
-  const reportSeen = unseenSince(seen.reports);
-  const supportSeen = unseenSince(seen.support);
-  const contactSeen = unseenSince(seen.contacts);
-  const offerSeen = unseenSince(seen.hotelOffers);
-
-  const verificationFilter = {
-    role: { $in: ['hotel', 'guide', 'activity'] },
-    verificationStatus: 'pending',
-  };
-  if (verificationSeen) {
-    verificationFilter.$or = [
-      { kycSubmittedAt: verificationSeen },
-      { kycSubmittedAt: null, updatedAt: verificationSeen },
-    ];
-  }
-
-  const supportFilter = { status: { $in: ['open', 'in_progress'] } };
-  if (supportSeen) supportFilter.lastActivityAt = supportSeen;
-
-  const reportFilter = { status: 'open' };
-  if (reportSeen) reportFilter.createdAt = reportSeen;
-
-  const contactFilter = { status: 'new' };
-  if (contactSeen) contactFilter.createdAt = contactSeen;
-
-  const offerFilter = { status: 'pending_admin_review' };
-  if (offerSeen) offerFilter.createdAt = offerSeen;
-
-  const [verifications, support, reports, contacts, hotelOffers] =
-    await Promise.all([
-      User.countDocuments(verificationFilter),
-      SupportTicket.countDocuments(supportFilter),
-      Report.countDocuments(reportFilter),
-      Contact.countDocuments(contactFilter),
-      HotelOffer.countDocuments(offerFilter),
-    ]);
-
-  return { verifications, support, reports, contacts, hotelOffers };
-}
-
 router.get('/queues', async (req, res) => {
   try {
     res.json({ queues: await countAdminQueues(req.user) });
@@ -440,6 +392,7 @@ router.post('/queues/seen', async (req, res) => {
       [key]: new Date(),
     };
     await admin.save();
+    emitSidebar(admin._id, { section: key });
     res.json({ queues: await countAdminQueues(admin) });
   } catch {
     res.status(500).json({ message: 'Could not update queue' });
@@ -595,11 +548,13 @@ router.patch('/users/:id', async (req, res) => {
         }
       }
       user.role = role;
-      if (isProviderRole(role) && user.verificationStatus === 'none') {
-        user.verificationStatus = 'pending';
-      }
       if (role === 'tourist') {
         user.verificationStatus = 'none';
+      } else if (
+        isProviderRole(role) &&
+        !['verified', 'rejected', 'suspended'].includes(user.verificationStatus)
+      ) {
+        user.verificationStatus = hasSubmittedKyc(user) ? 'pending' : 'none';
       }
     }
 
@@ -670,7 +625,8 @@ router.post('/users/:id/reactivate', async (req, res) => {
     if (user.verificationStatus !== 'suspended') {
       return res.status(400).json({ message: 'User is not suspended' });
     }
-    user.verificationStatus = isProviderRole(user.role) ? 'pending' : 'none';
+    user.verificationStatus =
+      isProviderRole(user.role) && hasSubmittedKyc(user) ? 'pending' : 'none';
     user.suspensionReason = '';
     await user.save();
     await syncProviderListings(user, user.verificationStatus);
@@ -782,6 +738,9 @@ router.get('/verifications', async (req, res) => {
     };
     if (req.query.status && VERIFY_STATUSES.includes(req.query.status)) {
       filter.verificationStatus = req.query.status;
+      if (req.query.status === 'pending') {
+        filter.$and = [KYC_SUBMITTED_MATCH];
+      }
     } else {
       filter.verificationStatus = {
         $in: ['pending', 'rejected', 'suspended', 'verified'],
@@ -1040,6 +999,7 @@ router.get('/payments', async (req, res) => {
       filter.$or = [
         { title: new RegExp(q, 'i') },
         { invoiceNumber: new RegExp(q, 'i') },
+        { legacyInvoiceNumber: new RegExp(q, 'i') },
       ];
     }
 
@@ -1674,41 +1634,13 @@ function supportLinkForOwner(role, ticketId) {
   return `/${role || 'tourist'}/support/${ticketId}`;
 }
 
-async function notifyTicketClosed(ticket, replyBody = '') {
-  const label = ticketLabel(ticket);
-  if (ticket.user) {
-    const owner = await User.findById(ticket.user).select('role').lean();
-    await Notification.notify(ticket.user, {
-      title: `Ticket closed: ${label}`,
-      message:
-        'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem.',
-      type: 'support',
-      link: supportLinkForOwner(owner?.role, ticket._id),
-    });
-  }
-  if (ticket.guestEmail && ticket.accessToken) {
-    try {
-      await sendTicketClosedEmail({
-        name: ticket.guestName || 'there',
-        email: ticket.guestEmail,
-        subject: ticket.subject,
-        ticketNumber: ticket.ticketNumber,
-        accessToken: ticket.accessToken,
-        category: ticket.category,
-        replyBody,
-      });
-    } catch (mailErr) {
-      console.error('Ticket close email failed:', mailErr.message);
-    }
-  }
-}
-
 router.patch('/support/:id', async (req, res) => {
   try {
     const ticket = await SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
 
-    const wasClosed = ticket.status === 'closed';
+    const previousStatus = ticket.status;
+    const wasClosed = previousStatus === 'closed';
     if (req.body.status) ticket.status = req.body.status;
     if (req.body.priority) ticket.priority = req.body.priority;
     const replyBody = String(req.body.adminReply || '').trim();
@@ -1734,12 +1666,16 @@ router.patch('/support/:id', async (req, res) => {
     const replyJustAdded =
       req.body.adminReply !== undefined && replyBody.length > 0;
     const justClosed = ticket.status === 'closed' && !wasClosed;
+    const justResolved =
+      ticket.status === 'resolved' && previousStatus !== 'resolved';
 
     if (justClosed) {
       appendTicketClosedMessage(ticket, req.user);
+    } else if (justResolved) {
+      appendTicketResolvedMessage(ticket, req.user);
     }
 
-    if ((replyJustAdded || justClosed) && !ticket.accessToken) {
+    if ((replyJustAdded || justClosed || justResolved) && !ticket.accessToken) {
       ticket.accessToken = SupportTicket.createAccessToken();
     }
 
@@ -1747,6 +1683,8 @@ router.patch('/support/:id', async (req, res) => {
 
     if (justClosed) {
       await notifyTicketClosed(ticket, replyJustAdded ? replyBody : '');
+    } else if (justResolved) {
+      await notifyTicketResolved(ticket, replyJustAdded ? replyBody : '');
     } else if (replyJustAdded) {
       if (ticket.user) {
         const owner = await User.findById(ticket.user).select('role').lean();
@@ -1780,7 +1718,11 @@ router.patch('/support/:id', async (req, res) => {
       .populate('user', 'name email role avatar')
       .lean();
     res.json({
-      message: justClosed ? 'Ticket closed' : 'Ticket updated',
+      message: justClosed
+        ? 'Ticket closed'
+        : justResolved
+          ? 'Ticket resolved'
+          : 'Ticket updated',
       ticket: populated,
     });
   } catch (error) {
@@ -1947,6 +1889,7 @@ router.post('/announcements', async (req, res) => {
       );
       created.forEach((note) => {
         emitToUser(note.user, 'notification:new', note);
+        emitToUser(note.user, 'sidebar:update', { type: 'announcement' });
         emitToUser(note.user, 'announcement:new', {
           id: String(announcement._id),
           title: announcement.title,

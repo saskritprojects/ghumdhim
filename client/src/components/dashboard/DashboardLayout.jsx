@@ -111,9 +111,9 @@ export default function DashboardLayout({
                   >
                     {Icon ? <Icon className="h-4 w-4 shrink-0" /> : null}
                     <span className="flex-1">{t(link.label)}</span>
-                    {link.badge > 0 ? (
-                      <span className="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">
-                        {link.badge > 9 ? '9+' : link.badge}
+                    {Number(link.badge) > 0 ? (
+                      <span key={link.badge} className="gd-side-badge">
+                        {link.badge > 99 ? '99+' : link.badge}
                       </span>
                     ) : null}
                   </NavLink>

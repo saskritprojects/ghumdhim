@@ -142,7 +142,7 @@ export default function MyTripsPage() {
   }
 
   return (
-    <div>
+    <div className="gd-ttrips">
       <PageHeader
         title="My Trips"
         subtitle="Draft, edit, and open your saved itineraries"
@@ -154,45 +154,37 @@ export default function MyTripsPage() {
         }
       />
 
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="gd-ttrips-toolbar">
+        <div className="gd-ttrips-filters">
           {FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
               onClick={() => setFilter(f.id)}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                filter === f.id
-                  ? 'bg-ink text-white'
-                  : 'border border-line bg-panel text-muted hover:text-ink'
-              }`}
+              className={`gd-ttrips-filter ${filter === f.id ? 'is-on' : ''}`.trim()}
             >
               {f.label}
               {counts[f.id] != null ? (
-                <span className="ml-1.5 opacity-70">{counts[f.id]}</span>
+                <span>{counts[f.id]}</span>
               ) : null}
             </button>
           ))}
         </div>
 
-        <label className="relative block w-full sm:max-w-[240px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <label className="gd-ttrips-search">
+          <Search className="gd-ttrips-search-icon" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search trips"
-            className="h-10 w-full rounded-xl border border-line bg-panel pl-9 pr-3 text-[13px] outline-none focus:border-brand"
           />
         </label>
       </div>
 
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="gd-ttrips-grid">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-40 animate-pulse rounded-2xl border border-line bg-panel"
-            />
+            <div key={i} className="gd-ttrips-skel" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
@@ -205,7 +197,7 @@ export default function MyTripsPage() {
           }
         />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="gd-ttrips-grid">
           {filtered.map((trip) => {
             const id = tripId(trip)
             const status = trip.status || 'draft'
@@ -214,40 +206,36 @@ export default function MyTripsPage() {
             const isDraft = String(status).toLowerCase() === 'draft'
             return (
               <li key={id}>
-                <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-brand/35">
-                  <div className="relative h-32 bg-surface">
+                <article className="gd-ttrips-card">
+                  <div className="gd-ttrips-media">
                     {image ? (
-                      <img
-                        src={image}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={image} alt="" />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-brand">
+                      <div className="gd-ttrips-media-fallback">
                         <Map className="h-8 w-8 opacity-50" />
                       </div>
                     )}
-                    <div className="absolute left-3 top-3">
+                    <div className="gd-ttrips-badge">
                       <StatusBadge status={status} />
                     </div>
                   </div>
 
-                  <div className="flex flex-1 flex-col p-4">
-                    <h2 className="line-clamp-2 text-[15px] font-bold leading-snug text-ink">
+                  <div className="gd-ttrips-body">
+                    <h2 className="gd-ttrips-title">
                       {trip.title || trip.name || 'Untitled trip'}
                     </h2>
-                    <p className="mt-1 text-[12px] text-muted">
+                    <p className="gd-ttrips-meta">
                       {tripPlace(trip)}
                       {formatUpdated(trip) ? ` · Updated ${formatUpdated(trip)}` : ''}
                     </p>
 
-                    <div className="mt-3 flex flex-wrap gap-3 text-[12px] font-semibold text-ink">
-                      <span className="inline-flex items-center gap-1 text-muted">
-                        <CalendarDays className="h-3.5 w-3.5 text-brand" />
+                    <div className="gd-ttrips-stats">
+                      <span>
+                        <CalendarDays className="h-3.5 w-3.5" />
                         {days || '—'} days
                       </span>
-                      <span className="inline-flex items-center gap-1 text-muted">
-                        <Wallet className="h-3.5 w-3.5 text-brand" />
+                      <span>
+                        <Wallet className="h-3.5 w-3.5" />
                         NPR{' '}
                         {Number(
                           trip.estimatedCosts?.total || trip.prefs?.budget || 0
@@ -256,16 +244,13 @@ export default function MyTripsPage() {
                     </div>
 
                     {isDraft ? (
-                      <p className="mt-3 rounded-lg border border-dashed border-line bg-surface px-2.5 py-2 text-[11px] font-medium text-muted">
+                      <p className="gd-ttrips-draft">
                         Draft — open to edit days, activities, and budget
                       </p>
                     ) : null}
 
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Link
-                        to={`/tourist/trips/${id}`}
-                        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[12px] font-bold text-white transition hover:bg-brand-dark"
-                      >
+                    <div className="gd-ttrips-actions">
+                      <Link to={`/tourist/trips/${id}`} className="gd-ttrips-open">
                         {isDraft ? (
                           <>
                             <Pencil className="h-3.5 w-3.5" />
@@ -282,7 +267,7 @@ export default function MyTripsPage() {
                         type="button"
                         disabled={busyId === id}
                         onClick={() => setPendingDelete(trip)}
-                        className="inline-flex h-9 items-center justify-center rounded-lg border border-line px-2.5 text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                        className="gd-ttrips-delete"
                         aria-label="Delete trip"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -297,13 +282,9 @@ export default function MyTripsPage() {
       )}
 
       {!loading && trips.length > 0 ? (
-        <p className="mt-4 text-center text-[12px] text-muted">
+        <p className="gd-ttrips-foot">
           Showing {filtered.length} of {trips.length} trips
-          <button
-            type="button"
-            onClick={load}
-            className="ml-2 font-semibold text-brand hover:underline"
-          >
+          <button type="button" onClick={load}>
             Refresh
           </button>
         </p>

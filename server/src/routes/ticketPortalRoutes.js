@@ -101,7 +101,7 @@ function publicTicket(ticket, { includeKey = false } = {}) {
 async function findAuthorizedTicket(ticketNumber, { key, email } = {}) {
   const code = String(ticketNumber || '').trim().toUpperCase();
   if (!code) return null;
-  const ticket = await SupportTicket.findOne({ ticketNumber: code });
+  const ticket = await SupportTicket.findByPublicId(code);
   if (!ticket) return null;
 
   const keyOk =
@@ -232,7 +232,7 @@ router.post('/track', async (req, res) => {
       });
     }
 
-    const ticket = await SupportTicket.findOne({ ticketNumber });
+    const ticket = await SupportTicket.findByPublicId(ticketNumber);
     if (!ticket || String(ticket.guestEmail).toLowerCase() !== email) {
       return res.status(404).json({
         message: 'No ticket found for that number and email',

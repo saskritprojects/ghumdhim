@@ -131,7 +131,7 @@ export default function AdminDashboard() {
         </Link>
       </div>
 
-      <div className="gd-adm-body">
+      <div className="gd-adm-body gd-dash-below">
         {loading ? (
           <p className="gd-adm-muted">Loading dashboard…</p>
         ) : (

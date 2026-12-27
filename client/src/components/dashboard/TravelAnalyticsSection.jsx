@@ -524,7 +524,7 @@ export default function TravelAnalyticsSection({
   }, [bookings])
 
   return (
-    <section className="gd-ta-section" aria-label="Travel analytics">
+    <section className="gd-ta-section gd-dash-below" aria-label="Travel analytics">
       {/* Masthead Header */}
       <div className="gd-ta-mast">
         <div className="gd-ta-mast-icon">

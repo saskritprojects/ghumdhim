@@ -155,7 +155,12 @@ export default function KycVerifyPage() {
           <div className={`${prefix}-status-block`}>
             <p className={`${prefix}-status`}>
               <ShieldCheck size={18} />
-              Account status: {status}
+              Account status:{' '}
+              {status === 'none'
+                ? 'KYC not submitted'
+                : status === 'pending'
+                  ? 'Pending admin review'
+                  : status}
             </p>
             {status === 'rejected' ? (
               <p className={`${prefix}-reason`}>Reason: {rejectNote}</p>

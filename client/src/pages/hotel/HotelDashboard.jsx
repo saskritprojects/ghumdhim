@@ -240,7 +240,7 @@ export default function HotelDashboard() {
       </div>
 
       {/* Property Performance & Analytics - Matching TouristDashboard TravelAnalytics format */}
-      <section className="gd-htl-dash-analytics-sec">
+      <section className="gd-htl-dash-analytics-sec gd-dash-below">
         <div className="gd-htl-dash-sec-head">
           <div className="gd-htl-sec-head-left">
             <div className="gd-htl-sec-head-icon">

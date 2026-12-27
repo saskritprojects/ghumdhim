@@ -175,7 +175,7 @@ export default function WishlistPage() {
   const browse = BROWSE[filter] || BROWSE.all
 
   return (
-    <div>
+    <div className="gd-twish">
       <PageHeader
         title="Wishlist"
         subtitle="Saved destinations, stays, guides, activities and packages"
@@ -199,44 +199,36 @@ export default function WishlistPage() {
         }
       />
 
-      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="gd-twish-toolbar">
+        <div className="gd-twish-filters">
           {FILTERS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setFilter(id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition ${
-                filter === id
-                  ? 'bg-ink text-white'
-                  : 'border border-line bg-panel text-muted hover:text-ink'
-              }`}
+              className={`gd-twish-filter ${filter === id ? 'is-on' : ''}`.trim()}
             >
               <Icon className="h-3.5 w-3.5" />
               {label}
-              <span className="opacity-70">{counts[id] || 0}</span>
+              <span>{counts[id] || 0}</span>
             </button>
           ))}
         </div>
 
-        <label className="relative block w-full lg:max-w-[260px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <label className="gd-twish-search">
+          <Search className="gd-twish-search-icon" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search saved items"
-            className="h-10 w-full rounded-xl border border-line bg-panel pl-9 pr-3 text-[13px] outline-none focus:border-brand"
           />
         </label>
       </div>
 
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="gd-twish-grid">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-64 animate-pulse rounded-2xl border border-line bg-panel"
-            />
+            <div key={i} className="gd-twish-skel" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
@@ -253,7 +245,7 @@ export default function WishlistPage() {
           }
         />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="gd-twish-grid">
           {filtered.map((item) => {
             const id = item.id || item._id || item.itemId
             const type = item.type || item.itemType
@@ -272,20 +264,16 @@ export default function WishlistPage() {
 
             return (
               <li key={id}>
-                <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-brand/35">
-                  <div className="relative h-40 bg-surface">
+                <article className="gd-twish-card">
+                  <div className="gd-twish-media">
                     {item.image && !unavailable ? (
-                      <img
-                        src={item.image}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={item.image} alt="" />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-brand/50">
+                      <div className="gd-twish-fallback">
                         <TypeIcon type={type} className="h-8 w-8" />
                       </div>
                     )}
-                    <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-ink">
+                    <span className="gd-twish-type">
                       <TypeIcon type={type} className="h-3 w-3 text-brand" />
                       {typeLabel(type)}
                     </span>
@@ -293,26 +281,26 @@ export default function WishlistPage() {
                       type="button"
                       disabled={busyId === id}
                       onClick={() => remove(item)}
-                      className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/95 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      className="gd-twish-heart"
                       aria-label="Remove from wishlist"
                     >
                       <Heart className="h-4 w-4 fill-current" />
                     </button>
                   </div>
 
-                  <div className="flex flex-1 flex-col p-4">
-                    <h2 className="line-clamp-2 text-[15px] font-bold leading-snug text-ink">
+                  <div className="gd-twish-body">
+                    <h2 className="gd-twish-title">
                       {unavailable ? 'Item no longer available' : item.name || item.title}
                     </h2>
-                    <p className="mt-1 line-clamp-2 text-[12px] text-muted">
+                    <p className="gd-twish-sub">
                       {unavailable
                         ? 'This listing was removed. You can clear it from your wishlist.'
                         : item.subtitle || typeLabel(type)}
                     </p>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] font-semibold text-muted">
+                    <div className="gd-twish-meta">
                       {item.rating != null && Number(item.rating) > 0 ? (
-                        <span className="inline-flex items-center gap-1 text-ink">
+                        <span className="gd-twish-rating">
                           <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
                           {Number(item.rating).toFixed(1)}
                         </span>
@@ -322,12 +310,9 @@ export default function WishlistPage() {
                       ) : null}
                     </div>
 
-                    <div className="mt-4 flex gap-2">
+                    <div className="gd-twish-actions">
                       {!unavailable && href ? (
-                        <Link
-                          to={href}
-                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[12px] font-bold text-white transition hover:bg-brand-dark"
-                        >
+                        <Link to={href} className="gd-twish-view">
                           View
                           <ExternalLink className="h-3.5 w-3.5" />
                         </Link>
@@ -336,7 +321,7 @@ export default function WishlistPage() {
                         type="button"
                         disabled={busyId === id}
                         onClick={() => remove(item)}
-                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line px-3 text-[12px] font-bold text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                        className="gd-twish-remove"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Remove
@@ -351,28 +336,22 @@ export default function WishlistPage() {
       )}
 
       {!loading && items.length > 0 ? (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+        <div className="gd-twish-foot">
           <p>
             Showing {filtered.length} of {items.length} saved item
             {items.length === 1 ? '' : 's'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={load}
-              className="font-semibold text-brand hover:underline"
-            >
+            <button type="button" onClick={load}>
               Refresh
             </button>
-            <Link to={browse.to} className="font-semibold text-brand hover:underline">
-              {browse.label}
-            </Link>
+            <Link to={browse.to}>{browse.label}</Link>
           </div>
         </div>
       ) : null}
 
       {!loading && items.length === 0 ? (
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <div className="gd-twish-browse">
           {Object.entries(BROWSE)
             .filter(([key]) => key !== 'all')
             .map(([key, link]) => (

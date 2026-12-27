@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { requireAuth, loadUser, blockWritesIfSuspended } from '../utils/auth.js';
 import { findOwnHotel } from '../utils/ownerHotel.js';
+import { emitSidebar } from '../utils/realtime.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, blockWritesIfSuspended);
@@ -125,6 +126,57 @@ router.post('/conversations', async (req, res) => {
       return res.status(201).json({ conversation });
     }
 
+    if (req.user.role === 'activity') {
+      const touristId = String(req.body?.touristId || '').trim();
+      if (!touristId) {
+        return res.status(400).json({ message: 'touristId required' });
+      }
+      const tourist = await User.findById(touristId).lean();
+      if (!tourist || tourist.role !== 'tourist') {
+        return res.status(404).json({ message: 'Tourist not found' });
+      }
+
+      let conversation = await Conversation.findOne({
+        tourist: tourist._id,
+        provider: req.user._id,
+        providerRole: 'activity',
+      }).sort({ lastMessageAt: -1, updatedAt: -1 });
+
+      if (!conversation) {
+        const [activities, packages] = await Promise.all([
+          Activity.find({ owner: req.user._id }).select('_id').lean(),
+          Package.find({ owner: req.user._id }).select('_id').lean(),
+        ]);
+        const activityIds = activities.map((item) => item._id);
+        const packageIds = packages.map((item) => item._id);
+        const relatedBooking = await Booking.findOne({
+          tourist: tourist._id,
+          type: { $in: ['activity', 'package'] },
+          $or: [
+            { provider: req.user._id },
+            ...(activityIds.length ? [{ activity: { $in: activityIds } }] : []),
+            ...(packageIds.length ? [{ package: { $in: packageIds } }] : []),
+          ],
+        })
+          .sort({ createdAt: -1 })
+          .lean();
+        if (!relatedBooking) {
+          return res.status(403).json({
+            message: 'You can message a tourist after a booking or an existing chat',
+          });
+        }
+        conversation = await Conversation.create({
+          tourist: tourist._id,
+          provider: req.user._id,
+          providerRole: 'activity',
+          activity: relatedBooking.activity || null,
+          package: relatedBooking.package || null,
+        });
+      }
+
+      return res.status(201).json({ conversation });
+    }
+
     if (req.user.role !== 'tourist') {
       return res.status(403).json({ message: 'Tourists start conversations' });
     }
@@ -232,6 +284,7 @@ router.get('/conversations/:id/messages', async (req, res) => {
       { readAt: new Date() }
     );
 
+    emitSidebar(req.user._id, { type: 'chat' });
     res.json({ messages, conversation });
   } catch {
     res.status(500).json({ message: 'Could not load messages' });
@@ -290,6 +343,7 @@ router.post('/conversations/:id/messages', async (req, res) => {
         message,
       });
     }
+    emitSidebar(recipient, { type: 'chat' });
 
     res.status(201).json({ message });
   } catch (error) {

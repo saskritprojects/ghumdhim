@@ -234,7 +234,7 @@ export default function ContactFormCard() {
                 <Search className="h-4 w-4" />
                 <div>
                   <strong>Track anytime</strong>
-                  <p>Open the email link, or look up GD-#### with the same email.</p>
+                  <p>Open the email link, or look up your ticket ID with the same email.</p>
                 </div>
               </li>
             </ul>

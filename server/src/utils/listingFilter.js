@@ -2,6 +2,26 @@ import User from '../models/User.js';
 import Hotel from '../models/Hotel.js';
 import { isProviderKycReady } from './kyc.js';
 import { isAutoHotelSlug } from './hotelSlug.js';
+import { CATALOG_HOTEL_SLUGS } from '../seed/seedHotels.js';
+import { CATALOG_GUIDE_SLUGS } from '../seed/seedGuides.js';
+import { CATALOG_ACTIVITY_SLUGS } from '../seed/seedActivities.js';
+import { CATALOG_PACKAGE_SLUGS } from '../seed/seedPackages.js';
+
+const CATALOG_GUIDE_SLUG_SET = new Set([...CATALOG_GUIDE_SLUGS, 'demo-tour-guide']);
+const CATALOG_ACTIVITY_SLUG_SET = new Set(CATALOG_ACTIVITY_SLUGS);
+const CATALOG_PACKAGE_SLUG_SET = new Set(CATALOG_PACKAGE_SLUGS);
+const CATALOG_HOTEL_SLUG_SET = new Set(CATALOG_HOTEL_SLUGS);
+
+export function isCatalogListing(type, slug) {
+  const value = String(slug || '');
+  if (type === 'hotel') {
+    return CATALOG_HOTEL_SLUG_SET.has(value) || !isAutoHotelSlug(value);
+  }
+  if (type === 'guide') return CATALOG_GUIDE_SLUG_SET.has(value);
+  if (type === 'activity') return CATALOG_ACTIVITY_SLUG_SET.has(value);
+  if (type === 'package') return CATALOG_PACKAGE_SLUG_SET.has(value);
+  return false;
+}
 
 /**
  * Public catalog: verified + approved (pending/rejected/suspended hidden).
@@ -57,5 +77,22 @@ export async function publicHotelFilter(extra = {}) {
   if (hiddenIds.length) {
     filter.$and.push({ _id: { $nin: hiddenIds } });
   }
+  return filter;
+}
+
+/** Public packages stay approved and hide when the owner account is blocked. */
+export async function publicPackageFilter(extra = {}) {
+  const blockedOwners = await User.find({
+    verificationStatus: { $in: ['suspended', 'rejected'] },
+  }).distinct('_id');
+  const filter = {
+    $and: [
+      { listingStatus: 'approved' },
+      {
+        $or: [{ owner: null }, { owner: { $nin: blockedOwners } }],
+      },
+      ...(Object.keys(extra).length ? [extra] : []),
+    ],
+  };
   return filter;
 }

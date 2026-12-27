@@ -4,6 +4,7 @@ import Booking from '../models/Booking.js';
 import CancellationPolicy from '../models/CancellationPolicy.js';
 import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
 import { pinFromPlace } from '../services/weatherService.js';
+import { emitToAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('guide'), blockWritesIfSuspended);
@@ -38,14 +39,12 @@ router.get('/me', async (req, res) => {
             dailyRate: null,
             owner: req.user._id,
             verified: req.user.verificationStatus === 'verified',
-            listingStatus:
-              req.user.verificationStatus === 'verified'
-                ? 'approved'
-                : 'pending',
+            listingStatus: 'pending',
           },
         },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
+      await emitToAdmins('sidebar:update', { type: 'listings' });
     }
     res.json({ guide, verificationStatus: req.user.verificationStatus });
   } catch (error) {

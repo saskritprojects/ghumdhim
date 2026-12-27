@@ -10,6 +10,7 @@ import {
 } from '../utils/activityLists.js';
 import { inferActivityCategory } from '../utils/activityCategory.js';
 import { normalizeTimeSlots } from '../utils/activitySlots.js';
+import { notifyAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('activity'), blockWritesIfSuspended);
@@ -90,8 +91,7 @@ router.post('/', async (req, res) => {
       highlights: normalizeActivityLines(req.body.highlights, 3),
       includes: normalizeActivityLines(req.body.includes, 3),
       excludes: normalizeActivityLines(req.body.excludes, 3),
-      listingStatus:
-        req.user.verificationStatus === 'verified' ? 'approved' : 'pending',
+      listingStatus: 'pending',
     });
     const pin = await pinFromPlace(activity.location, activity.destination, activity.name);
     if (pin) {
@@ -99,6 +99,12 @@ router.post('/', async (req, res) => {
       activity.longitude = pin.longitude;
       await activity.save();
     }
+    await notifyAdmins({
+      title: 'New listing pending',
+      message: `${activity.name} is waiting for listing review.`,
+      type: 'verification',
+      link: '/admin/listings',
+    });
     res.status(201).json({ message: 'Activity created', activity });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Create failed' });

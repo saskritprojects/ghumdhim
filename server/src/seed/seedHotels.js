@@ -245,16 +245,19 @@ const hotels = [
   },
 ];
 
+export const CATALOG_HOTEL_SLUGS = hotels.map((hotel) => hotel.slug);
+
 export async function seedHotels() {
   for (const hotel of hotels) {
-    const enriched = withHotelDefaults({
+    const { verified, listingStatus, ...catalogFields } = withHotelDefaults({
       ...hotel,
-      verified: true,
-      listingStatus: 'approved',
     });
     await Hotel.updateOne(
       { slug: hotel.slug },
-      { $set: enriched },
+      {
+        $set: catalogFields,
+        $setOnInsert: { verified: true, listingStatus: 'approved' },
+      },
       { upsert: true }
     );
   }

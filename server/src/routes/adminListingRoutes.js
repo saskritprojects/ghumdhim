@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
@@ -6,6 +7,9 @@ import Package from '../models/Package.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { requireAuth, loadUser, requireRole } from '../utils/auth.js';
+import { isCatalogListing } from '../utils/listingFilter.js';
+import { isProviderKycReady } from '../utils/kyc.js';
+import { emitToAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('admin'));
@@ -24,7 +28,12 @@ function listingType(value) {
   return MODELS[type] ? type : '';
 }
 
+function escapeRegex(value) {
+  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function serialize(type, doc) {
+  const listingStatus = doc.listingStatus || 'pending';
   return {
     id: String(doc._id),
     type,
@@ -32,8 +41,9 @@ function serialize(type, doc) {
     slug: doc.slug || '',
     image: doc.image || '',
     place: doc.destination || doc.location || '',
-    listingStatus: doc.listingStatus || 'pending',
-    verified: doc.verified !== false,
+    listingStatus,
+    verified:
+      type === 'package' ? listingStatus === 'approved' : Boolean(doc.verified),
     owner: doc.owner
       ? {
           id: String(doc.owner._id || doc.owner),
@@ -46,6 +56,20 @@ function serialize(type, doc) {
   };
 }
 
+function statusFilter(status) {
+  if (!STATUSES.includes(status)) return {};
+  if (status === 'pending') {
+    return {
+      $or: [
+        { listingStatus: 'pending' },
+        { listingStatus: { $exists: false } },
+        { listingStatus: null },
+      ],
+    };
+  }
+  return { listingStatus: status };
+}
+
 router.get('/', async (req, res) => {
   try {
     const type = listingType(req.query.type);
@@ -55,9 +79,17 @@ router.get('/', async (req, res) => {
     const rows = [];
 
     for (const key of types) {
-      const filter = {};
-      if (STATUSES.includes(status)) filter.listingStatus = status;
-      if (q) filter.name = { $regex: q, $options: 'i' };
+      const filter = { ...statusFilter(status) };
+      if (q) {
+        const rx = { $regex: escapeRegex(q), $options: 'i' };
+        filter.$and = [
+          ...(filter.$or ? [{ $or: filter.$or }] : []),
+          {
+            $or: [{ name: rx }, { destination: rx }, { location: rx }],
+          },
+        ];
+        delete filter.$or;
+      }
       const items = await MODELS[key]
         .find(filter)
         .select(
@@ -83,6 +115,9 @@ router.patch('/:type/:id', async (req, res) => {
   try {
     const type = listingType(req.params.type);
     if (!type) return res.status(400).json({ message: 'Unknown listing type' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Listing not found' });
+    }
     const status = String(req.body.listingStatus || '').toLowerCase();
     if (!STATUSES.includes(status)) {
       return res.status(400).json({ message: 'Invalid listing status' });
@@ -95,10 +130,14 @@ router.patch('/:type/:id', async (req, res) => {
     if (type !== 'package') {
       if (status === 'approved') {
         const owner = listing.owner
-          ? await User.findById(listing.owner).select('verificationStatus')
+          ? await User.findById(listing.owner).select(
+              'role verificationStatus kycCitizenshipPhoto kycBusinessPhoto kycBusinessDocType'
+            )
           : null;
-        listing.verified = owner?.verificationStatus === 'verified';
-      } else if (status === 'rejected' || status === 'suspended') {
+        listing.verified = isCatalogListing(type, listing.slug)
+          ? true
+          : isProviderKycReady(owner);
+      } else {
         listing.verified = false;
       }
     }
@@ -121,6 +160,7 @@ router.patch('/:type/:id', async (req, res) => {
     const fresh = await Model.findById(listing._id)
       .populate('owner', 'name email verificationStatus')
       .lean();
+    await emitToAdmins('sidebar:update', { type: 'listings' });
     res.json({ message: 'Listing updated', item: serialize(type, fresh) });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not update listing' });

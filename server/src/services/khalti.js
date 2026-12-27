@@ -70,7 +70,7 @@ export function createPurchaseOrderId(bookingId) {
     .slice(-8);
   const stamp = Date.now().toString(36);
   const rand = randomUUID().split('-')[0];
-  return `GD-${short || 'bk'}-${stamp}-${rand}`;
+  return `GHUMDHIM-PAY-${short || 'BOOKING'}-${stamp}-${rand}`;
 }
 
 /** Khalti validates customer_info, so fall back to well-formed test values. */

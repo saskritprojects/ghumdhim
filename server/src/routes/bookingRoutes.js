@@ -353,6 +353,14 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
           message: 'Package is not currently available for booking',
         });
       }
+      if (pkg.owner) {
+        const owner = await User.findById(pkg.owner).select('verificationStatus');
+        if (['suspended', 'rejected'].includes(owner?.verificationStatus)) {
+          return res.status(409).json({
+            message: 'Package is not currently available for booking',
+          });
+        }
+      }
       const travellers = Number(req.body.travellers) || 1;
       const existingPackages = await Booking.find({
         type: 'package',
@@ -381,6 +389,15 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         destinationLabel: pkg.destination,
         notes: req.body.notes || '',
       });
+
+      if (pkg.owner) {
+        await Notification.notify(pkg.owner, {
+          title: 'New package booking',
+          message: `${req.user.name} booked ${pkg.name}`,
+          type: 'booking',
+          link: '/provider/bookings',
+        });
+      }
     } else {
       return res.status(400).json({ message: 'Invalid booking type' });
     }

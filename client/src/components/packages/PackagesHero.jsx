@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Clock3, MapPin, Search, Users } from 'lucide-react'
 import { heroPackages } from '../../assets/heroes'
 import HeroImage from '../ui/HeroImage'
 
@@ -117,66 +117,75 @@ export default function PackagesHero({
         >
           <label className="gd-pkg-search-dest">
             <span>Destination</span>
-            <input
-              type="text"
-              value={destination}
-              onChange={(e) => onChange('destination', e.target.value)}
-              placeholder="Where next?"
-            />
+            <div className="gd-pkg-search-field">
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              <input
+                type="text"
+                value={destination}
+                onChange={(e) => onChange('destination', e.target.value)}
+                placeholder="Where next?"
+              />
+            </div>
           </label>
 
-          <div className="gd-pkg-search-block">
-            <span>Duration</span>
-            <div className="gd-pkg-chips" role="group" aria-label="Duration days">
-              {DURATION_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  className={`gd-pkg-chip ${
-                    !durationCustomOpen && duration === preset.value ? 'is-on' : ''
-                  }`.trim()}
-                  onClick={() => {
-                    setDurationCustomOpen(false)
-                    onChange('duration', preset.value)
-                  }}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={`gd-pkg-chip ${durationCustomOpen ? 'is-on' : ''}`.trim()}
-                onClick={openDurationCustom}
-                aria-label="Custom duration"
-              >
-                +
-              </button>
-            </div>
-            {durationCustomOpen ? (
-              <label className="gd-pkg-search-custom">
-                <span className="sr-only">Custom duration days</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={60}
-                  value={durationDraft}
-                  onChange={(e) => {
-                    setDurationDraft(e.target.value)
-                    const next = clampInt(e.target.value, 1, 60)
-                    if (next != null) onChange('duration', String(next))
-                  }}
-                  onBlur={() => commitDuration(durationDraft)}
-                  aria-label="Custom duration days"
-                />
-                <em>days</em>
-              </label>
-            ) : null}
-          </div>
-
-          <div className="gd-pkg-search-foot">
+          <div className="gd-pkg-search-grid">
             <div className="gd-pkg-search-block">
-              <span>Travelers</span>
+              <span>
+                <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                Duration
+              </span>
+              <div className="gd-pkg-chips" role="group" aria-label="Duration days">
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className={`gd-pkg-chip ${
+                      !durationCustomOpen && duration === preset.value ? 'is-on' : ''
+                    }`.trim()}
+                    onClick={() => {
+                      setDurationCustomOpen(false)
+                      onChange('duration', preset.value)
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`gd-pkg-chip ${durationCustomOpen ? 'is-on' : ''}`.trim()}
+                  onClick={openDurationCustom}
+                  aria-label="Custom duration"
+                >
+                  +
+                </button>
+              </div>
+              {durationCustomOpen ? (
+                <label className="gd-pkg-search-custom">
+                  <span className="sr-only">Custom duration days</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={60}
+                    value={durationDraft}
+                    onChange={(e) => {
+                      setDurationDraft(e.target.value)
+                      const next = clampInt(e.target.value, 1, 60)
+                      if (next != null) onChange('duration', String(next))
+                    }}
+                    onBlur={() => commitDuration(durationDraft)}
+                    aria-label="Custom duration days"
+                  />
+                  <em>days</em>
+                </label>
+              ) : null}
+            </div>
+
+            <div className="gd-pkg-search-block">
+              <span>
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                Travelers
+              </span>
               <div className="gd-pkg-chips" role="group" aria-label="Travelers">
                 {TRAVELER_PRESETS.map((preset) => (
                   <button
@@ -223,12 +232,12 @@ export default function PackagesHero({
                 </label>
               ) : null}
             </div>
-
-            <button type="submit" className="gd-pkg-search-go">
-              <Search className="h-4 w-4" aria-hidden="true" />
-              Find trips
-            </button>
           </div>
+
+          <button type="submit" className="gd-pkg-search-go">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            Find trips
+          </button>
         </form>
       </div>
 

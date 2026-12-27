@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarX2, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useLanguage } from '../../context/LanguageContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 
@@ -31,7 +32,9 @@ function monthMatrix(year, month) {
 
 export default function GuideAvailabilityPage() {
   const { token } = useAuth()
+  const { t, isNepali } = useLanguage()
   const toast = useToast()
+  const dateLocale = isNepali ? 'ne-NP' : undefined
   const [dates, setDates] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -79,10 +82,10 @@ export default function GuideAvailabilityPage() {
     setSaving(false)
     if (!ok) {
       setDates(previous)
-      toast.error(data?.message || 'Could not update availability')
+      toast.error(data?.message || t('Could not update availability'))
       return
     }
-    if (successMessage) toast.success(successMessage)
+    if (successMessage) toast.success(t(successMessage))
   }
 
   const toggleDate = (key) => {
@@ -101,7 +104,7 @@ export default function GuideAvailabilityPage() {
     [cursor]
   )
 
-  const monthLabel = cursor.toLocaleDateString(undefined, {
+  const monthLabel = cursor.toLocaleDateString(dateLocale, {
     month: 'long',
     year: 'numeric',
   })
@@ -124,21 +127,22 @@ export default function GuideAvailabilityPage() {
     <div className="gd-gav">
       <header className="gd-gav-mast">
         <div>
-          <p className="gd-gav-eyebrow">Availability</p>
-          <h1>Your booking calendar</h1>
+          <p className="gd-gav-eyebrow">{t('Availability')}</p>
+          <h1>{t('Your booking calendar')}</h1>
           <p className="gd-gav-sub">
-            Tap any day to block or reopen it. Blocked days cannot be booked by
-            travellers.
+            {t(
+              'Tap any day to block or reopen it. Blocked days cannot be booked by travellers.'
+            )}
           </p>
         </div>
         <div className="gd-gav-counts">
           <div>
             <strong>{upcoming.length}</strong>
-            <span>Upcoming blocked</span>
+            <span>{t('Upcoming blocked')}</span>
           </div>
           <div>
             <strong>{blockedThisMonth}</strong>
-            <span>This month</span>
+            <span>{t('This month')}</span>
           </div>
         </div>
       </header>
@@ -149,7 +153,7 @@ export default function GuideAvailabilityPage() {
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              aria-label="Previous month"
+              aria-label={t('Previous month')}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -157,7 +161,7 @@ export default function GuideAvailabilityPage() {
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              aria-label="Next month"
+              aria-label={t('Next month')}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -168,13 +172,13 @@ export default function GuideAvailabilityPage() {
                 setCursor(new Date(today.getFullYear(), today.getMonth(), 1))
               }
             >
-              Today
+              {t('Today')}
             </button>
           </div>
 
           <div className="gd-gav-grid gd-gav-weekdays">
             {WEEKDAYS.map((d) => (
-              <span key={d}>{d}</span>
+              <span key={d}>{t(d)}</span>
             ))}
           </div>
 
@@ -197,7 +201,11 @@ export default function GuideAvailabilityPage() {
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  title={isBlocked ? 'Blocked — tap to reopen' : 'Open — tap to block'}
+                  title={
+                    isBlocked
+                      ? t('Blocked — tap to reopen')
+                      : t('Open — tap to block')
+                  }
                 >
                   {cell.date.getDate()}
                 </button>
@@ -207,32 +215,32 @@ export default function GuideAvailabilityPage() {
 
           <div className="gd-gav-legend">
             <span>
-              <i className="dot is-open" /> Available
+              <i className="dot is-open" /> {t('Available')}
             </span>
             <span>
-              <i className="dot is-blocked" /> Blocked
+              <i className="dot is-blocked" /> {t('Blocked')}
             </span>
             <span>
-              <i className="dot is-today" /> Today
+              <i className="dot is-today" /> {t('Today')}
             </span>
           </div>
         </section>
 
         <aside className="gd-gav-side">
-          <h2>Blocked days</h2>
+          <h2>{t('Blocked days')}</h2>
           {loading ? (
-            <p className="gd-gav-note">Loading…</p>
+            <p className="gd-gav-note">{t('Loading…')}</p>
           ) : upcoming.length === 0 ? (
             <div className="gd-gav-empty">
               <CalendarX2 className="h-5 w-5" />
-              <p>No upcoming blocked days. You are fully available.</p>
+              <p>{t('No upcoming blocked days. You are fully available.')}</p>
             </div>
           ) : (
             <ul className="gd-gav-list">
               {upcoming.map((d) => (
                 <li key={d}>
                   <span>
-                    {new Date(`${d}T00:00:00`).toLocaleDateString(undefined, {
+                    {new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale, {
                       weekday: 'short',
                       day: 'numeric',
                       month: 'short',
@@ -243,7 +251,7 @@ export default function GuideAvailabilityPage() {
                     type="button"
                     disabled={saving}
                     onClick={() => toggleDate(d)}
-                    aria-label={`Reopen ${d}`}
+                    aria-label={`${t('Reopen')} ${d}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -264,7 +272,7 @@ export default function GuideAvailabilityPage() {
                 )
               }
             >
-              Reopen all upcoming days
+              {t('Reopen all upcoming days')}
             </button>
           ) : null}
         </aside>

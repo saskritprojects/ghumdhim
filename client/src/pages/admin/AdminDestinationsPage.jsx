@@ -387,13 +387,14 @@ export default function AdminDestinationsPage() {
           <input
             value={form.mapQuery}
             placeholder="Search place name"
-            onChange={(e) =>
+            onChange={(e) => {
+              setDestMatches([])
               setForm((p) => ({
                 ...p,
                 mapQuery: e.target.value,
                 mappedLabel: '',
               }))
-            }
+            }}
           />
           <button
             type="button"
@@ -413,13 +414,14 @@ export default function AdminDestinationsPage() {
               <button
                 type="button"
                 key={`${match.name}-${match.latitude}-${match.longitude}`}
-                onClick={() =>
+                onClick={() => {
                   setForm((prev) => ({
                     ...prev,
                     mapQuery: match.name || prev.mapQuery,
                     mappedLabel: match.name || 'Mapped',
                   }))
-                }
+                  setDestMatches([])
+                }}
               >
                 {match.name}
               </button>
@@ -698,7 +700,8 @@ export default function AdminDestinationsPage() {
                   <input
                     value={place.mapQuery}
                     placeholder={`${place.name || 'Place'}, ${form.name || 'destination'}, Nepal`}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setPlaceMatches((prev) => ({ ...prev, [index]: [] }))
                       setPlaces((prev) =>
                         prev.map((item, i) =>
                           i === index
@@ -710,7 +713,7 @@ export default function AdminDestinationsPage() {
                             : item
                         )
                       )
-                    }
+                    }}
                   />
                   <button
                     type="button"
@@ -730,7 +733,7 @@ export default function AdminDestinationsPage() {
                       <button
                         type="button"
                         key={`${match.name}-${match.latitude}-${match.longitude}`}
-                        onClick={() =>
+                        onClick={() => {
                           setPlaces((prev) =>
                             prev.map((item, i) =>
                               i === index
@@ -742,7 +745,8 @@ export default function AdminDestinationsPage() {
                                 : item
                             )
                           )
-                        }
+                          setPlaceMatches((prev) => ({ ...prev, [index]: [] }))
+                        }}
                       >
                         {match.name}
                       </button>
@@ -847,13 +851,14 @@ export default function AdminDestinationsPage() {
                     <button
                       type="button"
                       key={`${match.name}-${match.latitude}-${match.longitude}`}
-                      onClick={() =>
+                      onClick={() => {
                         setDraftPlace((prev) => ({
                           ...prev,
                           mapQuery: match.name || prev.mapQuery,
                           mappedLabel: match.name || 'Mapped',
                         }))
-                      }
+                        setDraftMatches([])
+                      }}
                     >
                       {match.name}
                     </button>

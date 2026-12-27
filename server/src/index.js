@@ -6,6 +6,8 @@ import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import Conversation from './models/Conversation.js';
+import SupportTicket from './models/SupportTicket.js';
+import { migrateLegacyInvoiceNumbers } from './utils/invoice.js';
 import { seedDestinations } from './seed/seedDestinations.js';
 import { seedHotels } from './seed/seedHotels.js';
 import { seedActivities } from './seed/seedActivities.js';
@@ -54,7 +56,10 @@ import { attachSocket } from './socket.js';
 import { startReminderJob } from './jobs/reminders.js';
 import { startChatDigestJob } from './jobs/chatDigests.js';
 import { startOfferExpiryJob } from './jobs/offerExpiry.js';
-import { syncAllOwnedListingVerification } from './services/providerVerification.js';
+import {
+  resetUnsubmittedProviderVerification,
+  syncAllOwnedListingVerification,
+} from './services/providerVerification.js';
 import {
   purgeSyntheticReviews,
   syncCatalogRatings,
@@ -259,6 +264,14 @@ async function start() {
     // Remove the former hotel/guide-only unique index after chat gained
     // activity and package targets, then create the current schema indexes.
     await Conversation.syncIndexes();
+    const migratedTickets = await SupportTicket.migrateLegacyTicketNumbers();
+    if (migratedTickets) {
+      console.log(`Support ticket IDs updated: ${migratedTickets}`);
+    }
+    const migratedInvoices = await migrateLegacyInvoiceNumbers();
+    if (migratedInvoices) {
+      console.log(`Invoice IDs updated: ${migratedInvoices}`);
+    }
 
     server = await listenWithRetry(PORT);
     await seedData();
@@ -268,6 +281,12 @@ async function start() {
     }
     await syncCatalogRatings();
     console.log('Catalog ratings synced from real reviews');
+    const resetUnsubmitted = await resetUnsubmittedProviderVerification();
+    if (resetUnsubmitted) {
+      console.log(
+        `Provider verification reset until KYC submit: ${resetUnsubmitted}`
+      );
+    }
     const syncedProviders = await syncAllOwnedListingVerification();
     console.log(`Provider listing verification synced: ${syncedProviders}`);
     startReminderJob();

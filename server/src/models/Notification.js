@@ -46,6 +46,7 @@ notificationSchema.statics.notify = async function notify(
     meta,
   });
   emitToUser(userId, 'notification:new', created);
+  emitToUser(userId, 'sidebar:update', { type: created.type, id: created._id });
   return created;
 };
 

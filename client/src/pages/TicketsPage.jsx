@@ -644,7 +644,7 @@ export default function TicketsPage() {
                     <h3>Lost the link?</h3>
                     <p>
                       Use <strong>Track ticket</strong> with your ticket number
-                      (e.g. GD-1001) and the same email you used to create it.
+                      (e.g. GHUMDHIM-SUPPORT-2026-000001) and the same email you used to create it.
                     </p>
                   </div>
                   {isAuthenticated && user?.role && user.role !== 'admin' ? (
@@ -694,7 +694,7 @@ export default function TicketsPage() {
                         }))
                       }}
                       className={`gd-input ${trackErrors.ticketNumber ? 'border-red-400' : ''}`}
-                      placeholder="GD-1001"
+                      placeholder="GHUMDHIM-SUPPORT-2026-000001"
                     />
                     {trackErrors.ticketNumber ? (
                       <p className="text-[11px] font-medium text-red-500">

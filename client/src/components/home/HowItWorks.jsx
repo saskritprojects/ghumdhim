@@ -1,48 +1,33 @@
-import {
-  UserRoundPlus,
-  SlidersHorizontal,
-  Route,
-  CalendarCheck,
-} from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import BrandWordmark from '../BrandWordmark'
 import Section from '../ui/Section'
 import Reveal from '../ui/Reveal'
 import Button from '../ui/Button'
 import { useLanguage } from '../../context/LanguageContext'
-
-const steps = [
-  {
-    step: '01',
-    title: 'Create your profile',
-    description:
-      'Sign up as a tourist and share your travel style, interests and budget.',
-    icon: UserRoundPlus,
-  },
-  {
-    step: '02',
-    title: 'Tell us your trip',
-    description:
-      'Enter destination ideas, travel dates, travellers and preferences.',
-    icon: SlidersHorizontal,
-  },
-  {
-    step: '03',
-    title: 'Get a smart itinerary',
-    description:
-      'Receive AI-powered destination recommendations and a day-by-day plan.',
-    icon: Route,
-  },
-  {
-    step: '04',
-    title: 'Book & experience',
-    description:
-      'Reserve hotels, guides and activities — then enjoy Nepal with confidence.',
-    icon: CalendarCheck,
-  },
-]
+import howItWorksVideo from '../../assets/how it works.mp4'
 
 export default function HowItWorks() {
-  const { t, toNepaliDigits, lang } = useLanguage()
+  const { t } = useLanguage()
+  const videoRef = useRef(null)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return undefined
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const syncPlayback = () => {
+      if (reduceMotion.matches) {
+        video.pause()
+        video.removeAttribute('autoplay')
+        return
+      }
+      video.muted = true
+      const play = video.play()
+      if (play?.catch) play.catch(() => {})
+    }
+    syncPlayback()
+    reduceMotion.addEventListener('change', syncPlayback)
+    return () => reduceMotion.removeEventListener('change', syncPlayback)
+  }, [])
 
   return (
     <Section id="how-it-works" size="lg" className="bg-bg">
@@ -62,19 +47,20 @@ export default function HowItWorks() {
         </p>
       </Reveal>
 
-      <Reveal delay={80} stagger className="mt-gd-10 gd-grid-cards gd-grid-cards-2 gd-grid-cards-4">
-        {steps.map(({ step, title, description, icon: Icon }) => (
-          <div key={step} className="gd-how-card" tabIndex={0}>
-            <span className="gd-caption font-bold tracking-wider text-brand">
-              {lang === 'ne' ? `चरण ${toNepaliDigits(step)}` : `STEP ${step}`}
-            </span>
-            <span className="mt-gd-4 flex h-12 w-12 items-center justify-center rounded-gd-lg bg-brand-soft text-brand">
-              <Icon className="h-6 w-6" strokeWidth={1.85} />
-            </span>
-            <h3 className="gd-h3 mt-gd-4 text-ink">{t(title, title)}</h3>
-            <p className="gd-body-sm mt-gd-2 text-muted">{t(description, description)}</p>
-          </div>
-        ))}
+      <Reveal delay={80} className="gd-how-video-wrap mt-gd-10">
+        <video
+          ref={videoRef}
+          className="gd-how-video"
+          src={howItWorksVideo}
+          playsInline
+          muted
+          loop
+          autoPlay
+          disablePictureInPicture
+          controlsList="nodownload nofullscreen noremoteplayback"
+          preload="auto"
+          aria-label={t('How it works with', 'How it works with')}
+        />
       </Reveal>
 
       <Reveal delay={160} className="mt-gd-10 flex justify-center">

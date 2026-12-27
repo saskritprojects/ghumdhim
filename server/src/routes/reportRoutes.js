@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Report from '../models/Report.js';
 import { requireAuth, loadUser } from '../utils/auth.js';
 import { sanitizeUploadUrls } from '../utils/ticketHelpers.js';
+import { notifyAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 
@@ -18,6 +19,12 @@ router.post('/', requireAuth, loadUser, async (req, res) => {
       reason: reason.trim(),
       details: details || '',
       images: sanitizeUploadUrls(images),
+    });
+    await notifyAdmins({
+      title: 'New report',
+      message: reason.trim(),
+      type: 'system',
+      link: '/admin/reports',
     });
     res.status(201).json({ message: 'Report submitted', report });
   } catch (error) {

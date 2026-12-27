@@ -249,12 +249,16 @@ export default function ProviderDashboard() {
               ? 'Awaiting admin verification'
               : verification === 'rejected'
                 ? 'Verification rejected'
-                : `Account status: ${verification}`}
+                : verification === 'none'
+                  ? 'KYC Verify documents have not been submitted yet.'
+                  : `Account status: ${verification}`}
           </strong>
           <span>
             {verification === 'pending'
               ? 'Your KYC documents stay in review until an admin approves your account.'
-              : 'Open KYC Verify, update the document photos, and submit again.'}
+              : verification === 'none'
+                ? 'Upload your citizenship photo and business document photo on KYC Verify before an admin can verify this account.'
+                : 'Open KYC Verify, update the document photos, and submit again.'}
           </span>
           <Link to="/provider/kyc">Open KYC Verify</Link>
         </div>
@@ -300,7 +304,7 @@ export default function ProviderDashboard() {
       </div>
 
       {/* Operations Analytics & Booking Metrics - Matching Hotel & Tourist Dashboards */}
-      <section className="gd-htl-dash-analytics-sec">
+      <section className="gd-htl-dash-analytics-sec gd-dash-below">
         <div className="gd-htl-dash-sec-head">
           <div className="gd-htl-sec-head-left">
             <div className="gd-htl-sec-head-icon">

@@ -185,6 +185,7 @@ export default function TouristChatPage() {
               : c
           )
         )
+        window.dispatchEvent(new Event('gd:sidebar-updated'))
       }
     }
     loadMsgs()
@@ -202,6 +203,7 @@ export default function TouristChatPage() {
           return [...prev, m]
         })
         setPreviews((p) => ({ ...p, [String(activeId)]: msgBody(m) }))
+        loadMsgs()
       }
       socket.on('chat:message', onMsg)
       return () => {

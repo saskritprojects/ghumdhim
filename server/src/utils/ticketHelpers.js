@@ -3,6 +3,9 @@ const UPLOAD_PATH_RE = /^\/uploads\/[A-Za-z0-9._-]+$/;
 export const TICKET_CLOSED_MESSAGE =
   'Thank you for using GhumDhim. Your ticket is now closed. We hope we have solved your problem. If you still need help, please open a new ticket.';
 
+export const TICKET_RESOLVED_MESSAGE =
+  'Thank you for using GhumDhim. Your ticket is now resolved. We hope we have solved your problem. If you still need help, reply on this ticket or open a new one.';
+
 export function escapeHtml(value) {
   return String(value || '')
     .replace(/&/g, '&amp;')
@@ -41,22 +44,29 @@ export function attachmentDocs(urls) {
   }));
 }
 
-export function appendTicketClosedMessage(ticket, actor = null) {
+function appendTicketSystemMessage(ticket, body, actor = null) {
   if (!ticket) return false;
   const replies = Array.isArray(ticket.replies) ? ticket.replies : [];
   const already = replies.some(
-    (reply) =>
-      reply.role === 'system' && String(reply.body) === TICKET_CLOSED_MESSAGE
+    (reply) => reply.role === 'system' && String(reply.body) === body
   );
   if (already) return false;
   ticket.replies.push({
     author: actor?._id || null,
     authorName: 'GhumDhim Support',
     role: 'system',
-    body: TICKET_CLOSED_MESSAGE,
+    body,
   });
   ticket.lastActivityAt = new Date();
   return true;
+}
+
+export function appendTicketClosedMessage(ticket, actor = null) {
+  return appendTicketSystemMessage(ticket, TICKET_CLOSED_MESSAGE, actor);
+}
+
+export function appendTicketResolvedMessage(ticket, actor = null) {
+  return appendTicketSystemMessage(ticket, TICKET_RESOLVED_MESSAGE, actor);
 }
 
 export function publicApiUrl() {

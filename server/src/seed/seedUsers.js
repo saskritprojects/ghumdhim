@@ -180,8 +180,10 @@ async function ensureDemoGuideListing(demoGuideUser) {
   guide.rating = guide.reviewCount ? guide.rating || 0 : 0;
   guide.reviewCount = guide.reviewCount || 0;
   if (Number(guide.dailyRate) === 5500) guide.dailyRate = null;
-  guide.verified = true;
-  guide.listingStatus = 'approved';
+  if (guide.isNew || !guide.listingStatus) {
+    guide.verified = true;
+    guide.listingStatus = 'approved';
+  }
   await guide.save();
 }
 
@@ -230,8 +232,10 @@ export async function seedUsers() {
       if (currentOwner && currentOwner.email !== hotelOwner.email) continue;
     }
     hotel.owner = hotelOwner._id;
-    hotel.verified = true;
-    hotel.listingStatus = 'approved';
+    if (!hotel.listingStatus) {
+      hotel.listingStatus = 'approved';
+      hotel.verified = true;
+    }
     // Catalog seed listings have a nightly rate only; room inventory is provider-owned.
     hotel.rooms = [];
     const coords = await listingCoords(
@@ -255,8 +259,10 @@ export async function seedUsers() {
   for (const guide of guides) {
     const owner = await ensureGuideOwner(guide, guideOwner);
     guide.owner = owner._id;
-    guide.verified = true;
-    guide.listingStatus = 'approved';
+    if (!guide.listingStatus) {
+      guide.listingStatus = 'approved';
+      guide.verified = true;
+    }
     const demoOwned =
       !guide.owner ||
       String(guide.owner) === String(guideOwner._id) ||
@@ -299,8 +305,10 @@ export async function seedUsers() {
       if (currentOwner && currentOwner.email !== activityOwner.email) continue;
     }
     activity.owner = activityOwner._id;
-    activity.verified = true;
-    activity.listingStatus = 'approved';
+    if (!activity.listingStatus) {
+      activity.listingStatus = 'approved';
+      activity.verified = true;
+    }
     const coords = await listingCoords(
       activity.location,
       `${activity.location || ''} Nepal`,
@@ -328,7 +336,7 @@ export async function seedUsers() {
       if (currentOwner && currentOwner.email !== activityOwner.email) continue;
     }
     pkg.owner = activityOwner._id;
-    pkg.listingStatus = 'approved';
+    if (!pkg.listingStatus) pkg.listingStatus = 'approved';
     await pkg.save();
   }
 

@@ -78,6 +78,7 @@ export default function PlaceSearchField({
               onClick={() => {
                 onChange?.(match.name)
                 setMapped(match.name)
+                setMatches([])
               }}
             >
               {match.name}

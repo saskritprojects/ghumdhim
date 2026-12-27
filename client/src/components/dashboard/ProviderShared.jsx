@@ -106,6 +106,12 @@ export function ProviderBookingsView({
     load()
   }, [load])
 
+  useEffect(() => {
+    const refresh = () => load(true)
+    window.addEventListener('gd:bookings-updated', refresh)
+    return () => window.removeEventListener('gd:bookings-updated', refresh)
+  }, [load])
+
   const counts = useMemo(() => {
     const next = { all: bookings.length, pending: 0, confirmed: 0, other: 0 }
     bookings.forEach((b) => {
@@ -862,6 +868,7 @@ export function ProviderChatView({ showHeader = true }) {
       )
       if (!cancelled) {
         setMessages(ok ? listFrom(data, ['items', 'messages']) : [])
+        window.dispatchEvent(new Event('gd:sidebar-updated'))
       }
     }
     load()
@@ -880,6 +887,7 @@ export function ProviderChatView({ showHeader = true }) {
           }
           return [...prev, m]
         })
+        load()
       }
       socket.on('chat:message', onMsg)
       return () => {

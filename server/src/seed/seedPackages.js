@@ -231,11 +231,17 @@ const packages = [
   },
 ];
 
+export const CATALOG_PACKAGE_SLUGS = packages.map((pkg) => pkg.slug);
+
 export async function seedPackages() {
   for (const pkg of packages) {
+    const { listingStatus, ...catalogFields } = pkg;
     await Package.updateOne(
       { slug: pkg.slug },
-      { $set: { ...pkg, listingStatus: 'approved' } },
+      {
+        $set: catalogFields,
+        $setOnInsert: { listingStatus: 'approved' },
+      },
       { upsert: true }
     );
   }

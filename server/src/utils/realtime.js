@@ -13,3 +13,7 @@ export function emitToUsers(userIds, event, payload) {
   if (!io || !Array.isArray(userIds)) return;
   userIds.forEach((userId) => emitToUser(userId, event, payload));
 }
+
+export function emitSidebar(userId, payload = {}) {
+  emitToUser(userId, 'sidebar:update', payload);
+}

@@ -234,9 +234,7 @@ export function buildInvoiceViewModel(booking) {
   const dates = bookingDates(booking);
   const invoiceNumber =
     booking.invoiceNumber ||
-    (settled
-      ? `BOOKING-${String(booking._id || '').slice(-8)}`
-      : 'Invoice pending');
+    (settled ? 'Invoice ready' : 'Invoice pending');
 
   const snapshot = booking.priceSnapshot || null;
   const hasOfferSnapshot =

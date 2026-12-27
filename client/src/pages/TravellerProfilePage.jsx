@@ -43,7 +43,13 @@ export default function TravellerProfilePage() {
   }, [id, token, isAuthenticated, authLoading, navigate])
 
   const chatBase =
-    viewer?.role === 'guide' ? '/guide/chat' : viewer?.role === 'hotel' ? '/hotel/chat' : ''
+    viewer?.role === 'guide'
+      ? '/guide/chat'
+      : viewer?.role === 'hotel'
+        ? '/hotel/chat'
+        : viewer?.role === 'activity'
+          ? '/provider/chat'
+          : ''
   const canMessageTourist =
     Boolean(chatBase) && user?.role === 'tourist'
 

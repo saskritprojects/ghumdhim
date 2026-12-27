@@ -6,7 +6,12 @@ import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
 import { requireAuth, loadUser, requireRole, optionalAuth } from '../utils/auth.js';
-import { recommend, generate, regenerate } from '../services/planning/index.js';
+import {
+  recommend,
+  generate,
+  regenerate,
+  withDayOneStartingLocation,
+} from '../services/planning/index.js';
 import { enrichPackingList } from '../services/ai/geminiPlanning.js';
 import { streamTripSummary } from '../services/pdfDocuments.js';
 
@@ -368,6 +373,10 @@ router.get('/:id/summary.pdf', requireAuth, loadUser, async (req, res) => {
         day.destinationName = day.destination?.name || '';
       }
     }
+    trip.days = withDayOneStartingLocation(trip.days || [], {
+      startingLocation: trip.prefs?.startingLocation || '',
+      travellers: trip.travellersCount || trip.prefs?.travellers || 1,
+    });
     streamTripSummary(res, trip);
   } catch (error) {
     console.error('Trip PDF failed:', error.message);
@@ -396,6 +405,10 @@ router.get('/:id', requireAuth, loadUser, async (req, res) => {
         day.destinationName = day.destination?.name || '';
       }
     }
+    trip.days = withDayOneStartingLocation(trip.days || [], {
+      startingLocation: trip.prefs?.startingLocation || '',
+      travellers: trip.travellersCount || trip.prefs?.travellers || 1,
+    });
     res.json({ trip });
   } catch {
     res.status(500).json({ message: 'Could not load trip' });

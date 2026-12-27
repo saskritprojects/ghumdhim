@@ -207,16 +207,16 @@ const activities = [
   },
 ];
 
+export const CATALOG_ACTIVITY_SLUGS = activities.map((activity) => activity.slug);
+
 export async function seedActivities() {
   for (const activity of activities) {
+    const { verified, listingStatus, ...catalogFields } = activity;
     await Activity.updateOne(
       { slug: activity.slug },
       {
-        $set: {
-          ...activity,
-          verified: true,
-          listingStatus: 'approved',
-        },
+        $set: catalogFields,
+        $setOnInsert: { verified: true, listingStatus: 'approved' },
       },
       { upsert: true }
     );

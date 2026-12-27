@@ -37,6 +37,12 @@ const supportTicketSchema = new mongoose.Schema(
       index: true,
       trim: true,
     },
+    legacyTicketNumber: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true,
+    },
     /** Optional — set when opener has a GhumDhim account */
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -93,15 +99,74 @@ const supportTicketSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+export const TICKET_ID_PREFIX = 'GHUMDHIM-SUPPORT';
+
+export function formatTicketId(year, sequence) {
+  return `${TICKET_ID_PREFIX}-${year}-${String(sequence).padStart(6, '0')}`;
+}
+
 supportTicketSchema.statics.nextTicketNumber = async function nextTicketNumber() {
-  let n = 1001 + (await this.countDocuments());
-  let ticketNumber = `GD-${n}`;
+  const year = new Date().getFullYear();
+  const prefix = `${TICKET_ID_PREFIX}-${year}-`;
+  const latest = await this.findOne({ ticketNumber: new RegExp(`^${prefix}`) })
+    .sort({ ticketNumber: -1 })
+    .select('ticketNumber')
+    .lean();
+  let sequence = 1;
+  if (latest?.ticketNumber) {
+    const part = Number(String(latest.ticketNumber).slice(prefix.length));
+    if (Number.isFinite(part) && part > 0) sequence = part + 1;
+  }
+  let ticketNumber = formatTicketId(year, sequence);
   while (await this.exists({ ticketNumber })) {
-    n += 1;
-    ticketNumber = `GD-${n}`;
+    sequence += 1;
+    ticketNumber = formatTicketId(year, sequence);
   }
   return ticketNumber;
 };
+
+supportTicketSchema.statics.findByPublicId = async function findByPublicId(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const code = raw.toUpperCase();
+  return this.findOne({
+    $or: [
+      { ticketNumber: code },
+      { ticketNumber: raw },
+      { legacyTicketNumber: code },
+      { legacyTicketNumber: raw },
+    ],
+  });
+};
+
+supportTicketSchema.statics.migrateLegacyTicketNumbers =
+  async function migrateLegacyTicketNumbers() {
+    const legacy = await this.find({
+      ticketNumber: { $regex: /^GD-\d+$/i },
+    }).select('_id ticketNumber createdAt');
+    let updated = 0;
+    for (const ticket of legacy) {
+      const year = new Date(ticket.createdAt || Date.now()).getFullYear();
+      const oldNumber = String(ticket.ticketNumber || '').toUpperCase();
+      const digits = Number(oldNumber.replace(/^GD-/i, ''));
+      let sequence = Number.isFinite(digits) && digits > 0 ? digits : 1;
+      let ticketNumber = formatTicketId(year, sequence);
+      while (
+        await this.exists({
+          ticketNumber,
+          _id: { $ne: ticket._id },
+        })
+      ) {
+        sequence += 1;
+        ticketNumber = formatTicketId(year, sequence);
+      }
+      ticket.legacyTicketNumber = oldNumber;
+      ticket.ticketNumber = ticketNumber;
+      await ticket.save();
+      updated += 1;
+    }
+    return updated;
+  };
 
 supportTicketSchema.statics.createAccessToken = function createAccessToken() {
   return crypto.randomBytes(24).toString('hex');

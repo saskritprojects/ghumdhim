@@ -271,7 +271,7 @@ export default function GuideDashboard() {
       </div>
 
       {/* Trek Guide Analytics & Utilization - Matching Hotel & Provider Dashboards */}
-      <section className="gd-htl-dash-analytics-sec">
+      <section className="gd-htl-dash-analytics-sec gd-dash-below">
         <div className="gd-htl-dash-sec-head">
           <div className="gd-htl-sec-head-left">
             <div className="gd-htl-sec-head-icon">

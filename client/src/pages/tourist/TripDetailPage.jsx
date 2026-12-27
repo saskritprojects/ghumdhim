@@ -850,6 +850,15 @@ export default function TripDetailPage() {
               ) : (
                 <p>Open a day ticket, or add the first page.</p>
               )}
+              {day &&
+              (day.dayNumber || dayIndex + 1) === 1 &&
+              trip?.prefs?.startingLocation ? (
+                <p className="gd-log-start">
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>Starting location:</span>
+                  <span>{trip.prefs.startingLocation}</span>
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {isEditable && day ? (
@@ -893,30 +902,41 @@ export default function TripDetailPage() {
                           })
                         }
                       />
-                      <div className="grid gap-2 sm:grid-cols-[110px_1fr]">
-                        <Select
-                          value={item.type || 'activity'}
-                          onChange={(e) =>
-                            updateItem(dayIndex, itemIndex, {
-                              type: e.target.value,
-                            })
-                          }
-                          className="gd-select-sm"
-                        >
-                          {ITEM_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </Select>
+                      <div className="grid gap-2">
+                        <div className="grid gap-2 sm:grid-cols-[110px_1fr]">
+                          <Select
+                            value={item.type || 'activity'}
+                            onChange={(e) =>
+                              updateItem(dayIndex, itemIndex, {
+                                type: e.target.value,
+                              })
+                            }
+                            className="gd-select-sm"
+                          >
+                            {ITEM_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </Select>
+                          <input
+                            value={item.title || ''}
+                            onChange={(e) =>
+                              updateItem(dayIndex, itemIndex, {
+                                title: e.target.value,
+                              })
+                            }
+                            placeholder="Stop title"
+                          />
+                        </div>
                         <input
-                          value={item.title || ''}
+                          value={item.location || ''}
                           onChange={(e) =>
                             updateItem(dayIndex, itemIndex, {
-                              title: e.target.value,
+                              location: e.target.value,
                             })
                           }
-                          placeholder="Stop title"
+                          placeholder="Location"
                         />
                       </div>
                       <input
@@ -952,6 +972,9 @@ export default function TripDetailPage() {
                       <div>
                         <em>{item.type || 'stop'}</em>
                         <div>{item.title}</div>
+                        {item.location ? (
+                          <small className="gd-log-stop-loc">{item.location}</small>
+                        ) : null}
                       </div>
                       <span>
                         {item.cost

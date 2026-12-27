@@ -1,5 +1,6 @@
 import Hotel from '../models/Hotel.js';
 import { isProviderKycReady } from './kyc.js';
+import { emitToAdmins } from './adminNotify.js';
 
 /** A hotel account maps to exactly one listing; always resolve the original. */
 export function findOwnHotel(userId) {
@@ -31,12 +32,13 @@ export async function findOrCreateOwnHotel(user) {
         reviewCount: 0,
         owner: user._id,
         verified: isProviderKycReady(user),
-        listingStatus: isProviderKycReady(user) ? 'approved' : 'pending',
+        listingStatus: 'pending',
         rooms: [],
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
+  await emitToAdmins('sidebar:update', { type: 'listings' });
   return findOwnHotel(user._id);
 }

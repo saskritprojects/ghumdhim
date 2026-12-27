@@ -23,8 +23,7 @@ function formatDate(value) {
 
 function ticketCode(ticket) {
   return (
-    ticket?.ticketNumber ||
-    `GD-${String(ticket?._id || '').slice(-4).toUpperCase()}`
+    ticket?.ticketNumber || 'Support ticket'
   )
 }
 

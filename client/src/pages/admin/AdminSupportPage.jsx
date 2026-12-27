@@ -16,7 +16,7 @@ import {
 import TicketAttachmentList from '../../components/support/TicketAttachmentList'
 
 function ticketCode(t) {
-  return t?.ticketNumber || `GD-${String(t?._id || '').slice(-4).toUpperCase()}`
+  return t?.ticketNumber || 'Support ticket'
 }
 
 function threadMessages(ticket) {

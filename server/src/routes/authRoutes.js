@@ -29,6 +29,7 @@ import {
   validateAvatar,
 } from '../utils/images.js';
 import { pinFromPlace } from '../services/weatherService.js';
+import { notifyAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -84,7 +85,7 @@ function providerDefaults(role) {
   if (!isProviderRole(role)) {
     return { verificationStatus: 'none' };
   }
-  return { verificationStatus: 'pending' };
+  return { verificationStatus: 'none' };
 }
 
 async function issueEmailVerification(user) {
@@ -111,7 +112,7 @@ function applyProviderSignupFields(user, { role, phone, businessName }) {
   // Only move tourists into a provider queue; never downgrade or swap roles.
   if (user.role === 'tourist' && user.verificationStatus === 'none') {
     user.role = role;
-    user.verificationStatus = 'pending';
+    user.verificationStatus = 'none';
   } else if (user.role === role && !user.businessName && businessName) {
     user.businessName = businessName;
   }
@@ -905,6 +906,12 @@ router.put(
       }
       await user.save();
       await syncProviderListings(user, user.verificationStatus);
+      await notifyAdmins({
+        title: 'KYC submitted',
+        message: `${user.name} submitted KYC for review.`,
+        type: 'verification',
+        link: '/admin/verifications',
+      });
 
       res.json({
         message: 'KYC documents submitted for review',

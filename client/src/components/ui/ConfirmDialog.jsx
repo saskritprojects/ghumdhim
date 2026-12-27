@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, Pencil } from 'lucide-react'
 
 /**
@@ -52,27 +53,31 @@ export default function ConfirmDialog({
     onConfirm?.(inputLabel ? value.trim() : undefined)
   }
 
-  return (
+  return createPortal(
     <div
-      className="gd-confirm-backdrop"
+      className="gd-cdlg-backdrop"
       role="dialog"
       aria-modal="true"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel?.()
       }}
     >
-      <div className="gd-confirm" role="document">
-        <div className="gd-confirm-body">
-          <span className={`gd-confirm-icon${neutral ? ' is-neutral' : ''}`}>
-            <Icon className="h-5 w-5" />
-          </span>
-          <h2>{title}</h2>
-          {message ? <p>{message}</p> : null}
+      <div className="gd-cdlg" role="document">
+        <div className="gd-cdlg-body">
+          <div className="gd-cdlg-head">
+            <span className={`gd-cdlg-icon${neutral ? ' is-neutral' : ''}`}>
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="gd-cdlg-copy">
+              <h2 className="gd-cdlg-title">{title}</h2>
+              {message ? <p className="gd-cdlg-msg">{message}</p> : null}
+            </div>
+          </div>
           {inputLabel ? (
             inputMultiline ? (
               <textarea
                 ref={inputRef}
-                className="gd-confirm-input is-multiline"
+                className="gd-cdlg-input is-multiline"
                 value={value}
                 placeholder={inputPlaceholder}
                 aria-label={inputLabel}
@@ -86,7 +91,7 @@ export default function ConfirmDialog({
             ) : (
               <input
                 ref={inputRef}
-                className="gd-confirm-input"
+                className="gd-cdlg-input"
                 value={value}
                 placeholder={inputPlaceholder}
                 aria-label={inputLabel}
@@ -98,14 +103,19 @@ export default function ConfirmDialog({
             )
           ) : null}
         </div>
-        <div className="gd-confirm-actions">
-          <button type="button" onClick={() => onCancel?.()} disabled={loading}>
+        <div className="gd-cdlg-actions">
+          <button
+            type="button"
+            className="gd-cdlg-btn"
+            onClick={() => onCancel?.()}
+            disabled={loading}
+          >
             {cancelLabel}
           </button>
           <button
             ref={confirmRef}
             type="button"
-            className={`is-primary${neutral ? ' is-neutral' : ''}`}
+            className={`gd-cdlg-btn is-ok${neutral ? ' is-neutral' : ''}`}
             disabled={loading || (requireInput && !value.trim())}
             onClick={submit}
           >
@@ -113,6 +123,7 @@ export default function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -198,7 +198,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-bg">
+      <div className="gd-acct min-h-screen bg-bg">
         <Navbar />
         <div className="animate-pulse py-gd-16">
           <Container>
@@ -555,7 +555,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg">
+    <div className="gd-acct min-h-screen bg-bg">
       <Navbar />
       <main className="bg-gradient-to-b from-brand-soft/25 via-bg to-surface py-gd-6 sm:py-gd-8">
         <Container wide>
@@ -801,7 +801,10 @@ export default function ProfilePage() {
                                     ? 'Rejected'
                                     : user?.verificationStatus === 'suspended'
                                       ? 'Suspended'
-                                      : 'Pending admin review'}
+                                      : user?.kycSubmittedAt ||
+                                          user?.verificationStatus === 'pending'
+                                        ? 'Pending admin review'
+                                        : 'KYC not submitted'}
                               </span>
                             ) : null}
                           </div>
@@ -926,7 +929,7 @@ export default function ProfilePage() {
                   />
 
                   {avatarCropOpen ? (
-                    <div className="fixed inset-0 z-[250] flex items-center justify-center bg-ink/40 p-4">
+                    <div className="gd-acct-overlay fixed inset-0 z-[250] flex items-center justify-center p-4">
                       <div className="w-full max-w-3xl rounded-gd-2xl border border-line bg-panel p-gd-4 shadow-gd-card">
                         <div className="flex items-center justify-between gap-3 border-b border-line pb-gd-3">
                           <div>
@@ -1029,7 +1032,7 @@ export default function ProfilePage() {
                   ) : null}
 
                   {avatarUrlOpen ? (
-                    <div className="fixed inset-0 z-[250] flex items-center justify-center bg-ink/40 p-4">
+                    <div className="gd-acct-overlay fixed inset-0 z-[250] flex items-center justify-center p-4">
                       <div className="w-full max-w-md rounded-gd-2xl border border-line bg-panel p-gd-4 shadow-gd-card">
                         <div className="flex items-center justify-between gap-3 border-b border-line pb-gd-3">
                           <div>

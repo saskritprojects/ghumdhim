@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Package from '../models/Package.js';
 import { requireAuth, loadUser, requireRole, blockWritesIfSuspended } from '../utils/auth.js';
+import { notifyAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('activity'), blockWritesIfSuspended);
@@ -104,10 +105,15 @@ router.post('/', async (req, res) => {
       includedGuide: includedGuide || '',
       itinerary: parseItinerary(itinerary),
       owner: req.user._id,
-      listingStatus:
-        req.user.verificationStatus === 'verified' ? 'approved' : 'pending',
+      listingStatus: 'pending',
     });
 
+    await notifyAdmins({
+      title: 'New listing pending',
+      message: `${pkg.name} is waiting for listing review.`,
+      type: 'verification',
+      link: '/admin/listings',
+    });
     res.status(201).json({ message: 'Package created', package: pkg });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Create failed' });

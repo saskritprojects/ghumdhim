@@ -121,6 +121,7 @@ const bookingSchema = new mongoose.Schema(
     },
     refundedAt: { type: Date, default: null },
     invoiceNumber: { type: String, default: '' },
+    legacyInvoiceNumber: { type: String, default: '', trim: true },
     rescheduleRequest: { type: rescheduleSchema, default: () => ({}) },
     notes: { type: String, default: '' },
     confirmedAt: { type: Date, default: null },

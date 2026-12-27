@@ -185,7 +185,7 @@ export default function TicketDetailPage() {
                         ticketNumber: e.target.value.toUpperCase(),
                       }))
                     }
-                    placeholder="GD-1001"
+                    placeholder="GHUMDHIM-SUPPORT-2026-000001"
                   />
                 </label>
                 <label className="gd-field">

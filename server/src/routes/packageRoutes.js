@@ -3,12 +3,13 @@ import Package from '../models/Package.js';
 import { withoutPackageReviews } from '../services/reviewStats.js';
 import Booking from '../models/Booking.js';
 import { isPackageAvailable } from '../services/booking/availability.js';
+import { publicPackageFilter } from '../utils/listingFilter.js';
 
 const router = Router();
 
 async function livePriceRange() {
   const [row] = await Package.aggregate([
-    { $match: { listingStatus: 'approved' } },
+    { $match: await publicPackageFilter() },
     {
       $group: {
         _id: null,
@@ -82,16 +83,10 @@ router.get('/:idOrSlug/availability', async (req, res) => {
     const travellers = Number(req.query.travellers) || 1;
     let pkg = null;
     if (/^[a-f\d]{24}$/i.test(key)) {
-      pkg = await Package.findOne({
-        _id: key,
-        listingStatus: 'approved',
-      }).lean();
+      pkg = await Package.findOne(await publicPackageFilter({ _id: key })).lean();
     }
     if (!pkg) {
-      pkg = await Package.findOne({
-        slug: key,
-        listingStatus: 'approved',
-      }).lean();
+      pkg = await Package.findOne(await publicPackageFilter({ slug: key })).lean();
     }
     if (!pkg) {
       return res.status(404).json({
@@ -151,7 +146,7 @@ router.get('/', async (req, res) => {
       limit = '12',
     } = req.query;
 
-    const andParts = [{ listingStatus: 'approved' }];
+    const andParts = [await publicPackageFilter()];
 
     if (q.trim()) {
       andParts.push({
@@ -247,12 +242,12 @@ router.get('/', async (req, res) => {
       Package.find(filter).sort(sortQuery).skip(skip).limit(limitNum).lean(),
       Package.countDocuments(filter),
       Package.aggregate([
-        { $match: { listingStatus: 'approved' } },
+        { $match: await publicPackageFilter() },
         { $group: { _id: '$destination', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
       Package.aggregate([
-        { $match: { listingStatus: 'approved' } },
+        { $match: await publicPackageFilter() },
         { $group: { _id: '$tripType', count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
@@ -288,10 +283,9 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const packages = await Package.find({
-      isPopular: true,
-      listingStatus: 'approved',
-    })
+    const packages = await Package.find(
+      await publicPackageFilter({ isPopular: true })
+    )
       .sort({ rating: -1, reviewCount: -1 })
       .limit(3)
       .lean();
@@ -303,10 +297,9 @@ router.get('/popular', async (_req, res) => {
 
 router.get('/:slug', async (req, res) => {
   try {
-    const pkg = await Package.findOne({
-      slug: req.params.slug,
-      listingStatus: 'approved',
-    }).lean();
+    const pkg = await Package.findOne(
+      await publicPackageFilter({ slug: req.params.slug })
+    ).lean();
     if (!pkg) {
       return res.status(404).json({ message: 'Package not found' });
     }

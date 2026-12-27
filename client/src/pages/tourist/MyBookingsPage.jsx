@@ -168,6 +168,12 @@ export default function MyBookingsPage() {
     load()
   }, [load])
 
+  useEffect(() => {
+    const refresh = () => load()
+    window.addEventListener('gd:bookings-updated', refresh)
+    return () => window.removeEventListener('gd:bookings-updated', refresh)
+  }, [load])
+
   const counts = useMemo(() => {
     const next = { all: bookings.length }
     LANES.forEach((l) => {

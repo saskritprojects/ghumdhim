@@ -5,7 +5,11 @@ import Festival from '../../models/Festival.js';
 import { scoreDestinations } from './scoreDestinations.js';
 import { checkFeasibility } from './feasibility.js';
 import { optimizeRoute } from './routeOptimize.js';
-import { generateItinerary } from './generateItinerary.js';
+import {
+  generateItinerary,
+  withDayOneStartingLocation,
+} from './generateItinerary.js';
+import { geocodePlace } from '../weatherService.js';
 import { publicListingFilter, publicHotelFilter } from '../../utils/listingFilter.js';
 import {
   enrichDestinationRecommendations,
@@ -168,6 +172,9 @@ export async function generate(prefs = {}, options = {}) {
     }).lean(),
   ]);
 
+  const startName = String(prefs.startingLocation || '').trim();
+  const startPin = startName ? await geocodePlace(startName) : null;
+
   const itinerary = generateItinerary({
     destinations: ordered,
     days: prefs.days,
@@ -177,6 +184,9 @@ export async function generate(prefs = {}, options = {}) {
     hotels,
     activities,
     startDate,
+    startingLocation: startName,
+    startLat: startPin?.latitude ?? null,
+    startLng: startPin?.longitude ?? null,
   });
   const enrichedItinerary = await enrichItineraryDays(itinerary.days, prefs);
   const recommended = await scoreDestinations(ordered, prefs);
@@ -218,4 +228,5 @@ export {
   checkFeasibility,
   optimizeRoute,
   generateItinerary,
+  withDayOneStartingLocation,
 };

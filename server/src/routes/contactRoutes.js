@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Contact from '../models/Contact.js';
 import { sendContactEmails } from '../utils/mailer.js';
+import { notifyAdmins } from '../utils/adminNotify.js';
 
 const router = Router();
 
@@ -28,6 +29,13 @@ router.post('/', async (req, res) => {
       subject,
       category,
       message,
+    });
+
+    await notifyAdmins({
+      title: 'New contact message',
+      message: `${name}: ${subject}`,
+      type: 'system',
+      link: '/admin/contacts',
     });
 
     res.status(201).json({

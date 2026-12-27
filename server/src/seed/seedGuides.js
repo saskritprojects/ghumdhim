@@ -195,11 +195,17 @@ const guides = [
   },
 ];
 
+export const CATALOG_GUIDE_SLUGS = guides.map((guide) => guide.slug);
+
 export async function seedGuides() {
   for (const guide of guides) {
+    const { verified, listingStatus, ...catalogFields } = guide;
     await Guide.updateOne(
       { slug: guide.slug },
-      { $set: { ...guide, verified: true, listingStatus: 'approved' } },
+      {
+        $set: catalogFields,
+        $setOnInsert: { verified: true, listingStatus: 'approved' },
+      },
       { upsert: true }
     );
   }
