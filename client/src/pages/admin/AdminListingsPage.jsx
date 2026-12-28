@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
+import AvatarImage from '../../components/ui/AvatarImage'
 import {
   AdmShell,
   AdmMast,
@@ -129,10 +130,31 @@ export default function AdminListingsPage() {
         key: 'name',
         label: 'Listing',
         render: (row) => (
-          <div>
-            <strong>{row.name}</strong>
-            <div className="gd-adm-muted" style={{ padding: 0 }}>
-              {row.owner?.name || row.owner?.email || 'No owner'}
+          <div className="gd-adm-listing-cell">
+            {row.type === 'guide' ? (
+              <AvatarImage
+                src={row.image ? resolveMediaUrl(row.image) : row.owner?.avatar}
+                name={row.name}
+                className="gd-adm-listing-thumb is-round"
+              />
+            ) : row.image ? (
+              <img
+                src={resolveMediaUrl(row.image)}
+                alt={row.name}
+                className="gd-adm-listing-thumb"
+              />
+            ) : (
+              <AvatarImage
+                src=""
+                name={row.name}
+                className="gd-adm-listing-thumb"
+              />
+            )}
+            <div className="gd-adm-listing-copy">
+              <strong>{row.name}</strong>
+              <div className="gd-adm-muted" style={{ padding: 0 }}>
+                {row.owner?.name || row.owner?.email || 'No owner'}
+              </div>
             </div>
           </div>
         ),

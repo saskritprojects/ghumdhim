@@ -16,7 +16,6 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
 import TravelAnalyticsSection from '../../components/dashboard/TravelAnalyticsSection'
-import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
 
 function listFrom(res, keys) {
   if (!res?.ok) return []
@@ -74,28 +73,21 @@ export default function TouristAnalyticsPage() {
 
   return (
     <div className="gd-tourist-analytics-page">
-      {/* Hello Masthead */}
-      <section className="gd-tdash-hello">
-        <div className="gd-tdash-hello-top">
-          <DashboardDateBadge />
-        </div>
-        <div className="gd-tdash-hello-main">
-          <div className="gd-tdash-welcome-title-wrap">
-            <h1>Travel Analytics & Reports</h1>
-          </div>
-          <div className="gd-tdash-hello-cta">
-            <Link to="/plan" className="gd-tdash-plan-btn">
-              Plan new trip
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-        <div className="gd-tdash-hello-bottom">
-          <span className="gd-tdash-hello-sub">
+      <header className="gd-guide-bookings-mast">
+        <div>
+          <span className="gd-guide-bookings-kicker">Travel analytics</span>
+          <h1>Travel Analytics & Reports</h1>
+          <p>
             Detailed metrics on your Nepal trip planning, booking distribution, and travel velocity.
-          </span>
+          </p>
         </div>
-      </section>
+        <div className="gd-guide-bookings-mast-actions">
+          <Link to="/plan" className="gd-gan-cta">
+            Plan new trip
+            <ArrowRight className="ml-1.5 h-4 w-4" />
+          </Link>
+        </div>
+      </header>
 
       {/* KPI Stats Strip */}
       <div className="gd-tdash-stats">

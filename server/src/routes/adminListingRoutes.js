@@ -39,7 +39,7 @@ function serialize(type, doc) {
     type,
     name: doc.name || 'Untitled',
     slug: doc.slug || '',
-    image: doc.image || '',
+    image: doc.image || (type === 'guide' ? doc.owner?.avatar || '' : ''),
     place: doc.destination || doc.location || '',
     listingStatus,
     statusBeforeHidden: doc.statusBeforeHidden || null,
@@ -51,6 +51,7 @@ function serialize(type, doc) {
           name: doc.owner.name || '',
           email: doc.owner.email || '',
           verificationStatus: doc.owner.verificationStatus || '',
+          avatar: doc.owner.avatar || '',
         }
       : null,
     updatedAt: doc.updatedAt,
@@ -96,7 +97,7 @@ router.get('/', async (req, res) => {
         .select(
           'name slug image destination location listingStatus statusBeforeHidden verified owner updatedAt'
         )
-        .populate('owner', 'name email verificationStatus')
+        .populate('owner', 'name email avatar verificationStatus')
         .sort({ updatedAt: -1 })
         .limit(200)
         .lean();

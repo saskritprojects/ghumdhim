@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { ROLE_LABELS } from '../../utils/roles'
+import AvatarImage from '../../components/ui/AvatarImage'
 import {
   AdmShell,
   AdmMast,
@@ -141,10 +142,17 @@ export default function AdminUsersPage() {
         key: 'name',
         label: 'User',
         render: (r) => (
-          <div>
-            <strong>{r.name}</strong>
-            <div className="gd-adm-muted" style={{ padding: 0 }}>
-              {r.email}
+          <div className="gd-adm-listing-cell">
+            <AvatarImage
+              src={r.avatar}
+              name={r.name}
+              className="gd-adm-listing-thumb is-round"
+            />
+            <div className="gd-adm-listing-copy">
+              <strong>{r.name}</strong>
+              <div className="gd-adm-muted" style={{ padding: 0 }}>
+                {r.email}
+              </div>
             </div>
           </div>
         ),

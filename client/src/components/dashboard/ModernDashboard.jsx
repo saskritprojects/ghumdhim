@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Clock } from 'lucide-react'
+import { useLanguage } from '../../context/LanguageContext'
+import { toNepaliDigits } from '../../context/translations'
 import './modernDashboard.css'
 
 export const DASH_PALETTE = [
@@ -51,7 +53,22 @@ function buildYTicks(values) {
   return { max, ticks }
 }
 
-function formatDateAndTime(now) {
+const NE_MONTHS_SHORT = [
+  'जनवरी', 'फेब्रुअरी', 'मार्च', 'अप्रिल', 'मे', 'जुन',
+  'जुलाई', 'अगस्ट', 'सेप्टेम्बर', 'अक्टोबर', 'नोभेम्बर', 'डिसेम्बर',
+]
+
+function formatDateAndTime(now, isNepali = false) {
+  if (isNepali) {
+    const month = NE_MONTHS_SHORT[now.getMonth()] || ''
+    const date = `${month} ${toNepaliDigits(now.getDate())}, ${toNepaliDigits(now.getFullYear())}`
+    const h24 = now.getHours()
+    const h12 = h24 % 12 || 12
+    const min = String(now.getMinutes()).padStart(2, '0')
+    const period = h24 < 12 ? 'बिहान' : h24 < 17 ? 'दिउँसो' : 'साँझ'
+    const time = `${toNepaliDigits(h12)}:${toNepaliDigits(min)} ${period}`
+    return { date, time }
+  }
   const month = now.toLocaleString('en-US', { month: 'short' })
   const date = `${month} ${now.getDate()}, ${now.getFullYear()}`
   const time = now.toLocaleTimeString(undefined, {
@@ -69,6 +86,7 @@ export function ModernDashHeader({
   cta,
   secondaryAction,
 }) {
+  const { isNepali, t } = useLanguage()
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -76,7 +94,7 @@ export function ModernDashHeader({
     return () => clearInterval(id)
   }, [])
 
-  const { date, time } = formatDateAndTime(now)
+  const { date, time } = formatDateAndTime(now, isNepali)
 
   return (
     <header className="gd-mdash-header">
@@ -88,9 +106,9 @@ export function ModernDashHeader({
         </div>
         <div className="gd-mdash-header-title-wrap">
           <h1 className="gd-mdash-header-title">
-            {titleBold} <span>{titleLight}</span>
+            {t(titleBold)} <span>{t(titleLight)}</span>
           </h1>
-          {subtitle ? <p className="gd-mdash-header-sub">{subtitle}</p> : null}
+          {subtitle ? <p className="gd-mdash-header-sub">{t(subtitle)}</p> : null}
         </div>
       </div>
 

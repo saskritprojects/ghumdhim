@@ -8717,6 +8717,35 @@ textarea {
   }
 }
 
+.gd-cal > .gd-guide-bookings-mast {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.gd-cal > .gd-guide-bookings-mast .gd-cal-nav select,
+.gd-cal > .gd-guide-bookings-mast .gd-cal-nav > button:not(.gd-cal-today) {
+  border-color: rgba(232, 243, 240, 0.28);
+  background: #0d2b28;
+  color: #e8f3f0;
+}
+
+.gd-cal > .gd-guide-bookings-mast .gd-cal-nav select option {
+  background: #0d2b28;
+  color: #e8f3f0;
+}
+
+.gd-cal > .gd-guide-bookings-mast .gd-cal-nav > button:not(.gd-cal-today):hover:not(:disabled),
+.gd-cal > .gd-guide-bookings-mast .gd-cal-nav select:hover {
+  border-color: #7dbeb8;
+  background: #17443f;
+}
+
+.gd-cal > .gd-guide-bookings-mast .gd-cal-today {
+  border-color: #7dbeb8;
+  background: #7dbeb8;
+  color: #0d2b28;
+}
+
 .gd-cal-mast {
   display: flex;
   flex-wrap: wrap;
@@ -16745,6 +16774,31 @@ textarea {
 
 .gd-adm-table tr.is-clickable:hover td {
   background: #f7f9fc;
+}
+
+.gd-adm-listing-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gd-adm-listing-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--gd-line, #e2e8f0);
+  background: var(--gd-surface, #f1f5f9);
+}
+
+.gd-adm-listing-thumb.is-round {
+  border-radius: 999px;
+}
+
+.gd-adm-listing-copy {
+  min-width: 0;
 }
 
 .gd-adm-empty,

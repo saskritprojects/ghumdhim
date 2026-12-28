@@ -4,6 +4,7 @@ import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { resolveMediaUrl } from '../../utils/mediaUrl'
 import { ROLE_LABELS } from '../../utils/roles'
+import AvatarImage from '../../components/ui/AvatarImage'
 import {
   AdmShell,
   AdmMast,
@@ -111,10 +112,17 @@ export default function AdminVerificationsPage() {
         key: 'name',
         label: 'Provider',
         render: (r) => (
-          <div>
-            <strong>{r.name}</strong>
-            <div className="gd-adm-muted" style={{ padding: 0 }}>
-              {r.email}
+          <div className="gd-adm-listing-cell">
+            <AvatarImage
+              src={r.avatar || (r.role === 'guide' ? resolveMediaUrl(r.listing?.image) : '')}
+              name={r.name}
+              className="gd-adm-listing-thumb is-round"
+            />
+            <div className="gd-adm-listing-copy">
+              <strong>{r.name}</strong>
+              <div className="gd-adm-muted" style={{ padding: 0 }}>
+                {r.email}
+              </div>
             </div>
           </div>
         ),

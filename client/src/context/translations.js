@@ -4,6 +4,7 @@
  */
 
 import { PAGE_TRANSLATIONS } from './translations.pages.js'
+import { DASHBOARD_TRANSLATIONS } from './translations.dashboard.js'
 
 function normalizeDictKey(key) {
   return String(key)
@@ -24,6 +25,7 @@ function withNormalizedKeys(dict) {
 
 export const TRANSLATIONS = withNormalizedKeys({
   ...PAGE_TRANSLATIONS,
+  ...DASHBOARD_TRANSLATIONS,
   // Navigation & Brand
   'Home': 'गृहपृष्ठ',
   'Destinations': 'गन्तव्यहरू',

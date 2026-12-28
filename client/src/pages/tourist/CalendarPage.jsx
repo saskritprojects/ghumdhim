@@ -516,9 +516,11 @@ export default function CalendarPage() {
 
   return (
     <div className="gd-cal">
-      <header className="gd-cal-mast">
-        <div className="gd-cal-mast-copy">
-          <span>{monthNp || 'Bikram Sambat'}</span>
+      <header className="gd-guide-bookings-mast">
+        <div>
+          <span className="gd-guide-bookings-kicker">
+            {monthNp || 'Bikram Sambat'}
+          </span>
           <h1>
             {monthName} {month?.bsYear || bsYear}
           </h1>
@@ -528,7 +530,7 @@ export default function CalendarPage() {
               : 'Nepali dates, holidays, trips, and bookings'}
           </p>
         </div>
-        <div className="gd-cal-nav">
+        <div className="gd-guide-bookings-mast-actions gd-cal-nav">
           <button
             type="button"
             onClick={() => go(-1)}

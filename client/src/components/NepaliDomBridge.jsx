@@ -82,8 +82,18 @@ function translateDateTokens(value) {
 }
 
 function translatePattern(value) {
-  const money = value.match(/^(NPR|Rs\.?)\s*([\d,]+(?:\.\d+)?)$/i)
-  if (money) return `रू ${toNepaliDigits(money[2])}`
+  const money = value.match(/^(NPR|Rs\.?)\s*([\d,]+(?:\.\d+)?)([kKmM])?$/i)
+  if (money) {
+    const suffix = money[3]
+      ? money[3].toLowerCase() === 'm'
+        ? 'M'
+        : 'k'
+      : ''
+    return `रू ${toNepaliDigits(money[2])}${suffix}`
+  }
+
+  const welcome = value.match(/^Welcome back,\s+(.+)$/i)
+  if (welcome) return `फेरि स्वागत छ, ${welcome[1]}`
 
   const paid = value.match(/^Paid NPR\s*([\d,]+(?:\.\d+)?)(.*)$/i)
   if (paid) return `भुक्तानी भयो रू ${toNepaliDigits(paid[1])}${paid[2] || ''}`
@@ -96,8 +106,64 @@ function translatePattern(value) {
     return `पृष्ठ ${toNepaliDigits(page[1])} / ${toNepaliDigits(page[2])} · ${toNepaliDigits(page[3])} जम्मा`
   }
 
-  const total = value.match(/^(\d+)\s+total$/i)
-  if (total) return `${toNepaliDigits(total[1])} जम्मा`
+  const unitRules = [
+    [/^(\d+)\s+total$/i, (n) => `${toNepaliDigits(n)} जम्मा`],
+    [/^(\d+)\s+paid$/i, (n) => `${toNepaliDigits(n)} भुक्तानी`],
+    [/^(\d+)\s+unpaid$/i, (n) => `${toNepaliDigits(n)} भुक्तानी बाँकी`],
+    [/^(\d+)\s+unpaid bookings$/i, (n) => `${toNepaliDigits(n)} भुक्तानी बाँकी बुकिङ`],
+    [/^(\d+)\s+upcoming$/i, (n) => `${toNepaliDigits(n)} आगामी`],
+    [/^(\d+)\s+pending$/i, (n) => `${toNepaliDigits(n)} पेन्डिङ`],
+    [/^(\d+)\s+pending review$/i, (n) => `${toNepaliDigits(n)} समीक्षा बाँकी`],
+    [/^(\d+)\s+pending requests$/i, (n) => `${toNepaliDigits(n)} अनुरोध बाँकी`],
+    [/^(\d+)\s+open$/i, (n) => `${toNepaliDigits(n)} खुला`],
+    [/^(\d+)\s+active$/i, (n) => `${toNepaliDigits(n)} सक्रिय`],
+    [/^(\d+)\s+active stays$/i, (n) => `${toNepaliDigits(n)} सक्रिय बसाइ`],
+    [/^(\d+)\s+completed$/i, (n) => `${toNepaliDigits(n)} सम्पन्न`],
+    [/^(\d+)\s+completed trips$/i, (n) => `${toNepaliDigits(n)} सम्पन्न यात्रा`],
+    [/^(\d+)\s+completed stays$/i, (n) => `${toNepaliDigits(n)} सम्पन्न बसाइ`],
+    [/^(\d+)\s+completed treks$/i, (n) => `${toNepaliDigits(n)} सम्पन्न ट्रेक`],
+    [/^(\d+)\s+bookings$/i, (n) => `${toNepaliDigits(n)} बुकिङ`],
+    [/^(\d+)\s+trips?$/i, (n) => `${toNepaliDigits(n)} यात्रा`],
+    [/^(\d+)\s+users?$/i, (n) => `${toNepaliDigits(n)} प्रयोगकर्ता`],
+    [/^(\d+)\s+saved$/i, (n) => `${toNepaliDigits(n)} सुरक्षित`],
+    [/^(\d+)\s+items?$/i, (n) => `${toNepaliDigits(n)} वस्तु`],
+    [/^(\d+)\s+months?$/i, (n) => `${toNepaliDigits(n)} महिना`],
+    [/^(\d+)\s+listings?$/i, (n) => `${toNepaliDigits(n)} सूची`],
+    [/^(\d+)%\s+score$/i, (n) => `${toNepaliDigits(n)}% अंक`],
+    [/^(\d+)%\s+active$/i, (n) => `${toNepaliDigits(n)}% सक्रिय`],
+    [/^(\d+)\s+provider\(s\)\s+awaiting review\.?$/i, (n) => `${toNepaliDigits(n)} प्रदायक समीक्षाको प्रतीक्षामा छन्।`],
+    [/^(\d+)\s+hotels,\s*guides,\s*and activities listed\.?$/i, (n) => `${toNepaliDigits(n)} होटल, गाइड र गतिविधि सूचीकृत छन्।`],
+    [/^(\d+)\s+registered users across all roles\.?$/i, (n) => `सबै भूमिकामा ${toNepaliDigits(n)} दर्ता प्रयोगकर्ता।`],
+    [/^(\d+)\s+total catalog items$/i, (n) => `जम्मा ${toNepaliDigits(n)} सूची वस्तुहरू`],
+    [/^(\d+)\s+destination\(s\)\s+and listings waiting\.?$/i, (n) => `${toNepaliDigits(n)} गन्तव्य र सूची प्रतीक्षामा छन्।`],
+    [/^No\s+(open|reviewed|resolved|dismissed)\s+reports$/i, (s) => {
+      const map = { open: 'खुला', reviewed: 'समीक्षा गरिएका', resolved: 'समाधान भएका', dismissed: 'अस्वीकृत' }
+      return `कुनै ${map[s.toLowerCase()] || s} उजुरी छैन`
+    }],
+  ]
+  for (const [re, format] of unitRules) {
+    const m = value.match(re)
+    if (m) return format(m[1])
+  }
+
+  const time = value.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+  if (time) {
+    const period = time[3].toUpperCase() === 'AM' ? 'बिहान' : 'अपराह्न'
+    return `${toNepaliDigits(time[1])}:${toNepaliDigits(time[2])} ${period}`
+  }
+
+  const pct = value.match(/^(\d+(?:\.\d+)?)%$/)
+  if (pct) return `${toNepaliDigits(pct[1])}%`
+
+  const filed = value.match(/^(Filed|Updated)\s+(.+)$/i)
+  if (filed) {
+    const label = filed[1].toLowerCase() === 'filed' ? 'दर्ता' : 'अद्यावधिक'
+    const datePart = translateDateTokens(filed[2]) || toNepaliDigits(filed[2])
+    return `${label} ${datePart}`
+  }
+
+  const ratio = value.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+)$/)
+  if (ratio) return `${toNepaliDigits(ratio[1])} / ${toNepaliDigits(ratio[2])}`
 
   return translateDateTokens(value)
 }
