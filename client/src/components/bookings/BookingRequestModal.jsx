@@ -1,3 +1,4 @@
+import { PaymentWindowNotice } from './PaymentDeadline'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -528,6 +529,7 @@ export default function BookingRequestModal({
                 </p>
               ) : null}
             </div>
+            <PaymentWindowNotice />
             <Button
               type="submit"
               form="hotel-booking-form"

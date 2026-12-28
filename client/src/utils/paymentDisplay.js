@@ -12,9 +12,20 @@ export function refundState(booking) {
   return String(booking?.refundStatus || 'none').toLowerCase()
 }
 
+export function isPaymentDeadlinePassed(booking) {
+  if (!booking) return false
+  if (booking.paymentExpiredAt) return true
+  if (['paid', 'refunded'].includes(paymentState(booking))) return false
+  return Boolean(
+    booking.paymentDeadline &&
+      new Date(booking.paymentDeadline).getTime() <= Date.now()
+  )
+}
+
 export function canPayBooking(booking) {
   const pay = paymentState(booking)
   if (pay === 'paid' || pay === 'refunded') return false
+  if (isPaymentDeadlinePassed(booking)) return false
   return PAYABLE_BOOKING_STATUS.includes(
     String(booking?.status || '').toLowerCase()
   )

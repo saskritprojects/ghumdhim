@@ -1,3 +1,4 @@
+import { PaymentWindowNotice } from './PaymentDeadline'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Minus, Plus, X } from 'lucide-react'
@@ -310,6 +311,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                 {guide.specialization}
               </p>
             </div>
+            <PaymentWindowNotice />
             <Button
               type="submit"
               form="guide-booking-form"

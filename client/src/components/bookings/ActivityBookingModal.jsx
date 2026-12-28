@@ -1,3 +1,4 @@
+import { PaymentWindowNotice } from './PaymentDeadline'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Clock, Minus, Plus, Users, X } from 'lucide-react'
@@ -379,6 +380,7 @@ export default function ActivityBookingModal({ open, onClose, activity }) {
                 {activity.duration}
               </p>
             </div>
+            <PaymentWindowNotice />
             <Button
               type="submit"
               form="activity-booking-form"

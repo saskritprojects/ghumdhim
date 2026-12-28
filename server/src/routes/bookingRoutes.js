@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import Booking from '../models/Booking.js';
+import Booking, { PAYMENT_WINDOW_MS } from '../models/Booking.js';
+import {
+  PAYMENT_EXPIRED_MESSAGE,
+  expireBookingIfOverdue,
+  expireUnpaidBookings,
+} from '../services/booking/paymentExpiry.js';
 import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
@@ -27,6 +32,14 @@ import { bookingDisplayName } from '../utils/bookingDisplayName.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, blockWritesIfSuspended);
+router.use(async (req, res, next) => {
+  try {
+    await expireUnpaidBookings();
+  } catch (error) {
+    console.warn('[bookings] expiry check failed:', error.message);
+  }
+  next();
+});
 
 const HOTEL_CONFIRM = ['confirmed', 'checked_in', 'completed'];
 const GUIDE_CONFIRM = ['accepted', 'upcoming', 'ongoing', 'completed'];
@@ -402,14 +415,22 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
       return res.status(400).json({ message: 'Invalid booking type' });
     }
 
+    const paymentMessage = booking.paymentDeadline
+      ? ' Pay within 30 minutes, or the booking will be cancelled automatically.'
+      : '';
     await Notification.notify(req.user._id, {
       title: 'Booking request sent',
-      message: `Your request for ${booking.title} is pending confirmation.`,
+      message: `Your request for ${booking.title} is pending confirmation.${paymentMessage}`,
       type: 'booking',
       link: '/tourist/bookings',
     });
 
-    res.status(201).json({ message: 'Booking request created', booking });
+    res.status(201).json({
+      message: paymentMessage
+        ? `Booking request created.${paymentMessage}`
+        : 'Booking request created',
+      booking,
+    });
   } catch (error) {
     console.error('Create booking failed:', error);
     res.status(500).json({ message: error.message || 'Could not create booking' });
@@ -555,6 +576,52 @@ async function loadOwnedBooking(req, res) {
   return { booking, isProvider, isTourist, isAdmin };
 }
 
+async function saveAcceptance(booking, status) {
+  if (!booking.paymentDeadline) {
+    booking.status = status;
+    booking.confirmedAt = new Date();
+    await booking.save();
+    return;
+  }
+
+  const now = new Date();
+  const accepted = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      status: 'pending',
+      paymentExpiredAt: null,
+      $or: [
+        { paymentDeadline: { $gt: now } },
+        { paymentStatus: 'paid' },
+      ],
+    },
+    {
+      $set: {
+        status,
+        confirmedAt: now,
+        policySnapshot: booking.policySnapshot,
+      },
+    },
+    { new: true }
+  );
+
+  if (!accepted) {
+    const result = await expireBookingIfOverdue(booking._id);
+    const error = new Error(
+      result.booking?.paymentExpiredAt
+        ? PAYMENT_EXPIRED_MESSAGE
+        : 'Booking is not pending'
+    );
+    error.status = 409;
+    throw error;
+  }
+  booking.set(accepted.toObject());
+  // The atomic update already persisted these fields.
+  booking.unmarkModified('status');
+  booking.unmarkModified('confirmedAt');
+  booking.unmarkModified('policySnapshot');
+}
+
 router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
   try {
     const ctx = await loadOwnedBooking(req, res);
@@ -562,6 +629,9 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
     const { booking, isProvider, isAdmin } = ctx;
     if (!isProvider) {
       return res.status(403).json({ message: 'Only the provider can accept' });
+    }
+    if (booking.paymentExpiredAt) {
+      return res.status(409).json({ message: PAYMENT_EXPIRED_MESSAGE });
     }
     if (booking.status !== 'pending') {
       return res.status(400).json({ message: 'Booking is not pending' });
@@ -607,9 +677,7 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
         return res.status(409).json({ message: `Cannot confirm: ${avail.reason}` });
       }
       booking.policySnapshot = toPolicySnapshot(guide.cancellationPolicy);
-      booking.status = 'accepted';
-      booking.confirmedAt = new Date();
-      await booking.save();
+      await saveAcceptance(booking, 'accepted');
       await notifyBoth(booking.tourist, booking.provider, {
         title: 'Guide booking accepted',
         message: `${booking.title} was accepted.`,
@@ -658,9 +726,7 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
     }
 
     if (booking.type !== 'guide') {
-      booking.status = 'confirmed';
-      booking.confirmedAt = new Date();
-      await booking.save();
+      await saveAcceptance(booking, 'confirmed');
     }
 
     await notifyBoth(booking.tourist, booking.provider, {
@@ -681,7 +747,7 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
     res.json({ message: 'Booking confirmed', booking });
   } catch (error) {
     console.error('Accept booking failed:', error);
-    res.status(500).json({
+    res.status(error.status || 500).json({
       message: error.message || 'Could not accept booking',
     });
   }
@@ -894,6 +960,9 @@ router.post(
       if (!isProvider && !isAdmin) {
         return res.status(403).json({ message: 'Only provider can respond' });
       }
+      if (booking.paymentExpiredAt) {
+        return res.status(409).json({ message: PAYMENT_EXPIRED_MESSAGE });
+      }
       if (booking.rescheduleRequest?.status !== 'pending') {
         return res.status(400).json({ message: 'No pending reschedule request' });
       }
@@ -976,6 +1045,9 @@ router.post(
           const paid = Number(booking.paidAmount || 0);
           if (booking.totalAmount > paid + 0.01) {
             booking.paymentStatus = 'unpaid';
+            if (booking.paymentDeadline) {
+              booking.paymentDeadline = new Date(Date.now() + PAYMENT_WINDOW_MS);
+            }
           }
         }
       } else if (booking.type === 'guide') {

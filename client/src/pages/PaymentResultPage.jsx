@@ -29,6 +29,13 @@ const COPY = {
     Icon: XCircle,
     tone: 'bad',
   },
+  expired: {
+    title: 'Booking cancelled',
+    message:
+      'This booking was cancelled because payment was not received within 30 minutes. Check My Bookings for any refund.',
+    Icon: XCircle,
+    tone: 'bad',
+  },
   cancelled: {
     title: 'Payment cancelled',
     message: 'No money was collected. You can restart payment whenever you are ready.',
@@ -38,6 +45,8 @@ const COPY = {
 }
 
 const REASONS = {
+  payment_expired:
+    'This booking was cancelled because payment was not received within 30 minutes. Check My Bookings for any refund.',
   missing_pidx: 'Khalti did not identify the payment session, so nothing was charged.',
   missing_uuid: 'The gateway did not identify the transaction, so nothing was charged.',
   attempt_not_found: 'This payment attempt is no longer active. Start a new payment.',
@@ -69,7 +78,9 @@ export default function PaymentResultPage() {
   const reason = params.get('reason') || ''
 
   const [outcome, setOutcome] = useState(
-    ['success', 'pending', 'failure', 'cancelled'].includes(initial)
+    reason === 'payment_expired'
+      ? 'expired'
+      : ['success', 'pending', 'failure', 'cancelled'].includes(initial)
       ? initial
       : 'pending'
   )
@@ -84,7 +95,8 @@ export default function PaymentResultPage() {
     try {
       const data = await checkPaymentAttempt({ attemptId, token })
       setDetail(data)
-      if (data.paid) setOutcome('success')
+      if (data.booking?.paymentExpiredAt) setOutcome('expired')
+      else if (data.paid) setOutcome('success')
       else if (['failed', 'canceled'].includes(data.attempt?.status)) {
         setOutcome(
           data.attempt?.status === 'canceled' ? 'cancelled' : 'failure'

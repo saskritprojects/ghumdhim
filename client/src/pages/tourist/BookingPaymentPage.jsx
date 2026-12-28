@@ -13,6 +13,8 @@ import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { startKhaltiPayment } from '../../utils/khaltiPay'
 import { bookingDisplayName } from '../../utils/bookingDisplayName'
+import PaymentDeadline from '../../components/bookings/PaymentDeadline'
+import { isPaymentDeadlinePassed } from '../../utils/paymentDisplay'
 
 function money(value) {
   return `NPR ${Number(value || 0).toLocaleString()}`
@@ -40,14 +42,20 @@ export default function BookingPaymentPage() {
 
   useEffect(() => {
     let active = true
-    apiFetch(`/api/bookings/${id}`, { token }).then(({ ok, data }) => {
-      if (!active) return
-      if (ok) setBooking(data.booking)
-      else setError(data?.message || 'Could not load payment details')
-      setLoading(false)
-    })
+    const load = () =>
+      apiFetch(`/api/bookings/${id}`, { token }).then(({ ok, data }) => {
+        if (!active) return
+        if (ok) {
+          setBooking(data.booking)
+          setError('')
+        } else setError(data?.message || 'Could not load payment details')
+        setLoading(false)
+      })
+    load()
+    window.addEventListener('gd:bookings-updated', load)
     return () => {
       active = false
+      window.removeEventListener('gd:bookings-updated', load)
     }
   }, [id, token])
 
@@ -76,7 +84,7 @@ export default function BookingPaymentPage() {
   const paid = booking.paymentStatus === 'paid'
   const refunded = booking.paymentStatus === 'refunded'
   const closed = ['cancelled', 'rejected', 'completed'].includes(booking.status)
-  const canPay = !paid && !refunded && !closed
+  const canPay = !paid && !refunded && !closed && !isPaymentDeadlinePassed(booking)
   const start = booking.checkIn || booking.startDate || booking.date
   const end = booking.checkOut || booking.endDate
 
@@ -156,6 +164,8 @@ export default function BookingPaymentPage() {
             <span>Total to pay</span>
             <strong>{money(booking.totalAmount)}</strong>
           </div>
+
+          <PaymentDeadline booking={booking} />
 
           {paid ? (
             <div className="gd-checkout-complete">

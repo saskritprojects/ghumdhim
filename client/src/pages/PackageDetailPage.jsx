@@ -1,3 +1,4 @@
+import { PaymentWindowNotice } from '../components/bookings/PaymentDeadline'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -193,29 +194,29 @@ export default function PackageDetailPage() {
   const day = itinerary[activeDay] || itinerary[0]
 
   return (
-    <div className="gd-folio">
+    <div className="gd-package-detail">
       <Navbar />
       <main>
         {loading ? (
           <div className="animate-pulse">
-            <div className="gd-folio-skel-hero" />
-            <div className="gd-folio-skel-bar" />
+            <div className="gd-package-detail-skel-hero" />
+            <div className="gd-package-detail-skel-bar" />
           </div>
         ) : error || !pkg ? (
-          <div className="gd-folio-empty">
+          <div className="gd-package-detail-empty">
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem' }}>
               Package not found
             </h1>
-            <p className="mt-2 text-[14px] text-[var(--folio-muted)]">{error}</p>
-            <Link to="/packages" className="gd-folio-login">
+            <p className="mt-2 text-[14px] text-[var(--gd-package-detail-muted)]">{error}</p>
+            <Link to="/packages" className="gd-package-detail-login">
               Back to packages
             </Link>
           </div>
         ) : (
           <>
-            <div className="gd-folio-mast">
+            <div className="gd-package-detail-mast">
               <Container wide>
-                <div className="gd-folio-mast-inner">
+                <div className="gd-package-detail-mast-inner">
                   <nav>
                     <Link to="/">Home</Link>
                     <span className="mx-2 opacity-40">/</span>
@@ -228,14 +229,14 @@ export default function PackageDetailPage() {
               </Container>
             </div>
 
-            <section className="gd-folio-cover">
-              <div className="gd-folio-still">
+            <section className="gd-package-detail-cover">
+              <div className="gd-package-detail-still">
                 <img src={pkg.image} alt={pkg.name} />
-                <div className="gd-folio-tools">
+                <div className="gd-package-detail-tools">
                   {showWishlist ? (
                     <button
                       type="button"
-                      className="gd-folio-icon"
+                      className="gd-package-detail-icon"
                       aria-label="Save package"
                       onClick={saveWishlist}
                     >
@@ -244,7 +245,7 @@ export default function PackageDetailPage() {
                   ) : null}
                   <button
                     type="button"
-                    className="gd-folio-icon"
+                    className="gd-package-detail-icon"
                     aria-label="Share package"
                     onClick={sharePackage}
                   >
@@ -252,35 +253,35 @@ export default function PackageDetailPage() {
                   </button>
                 </div>
               </div>
-              <div className="gd-folio-title">
-                <p className="gd-folio-kicker">
+              <div className="gd-package-detail-title">
+                <p className="gd-package-detail-kicker">
                   {pkg.badge || pkg.tripType} · {pkg.destination}
                 </p>
                 <h1>{pkg.name}</h1>
-                <p className="gd-folio-title-lead">{pkg.description}</p>
-                <p className="gd-folio-price">
+                <p className="gd-package-detail-title-lead">{pkg.description}</p>
+                <p className="gd-package-detail-price">
                   NPR {Number(pkg.price || 0).toLocaleString()}
                   <small>per person</small>
                 </p>
               </div>
             </section>
 
-            <div className="gd-folio-specs">
-              <div className="gd-folio-spec">
+            <div className="gd-package-detail-specs">
+              <div className="gd-package-detail-spec">
                 <span>
                   <MapPin className="mr-1 inline h-3 w-3" />
                   Location
                 </span>
                 <strong>{pkg.location}</strong>
               </div>
-              <div className="gd-folio-spec">
+              <div className="gd-package-detail-spec">
                 <span>
                   <Clock className="mr-1 inline h-3 w-3" />
                   Duration
                 </span>
                 <strong>{pkg.durationLabel}</strong>
               </div>
-              <div className="gd-folio-spec">
+              <div className="gd-package-detail-spec">
                 <span>
                   <Mountain className="mr-1 inline h-3 w-3" />
                   Difficulty
@@ -288,7 +289,7 @@ export default function PackageDetailPage() {
                 <strong>{pkg.difficulty}</strong>
               </div>
               {Number(pkg.maxTravellers) > 0 ? (
-                <div className="gd-folio-spec">
+                <div className="gd-package-detail-spec">
                   <span>
                     <UserRound className="mr-1 inline h-3 w-3" />
                     Capacity
@@ -296,7 +297,7 @@ export default function PackageDetailPage() {
                   <strong>Max {pkg.maxTravellers} travellers</strong>
                 </div>
               ) : null}
-              <div className="gd-folio-spec">
+              <div className="gd-package-detail-spec">
                 <span>
                   <Star className="mr-1 inline h-3 w-3" />
                   Rating
@@ -309,13 +310,13 @@ export default function PackageDetailPage() {
               </div>
             </div>
 
-            <section className="gd-folio-body">
+            <section className="gd-package-detail-body">
               <Container wide>
                 {pkg.includedAccommodation || pkg.includedGuide ? (
-                  <div className="gd-folio-stayguide">
+                  <div className="gd-package-detail-stayguide">
                     {pkg.includedAccommodation ? (
-                      <article className="gd-folio-stayguide-card">
-                        <span className="gd-folio-stayguide-icon" aria-hidden="true">
+                      <article className="gd-package-detail-stayguide-card">
+                        <span className="gd-package-detail-stayguide-icon" aria-hidden="true">
                           <BedDouble className="h-4 w-4" />
                         </span>
                         <div>
@@ -325,8 +326,8 @@ export default function PackageDetailPage() {
                       </article>
                     ) : null}
                     {pkg.includedGuide ? (
-                      <article className="gd-folio-stayguide-card">
-                        <span className="gd-folio-stayguide-icon" aria-hidden="true">
+                      <article className="gd-package-detail-stayguide-card">
+                        <span className="gd-package-detail-stayguide-icon" aria-hidden="true">
                           <UserRound className="h-4 w-4" />
                         </span>
                         <div>
@@ -340,18 +341,18 @@ export default function PackageDetailPage() {
 
                 {itinerary.length > 0 ? (
                   <>
-                    <div className="gd-folio-days-head">
+                    <div className="gd-package-detail-days-head">
                       <h2>Run of show</h2>
                       <p>{itinerary.length} days on the folio</p>
                     </div>
-                    <div className="gd-folio-rail" role="tablist">
+                    <div className="gd-package-detail-rail" role="tablist">
                       {itinerary.map((item, i) => (
                         <button
                           key={item.day}
                           type="button"
                           role="tab"
                           aria-selected={i === activeDay}
-                          className={`gd-folio-day-tab ${
+                          className={`gd-package-detail-day-tab ${
                             i === activeDay ? 'is-on' : ''
                           }`}
                           onClick={() => setActiveDay(i)}
@@ -362,7 +363,7 @@ export default function PackageDetailPage() {
                       ))}
                     </div>
                     {day ? (
-                      <div className="gd-folio-day-stage">
+                      <div className="gd-package-detail-day-stage">
                         <b>Day {day.day}</b>
                         <h3>{day.title}</h3>
                         <p>{day.summary}</p>
@@ -370,25 +371,25 @@ export default function PackageDetailPage() {
                     ) : null}
                   </>
                 ) : (
-                  <div className="gd-folio-empty-itin">
+                  <div className="gd-package-detail-empty-itin">
                     <p>Day-by-day itinerary has not been published for this package yet.</p>
                   </div>
                 )}
 
-                <div className="gd-folio-ledger">
+                <div className="gd-package-detail-ledger">
                   <div>
                     <h2>Packed in</h2>
                     {(pkg.inclusions || []).length ? (
                       <ul>
                         {(pkg.inclusions || []).map((item) => (
                           <li key={item}>
-                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-accent)]" />
+                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gd-package-detail-accent)]" />
                             {item}
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="gd-folio-note">
+                      <p className="gd-package-detail-note">
                         Inclusions will be confirmed by the provider.
                       </p>
                     )}
@@ -399,20 +400,20 @@ export default function PackageDetailPage() {
                       <ul>
                         {(pkg.exclusions || []).map((item) => (
                           <li key={item}>
-                            <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--folio-mark)]" />
+                            <X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gd-package-detail-mark)]" />
                             {item}
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="gd-folio-note">
+                      <p className="gd-package-detail-note">
                         Exclusions will be confirmed by the provider.
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="gd-folio-dock">
+                <div className="gd-package-detail-dock">
                   <div>
                     <h2>Hold a departure</h2>
                     <p>
@@ -426,7 +427,7 @@ export default function PackageDetailPage() {
                       </Link>
                     </p>
                     {!isAuthenticated ? (
-                      <Link to="/login" className="gd-folio-login">
+                      <Link to="/login" className="gd-package-detail-login">
                         Log in to book
                       </Link>
                     ) : user?.role !== 'tourist' ? (
@@ -471,7 +472,7 @@ export default function PackageDetailPage() {
                           }
                         />
                         {Number(pkg.maxTravellers) > 0 ? (
-                          <small className="gd-pcap-note">
+                          <small className="gd-package-detail-capacity-note">
                             This package allows up to {pkg.maxTravellers} travellers.
                           </small>
                         ) : null}
@@ -492,7 +493,7 @@ export default function PackageDetailPage() {
                       </label>
                       <button
                         type="submit"
-                        className="gd-folio-book"
+                        className="gd-package-detail-book"
                         disabled={booking || !pkg._id}
                       >
                         {booking ? 'Sending…' : 'Request booking'}
@@ -501,11 +502,12 @@ export default function PackageDetailPage() {
                         type="button"
                         onClick={startChat}
                         disabled={chatBusy || !pkg._id}
-                        className="gd-folio-chat"
+                        className="gd-package-detail-chat"
                       >
                         <MessageCircle className="h-4 w-4" />
                         {chatBusy ? 'Opening…' : 'Chat with provider'}
                       </button>
+                      <PaymentWindowNotice />
                     </form>
                   ) : null}
                 </div>

@@ -1,3 +1,4 @@
+import { PaymentWindowNotice } from './PaymentDeadline'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../ui/Button'
@@ -254,6 +255,7 @@ export default function BookingRequestPanel({
             className="rounded-gd-lg border border-line px-3 py-2 outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
           />
         </label>
+        <PaymentWindowNotice />
         <Button
           type="submit"
           className="h-11 w-full"

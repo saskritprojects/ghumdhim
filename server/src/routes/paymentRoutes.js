@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, loadUser, requireRole, requireActiveAccount } from '../utils/auth.js';
 import PaymentAttempt from '../models/PaymentAttempt.js';
 import Booking from '../models/Booking.js';
+import { expireUnpaidBookings } from '../services/booking/paymentExpiry.js';
 import {
   findPayableBooking,
   initiateKhaltiPaymentForBooking,
@@ -11,6 +12,16 @@ import {
 } from '../services/paymentService.js';
 
 const router = Router();
+
+router.use(async (req, res, next) => {
+  if (req.path === '/khalti/return') return next();
+  try {
+    await expireUnpaidBookings();
+  } catch (error) {
+    console.warn('[payments] expiry check failed:', error.message);
+  }
+  next();
+});
 
 /**
  * POST /api/payments/khalti/initiate

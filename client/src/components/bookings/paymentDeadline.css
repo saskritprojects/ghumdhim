@@ -1,0 +1,42 @@
+.gd-paytime {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 9px 12px;
+  border: 1px solid #f0dfb5;
+  border-radius: 10px;
+  background: #fff9e9;
+  color: #78591b;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.gd-paytime svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.gd-paytime strong {
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.gd-paytime.is-expired {
+  border-color: #f1d4d4;
+  background: #fff5f5;
+  color: #a34848;
+}
+
+[data-theme='dark'] .gd-paytime {
+  border-color: #665535;
+  background: #302b20;
+  color: #f0d9a6;
+}
+
+[data-theme='dark'] .gd-paytime.is-expired {
+  border-color: #694343;
+  background: #352626;
+  color: #f2bcbc;
+}

@@ -56,6 +56,7 @@ import { attachSocket } from './socket.js';
 import { startReminderJob } from './jobs/reminders.js';
 import { startChatDigestJob } from './jobs/chatDigests.js';
 import { startOfferExpiryJob } from './jobs/offerExpiry.js';
+import { startBookingPaymentExpiryJob } from './jobs/bookingPaymentExpiry.js';
 import {
   resetUnsubmittedProviderVerification,
   syncAllOwnedListingVerification,
@@ -274,6 +275,7 @@ async function start() {
     }
 
     server = await listenWithRetry(PORT);
+    startBookingPaymentExpiryJob();
     await seedData();
     const purgedReviews = await purgeSyntheticReviews();
     if (purgedReviews) {

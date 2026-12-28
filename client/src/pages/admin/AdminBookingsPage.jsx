@@ -16,6 +16,7 @@ import {
 } from '../../components/admin/AdminPrimitives'
 import { paymentChipLabel, refundLabel } from '../../utils/paymentDisplay'
 import { bookingDisplayName } from '../../utils/bookingDisplayName'
+import PaymentDeadline from '../../components/bookings/PaymentDeadline'
 
 export default function AdminBookingsPage() {
   const { token } = useAuth()
@@ -30,8 +31,8 @@ export default function AdminBookingsPage() {
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (silent = false) => {
+    if (silent !== true) setLoading(true)
     const params = new URLSearchParams({ page: String(page), limit: '20' })
     if (status) params.set('status', status)
     if (type) params.set('type', type)
@@ -46,6 +47,25 @@ export default function AdminBookingsPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  const selectedId = selected?._id
+  useEffect(() => {
+    const refresh = async () => {
+      load(true)
+      if (selectedId) {
+        const { ok, data } = await apiFetch(`/api/admin/bookings/${selectedId}`, {
+          token,
+        })
+        if (ok) {
+          setSelected((current) =>
+            current && current._id === selectedId ? data.booking : current
+          )
+        }
+      }
+    }
+    window.addEventListener('gd:bookings-updated', refresh)
+    return () => window.removeEventListener('gd:bookings-updated', refresh)
+  }, [load, selectedId, token])
 
   const openDetail = async (row) => {
     const id = row._id || row.id
@@ -238,6 +258,8 @@ export default function AdminBookingsPage() {
                   : 'No payment collected yet'}
               </span>
             </div>
+
+            <PaymentDeadline booking={selected} provider />
 
             <h3>People</h3>
             <dl className="gd-adm-kv">

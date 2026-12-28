@@ -1,5 +1,13 @@
 /** English to Nepali UI dictionary for GhumDhim pages. */
 export const PAGE_TRANSLATIONS = {
+  'Pay within 30 minutes after sending your booking request. Unpaid bookings are cancelled automatically, even if the provider has accepted them.':
+    'बुकिङ अनुरोध पठाएको ३० मिनेटभित्र भुक्तानी गर्नुहोस्। सेवा प्रदायकले स्वीकार गरेको भए पनि भुक्तानी नभएका बुकिङहरू स्वतः रद्द हुन्छन्।',
+  'This booking was cancelled because payment was not received within 30 minutes.':
+    '३० मिनेटभित्र भुक्तानी प्राप्त नभएकाले यो बुकिङ रद्द गरियो।',
+  'Payment time has expired.': 'भुक्तानी गर्ने समय समाप्त भयो।',
+  'Tourist payment time remaining': 'पर्यटकको भुक्तानीका लागि बाँकी समय',
+  'Time remaining to pay': 'भुक्तानी गर्न बाँकी समय',
+  'Cancelled automatically if unpaid': 'भुक्तानी नभए स्वतः रद्द हुन्छ',
   ", we sent password reset instructions. The link expires in 1 hour.": ", हामीले पासवर्ड रिसेट निर्देशन पठाएका छौं। लिङ्क १ घण्टामा सकिन्छ।",
   "/ day": "/ दिन",
   "/ person": "/ व्यक्ति",

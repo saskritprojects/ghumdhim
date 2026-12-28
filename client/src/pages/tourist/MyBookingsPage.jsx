@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import PaymentDeadline from '../../components/bookings/PaymentDeadline'
 import {
   canPayBooking,
   hasInvoice,
@@ -387,6 +388,7 @@ export default function MyBookingsPage() {
                           : `Due · NPR ${Number(b.totalAmount || 0).toLocaleString()}`}
                     </strong>
                   </div>
+                  <PaymentDeadline booking={b} />
                   {refundNote(b) ? (
                     <p className="gd-bk-note">{refundNote(b)}</p>
                   ) : null}

@@ -11,7 +11,15 @@ import {
   isKhaltiPendingStatus,
   lookupKhaltiPayment,
   normalizeCustomerInfo,
+  refundKhaltiPayment,
 } from './khalti.js';
+import User from '../models/User.js';
+import {
+  PAYMENT_EXPIRED_MESSAGE,
+  bookingProviderLink,
+  expireBookingIfOverdue,
+  isPaymentOverdue,
+} from './booking/paymentExpiry.js';
 import { generateInvoiceNumber } from '../utils/invoice.js';
 import {
   activateOfferAfterFeePayment,
@@ -53,6 +61,13 @@ export async function findPayableBooking(bookingId, touristId) {
   if (booking.paymentStatus === 'paid') {
     return { error: { status: 400, message: 'Booking is already paid' } };
   }
+  if (isPaymentOverdue(booking)) {
+    await expireBookingIfOverdue(booking._id);
+    return { error: { status: 409, message: PAYMENT_EXPIRED_MESSAGE } };
+  }
+  if (booking.paymentExpiredAt) {
+    return { error: { status: 409, message: PAYMENT_EXPIRED_MESSAGE } };
+  }
   if (!isPaymentEligibleStatus(booking.status)) {
     return {
       error: {
@@ -88,10 +103,130 @@ async function markAttemptFailed(booking, attempt, gatewayStatus, rawResponse) {
   attempt.completedAt = new Date();
   await attempt.save();
 
+  if (booking?.paymentDeadline) {
+    await Booking.updateOne(
+      {
+        _id: booking._id,
+        paymentExpiredAt: null,
+        paymentStatus: { $nin: ['paid', 'refunded'] },
+      },
+      { $set: { paymentStatus: 'failed', paymentAttempt: attempt._id } }
+    );
+    return;
+  }
   if (booking && booking.paymentStatus !== 'paid') {
     booking.paymentStatus = 'failed';
     booking.paymentAttempt = attempt._id;
     await booking.save();
+  }
+}
+
+function withTimeout(promise, ms = 8000) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Khalti status check timed out')), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function refundLatePayment(booking, attempt, remote) {
+  const paidAmount = fromPaisa(remote.total_amount);
+  const claimed = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      paymentExpiredAt: { $ne: null },
+      paymentStatus: { $nin: ['paid', 'refunded'] },
+    },
+    {
+      $set: {
+        paymentStatus: 'paid',
+        paymentMethod: 'khalti',
+        paidAmount,
+        paidAt: new Date(),
+        paymentAttempt: attempt._id,
+        refundAmount: paidAmount,
+        refundStatus: 'pending',
+      },
+    },
+    { new: true }
+  );
+
+  if (!claimed) {
+    const current = await Booking.findById(booking._id);
+    return { booking: current, attempt, alreadyPaid: true, expired: true };
+  }
+
+  let updated = claimed;
+  try {
+    if (!attempt.referenceCode) {
+      throw new Error('Khalti transaction reference is missing');
+    }
+    const tourist = await User.findById(booking.tourist).select('phone').lean();
+    const response = await refundKhaltiPayment({
+      transactionId: attempt.referenceCode,
+      amount: null,
+      mobile: tourist?.phone || '',
+    });
+    attempt.gatewayStatus = 'REFUNDED';
+    attempt.rawResponse = {
+      payment: remote,
+      refund: response,
+      refundAmount: paidAmount,
+    };
+    await attempt.save();
+    updated = await Booking.findByIdAndUpdate(
+      booking._id,
+      {
+        $set: {
+          refundStatus: 'processed',
+          paymentStatus: 'refunded',
+          refundedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+  } catch (error) {
+    console.error('Late payment refund failed:', error.message);
+  }
+
+  try {
+    await Notification.notify(booking.tourist, {
+      title: 'Payment received after booking expired',
+      message: `${booking.title} was cancelled because the 30-minute payment time expired. ${
+        updated.refundStatus === 'processed'
+          ? `NPR ${paidAmount.toLocaleString()} was refunded through Khalti.`
+          : `A refund of NPR ${paidAmount.toLocaleString()} is pending.`
+      }`,
+      type: 'refund',
+      link: '/tourist/bookings',
+    });
+  } catch {
+    // The payment and refund state are already stored.
+  }
+
+  return { booking: updated, attempt, alreadyPaid: false, expired: true };
+}
+
+async function notifyPaymentReceived(booking, paidAmount) {
+  try {
+    await Notification.notify(booking.tourist, {
+      title: 'Payment received',
+      message: `NPR ${paidAmount.toLocaleString()} paid for ${booking.title}`,
+      type: 'booking',
+      link: '/tourist/bookings',
+    });
+    if (booking.provider) {
+      await Notification.notify(booking.provider, {
+        title: 'Booking paid',
+        message: `${booking.title} is paid via Khalti`,
+        type: 'booking',
+        link: bookingProviderLink(booking),
+      });
+    }
+  } catch {
+    // Notification failures must not roll back a verified payment.
   }
 }
 
@@ -101,6 +236,80 @@ async function markBookingPaid(booking, attempt, remote) {
   }
 
   const paidAmount = fromPaisa(remote.total_amount);
+
+  if (booking.paymentDeadline) {
+    const current = await Booking.findById(booking._id);
+    if (!current) throw new Error('Booking not found');
+    if (
+      current.paymentExpiredAt &&
+      ['paid', 'refunded'].includes(current.paymentStatus)
+    ) {
+      return { booking: current, attempt, alreadyPaid: true, expired: true };
+    }
+    if (current.paymentStatus === 'paid') {
+      return { booking: current, attempt, alreadyPaid: true };
+    }
+
+    attempt.status = 'paid';
+    attempt.gatewayStatus = remote.status;
+    attempt.referenceCode = remote.transaction_id || '';
+    attempt.rawResponse = remote;
+    attempt.completedAt = new Date();
+    await attempt.save();
+
+    if (current.paymentExpiredAt) {
+      return refundLatePayment(current, attempt, remote);
+    }
+
+    let invoiceNumber = current.invoiceNumber;
+    if (!invoiceNumber) {
+      try {
+        invoiceNumber = await generateInvoiceNumber();
+      } catch {
+        // Never block a verified payment on invoice numbering.
+      }
+    }
+
+    // A payment verified before cancellation is retained. Once the booking has
+    // expired, the atomic condition fails and the late payment is refunded.
+    const paidBooking = await Booking.findOneAndUpdate(
+      {
+        _id: current._id,
+        paymentExpiredAt: null,
+        paymentStatus: { $nin: ['paid', 'refunded'] },
+      },
+      {
+        $set: {
+          paymentStatus: 'paid',
+          paymentMethod: 'khalti',
+          paidAmount,
+          paidAt: new Date(),
+          paymentAttempt: attempt._id,
+          invoiceNumber: invoiceNumber || '',
+        },
+      },
+      { new: true }
+    );
+
+    if (!paidBooking) {
+      const latest = await Booking.findById(current._id);
+      if (latest?.paymentStatus === 'paid' || latest?.paymentStatus === 'refunded') {
+        return {
+          booking: latest,
+          attempt,
+          alreadyPaid: true,
+          expired: Boolean(latest.paymentExpiredAt),
+        };
+      }
+      if (latest?.paymentExpiredAt) {
+        return refundLatePayment(latest, attempt, remote);
+      }
+      throw new Error('Booking not found');
+    }
+
+    await notifyPaymentReceived(paidBooking, paidAmount);
+    return { booking: paidBooking, attempt, alreadyPaid: false };
+  }
   attempt.status = 'paid';
   attempt.gatewayStatus = remote.status;
   attempt.referenceCode = remote.transaction_id || '';
@@ -122,29 +331,7 @@ async function markBookingPaid(booking, attempt, remote) {
   }
   await booking.save();
 
-  try {
-    await Notification.notify(booking.tourist, {
-      title: 'Payment received',
-      message: `NPR ${paidAmount.toLocaleString()} paid for ${booking.title}`,
-      type: 'booking',
-      link: '/tourist/bookings',
-    });
-    if (booking.provider) {
-      await Notification.notify(booking.provider, {
-        title: 'Booking paid',
-        message: `${booking.title} is paid via Khalti`,
-        type: 'booking',
-        link:
-          booking.type === 'hotel'
-            ? '/hotel/bookings'
-            : booking.type === 'guide'
-              ? '/guide/bookings'
-              : '/provider/bookings',
-      });
-    }
-  } catch {
-    // Notification failures must not roll back a verified payment.
-  }
+  await notifyPaymentReceived(booking, paidAmount);
 
   return { booking, attempt, alreadyPaid: false };
 }
@@ -194,11 +381,63 @@ export async function initiateKhaltiPaymentForBooking(booking, tourist) {
   attempt.rawResponse = session;
   await attempt.save();
 
+  if (booking.paymentDeadline) {
+    const updated = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        paymentExpiredAt: null,
+        paymentDeadline: { $gt: new Date() },
+        status: { $in: ['pending', 'requested', 'accepted', 'confirmed'] },
+        paymentStatus: { $nin: ['paid', 'refunded'] },
+      },
+      { $set: { paymentStatus: 'initiated', paymentAttempt: attempt._id } },
+      { new: true }
+    );
+    if (!updated) {
+      await expireBookingIfOverdue(booking._id);
+      const current = await Booking.findById(booking._id);
+      const error = new Error(
+        current?.paymentExpiredAt
+          ? PAYMENT_EXPIRED_MESSAGE
+          : 'This booking is not eligible for payment'
+      );
+      error.status = 409;
+      throw error;
+    }
+    return {
+      attempt,
+      paymentUrl: attempt.paymentUrl,
+      pidx: attempt.pidx,
+      booking: updated,
+    };
+  }
+
   booking.paymentStatus = 'initiated';
   booking.paymentAttempt = attempt._id;
   await booking.save();
 
   return { attempt, paymentUrl: attempt.paymentUrl, pidx: attempt.pidx, booking };
+}
+
+export async function reconcileBookingBeforeExpiry(booking, attempts) {
+  const results = await Promise.allSettled(
+    attempts.map(async (attempt) => ({
+      attempt,
+      remote: await withTimeout(lookupKhaltiPayment(attempt.pidx)),
+    }))
+  );
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    const { attempt, remote } = result.value;
+    if (
+      isKhaltiPaidStatus(remote?.status) &&
+      amountsMatch(attempt.amount, fromPaisa(remote.total_amount))
+    ) {
+      const current = await Booking.findById(booking._id);
+      if (current) await markBookingPaid(current, attempt, remote);
+      return;
+    }
+  }
 }
 
 export async function initiateKhaltiPaymentForOfferFee(offer, hotelOwner) {
@@ -283,6 +522,19 @@ export async function initiateKhaltiPaymentForOfferFee(offer, hotelOwner) {
 }
 
 async function evaluateKhaltiAttempt(attempt, booking, rawContext = null) {
+  if (
+    booking?.paymentExpiredAt &&
+    ['paid', 'refunded'].includes(booking.paymentStatus) &&
+    String(booking.paymentAttempt || '') === String(attempt._id)
+  ) {
+    return {
+      ok: false,
+      reason: 'payment_expired',
+      booking,
+      attempt,
+      expired: true,
+    };
+  }
   let remote;
   try {
     remote = await lookupKhaltiPayment(attempt.pidx);
@@ -307,10 +559,23 @@ async function evaluateKhaltiAttempt(attempt, booking, rawContext = null) {
       return { ok: false, reason: 'amount_mismatch', booking, attempt, remote };
     }
     const settled = await markBookingPaid(booking, attempt, remote);
+    if (settled.expired) {
+      return { ok: false, ...settled, remote, reason: 'payment_expired' };
+    }
     return { ok: true, ...settled, remote };
   }
 
   if (isKhaltiPendingStatus(status)) {
+    if (booking?.paymentExpiredAt) {
+      return {
+        ok: false,
+        reason: 'payment_expired',
+        booking,
+        attempt,
+        remote,
+        expired: true,
+      };
+    }
     attempt.status = 'pending';
     attempt.gatewayStatus = status;
     attempt.rawResponse = { rawContext, remote };
@@ -459,6 +724,19 @@ export async function settleKhaltiReturn(query = {}) {
 
   const booking = await Booking.findById(attempt.booking);
   if (!booking) return { ok: false, reason: 'booking_not_found', attempt };
+  if (
+    booking.paymentExpiredAt &&
+    ['paid', 'refunded'].includes(booking.paymentStatus)
+  ) {
+    return {
+      ok: false,
+      reason: 'payment_expired',
+      expired: true,
+      booking,
+      attempt,
+      purpose: 'booking',
+    };
+  }
   if (booking.paymentStatus === 'paid') {
     return { ok: true, alreadyPaid: true, booking, attempt, purpose: 'booking' };
   }
@@ -492,6 +770,19 @@ export async function reconcileAttempt(attemptId, actorId = null) {
   if (!booking) return { error: { status: 404, message: 'Booking not found' } };
   if (actorId && String(booking.tourist) !== String(actorId)) {
     return { error: { status: 403, message: 'Not your booking' } };
+  }
+  if (
+    booking.paymentExpiredAt &&
+    ['paid', 'refunded'].includes(booking.paymentStatus)
+  ) {
+    return {
+      booking,
+      attempt,
+      paid: false,
+      expired: true,
+      reason: 'payment_expired',
+      purpose: 'booking',
+    };
   }
   if (booking.paymentStatus === 'paid') {
     return { booking, attempt, alreadyPaid: true, purpose: 'booking' };

@@ -10,10 +10,12 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import PaymentDeadline from '../../components/bookings/PaymentDeadline'
 import { bookingDisplayName, bookingTypeLabel } from '../../utils/bookingDisplayName'
 import {
   hasInvoice,
   invoiceLabel,
+  isPaymentDeadlinePassed,
   paymentLabel,
   paymentTone,
   refundNote,
@@ -53,6 +55,7 @@ function canPay(b) {
   const pay = String(b.paymentStatus || 'unpaid').toLowerCase()
   const status = String(b.status || '').toLowerCase()
   if (['paid', 'refunded'].includes(pay)) return false
+  if (isPaymentDeadlinePassed(b)) return false
   return !['cancelled', 'rejected', 'completed'].includes(status)
 }
 
@@ -65,8 +68,8 @@ export default function TouristPaymentsPage() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (silent = false) => {
+    if (silent !== true) setLoading(true)
     const params = new URLSearchParams()
     if (filter !== 'all') params.set('status', filter)
     const qs = params.toString()
@@ -81,6 +84,12 @@ export default function TouristPaymentsPage() {
 
   useEffect(() => {
     load()
+  }, [load])
+
+  useEffect(() => {
+    const refresh = () => load(true)
+    window.addEventListener('gd:bookings-updated', refresh)
+    return () => window.removeEventListener('gd:bookings-updated', refresh)
   }, [load])
 
   const refreshAttempt = async (booking) => {
@@ -190,6 +199,7 @@ export default function TouristPaymentsPage() {
                     <p>
                       {bookingTypeLabel(booking.type)} · {booking.status} · {invoiceLabel(booking)}
                     </p>
+                    <PaymentDeadline booking={booking} />
                     {refundNote(booking) ? (
                       <p className="gd-paymgmt-meta">{refundNote(booking)}</p>
                     ) : null}

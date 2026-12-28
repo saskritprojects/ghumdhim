@@ -125,6 +125,9 @@ const bookingSchema = new mongoose.Schema(
     rescheduleRequest: { type: rescheduleSchema, default: () => ({}) },
     notes: { type: String, default: '' },
     confirmedAt: { type: Date, default: null },
+    paymentDeadline: { type: Date, default: null, index: true },
+    paymentExpiredAt: { type: Date, default: null },
+    cancellationReason: { type: String, default: '' },
     destinationLabel: { type: String, default: '' },
     title: { type: String, default: '' },
     reminderSentAt: { type: Date, default: null },
@@ -134,5 +137,39 @@ const bookingSchema = new mongoose.Schema(
 
 bookingSchema.index({ tourist: 1, createdAt: -1 });
 bookingSchema.index({ provider: 1, status: 1 });
+
+export const PAYMENT_WINDOW_MS = 30 * 60 * 1000;
+
+bookingSchema.pre('save', async function () {
+  if (this.isNew) {
+    if (Number(this.totalAmount) > 0 && !this.paymentDeadline) {
+      this.paymentDeadline = new Date(Date.now() + PAYMENT_WINDOW_MS);
+    }
+    return;
+  }
+  if (!this.paymentDeadline) return;
+
+  const current = await this.constructor
+    .findById(this._id)
+    .select('status paymentExpiredAt paymentStatus')
+    .lean();
+  if (!current) return;
+
+  if (current.paymentExpiredAt) {
+    if (this.isModified('status') && this.status !== 'cancelled') {
+      const error = new Error(
+        'This booking was cancelled because payment was not received within 30 minutes.'
+      );
+      error.status = 409;
+      throw error;
+    }
+    if (
+      this.isModified('paymentStatus') &&
+      !['paid', 'refunded'].includes(this.paymentStatus)
+    ) {
+      this.unmarkModified('paymentStatus');
+    }
+  }
+});
 
 export default mongoose.model('Booking', bookingSchema);

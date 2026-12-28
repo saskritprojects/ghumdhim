@@ -6,6 +6,7 @@ import { useSocket } from '../../hooks/useSocket'
 import { apiFetch, downloadAuthenticatedFile } from '../../utils/api'
 import { StatusBadge } from '../../components/dashboard/DashPrimitives'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import PaymentDeadline from '../bookings/PaymentDeadline'
 import {
   hasInvoice,
   paymentChipLabel,
@@ -316,6 +317,7 @@ export function ProviderBookingsView({
                     {' · '}
                     NPR {Number(b.totalAmount || 0).toLocaleString()}
                   </p>
+                  <PaymentDeadline booking={b} provider />
                   {b.meetingPoint ? (
                     <p className="meta">Meet: {b.meetingPoint}</p>
                   ) : null}
