@@ -12,6 +12,7 @@ import {
   Wallet,
   BarChart2,
   Megaphone,
+  Flag,
 } from 'lucide-react'
 import useSidebarCounts, { badgeFor } from '../../hooks/useSidebarCounts'
 
@@ -50,6 +51,7 @@ export default function TouristLayout() {
       badge: badgeFor(counts, 'announcements'),
     },
     { to: '/tourist/ai', label: 'AI Assistant', icon: Sparkles },
+    { to: '/tourist/reports', label: 'My Reports', icon: Flag },
     {
       to: '/tourist/support',
       label: 'Support',

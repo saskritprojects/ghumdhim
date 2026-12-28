@@ -344,13 +344,13 @@ export default function ProviderActivitiesPage() {
 
   return (
     <div className="gd-pact">
-      <header className="gd-pact-head">
+      <header className="gd-guide-bookings-mast">
         <div>
-          <span>Inventory</span>
+          <span className="gd-guide-bookings-kicker">Inventory</span>
           <h1>Activities</h1>
           <p>Create listings, edit details, and set daily capacity</p>
         </div>
-        <div className="gd-pact-head-actions">
+        <div className="gd-guide-bookings-mast-actions">
           <div className="gd-pact-head-meta">
             <strong>{items.length}</strong>
             <em>listing{items.length === 1 ? '' : 's'}</em>

@@ -21,8 +21,10 @@ import GuideDetailRail, {
   GuideSimilarCard,
 } from '../components/guides/GuideDetailRail'
 import GuideBookingModal from '../components/bookings/GuideBookingModal'
+import ReportListingButton from '../components/reports/ReportListingButton'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import AvatarImage from '../components/ui/AvatarImage'
+import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
@@ -436,6 +438,13 @@ export default function GuideDetailPage() {
                 <Share2 className="h-4 w-4" />
                 <span className="gd-gdet-tool-share-label">Share</span>
               </button>
+              <ReportListingButton
+                type="guide"
+                targetId={guide._id}
+                targetName={guide.name}
+                className="gd-gdet-tool"
+                iconClassName="h-4 w-4"
+              />
             </div>
           </div>
 
@@ -603,73 +612,57 @@ export default function GuideDetailPage() {
               ) : null}
 
               <Section id="reviews" title="Reviews">
-                {reviewsLoading ? (
-                  <p className="gd-gdet-muted">Loading reviews…</p>
-                ) : reviews.length === 0 ? (
-                  <p className="gd-gdet-muted">
-                    No reviews yet. Be the first to share your experience.
-                  </p>
-                ) : (
-                  <ul className="gd-gdet-reviews">
-                    {reviews.slice(0, 8).map((review) => (
-                      <li key={review._id || review.id} className="gd-gdet-review">
-                        <div className="gd-gdet-review-top">
-                          <p className="gd-gdet-review-name">
-                            {review.userName ||
-                              review.user?.name ||
-                              review.authorName ||
-                              'Traveler'}
-                          </p>
-                          <span className="gd-gdet-review-score">
-                            <Star className="gd-gdet-star h-3.5 w-3.5" />
-                            {Number(review.rating || 0).toFixed(1)}
-                          </span>
-                        </div>
-                        {review.comment || review.text ? (
-                          <p className="gd-gdet-review-text">
-                            {review.comment || review.text}
-                          </p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <div className="gd-trev-section">
+                  <div className="gd-trev-head">
+                    <p className="gd-trev-count">
+                      {reviews.length
+                        ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
+                        : 'No reviews yet — be the first.'}
+                    </p>
+                    {reviews.length ? (
+                      <span className="gd-trev-avg">
+                        <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#e69500]" />
+                        {ratingAvg.toFixed(1)}
+                      </span>
+                    ) : null}
+                  </div>
 
-                {isAuthenticated && user?.role === 'tourist' ? (
-                  <form onSubmit={submitReview} className="gd-gdet-review-form">
-                    <p className="gd-gdet-review-form-title">Write a review</p>
-                    <div className="gd-gdet-review-form-row">
-                      <label className="gd-gdet-review-label">
-                        Rating
-                        <select
-                          value={reviewRating}
-                          onChange={(e) => setReviewRating(e.target.value)}
-                          className="gd-gdet-review-select"
-                        >
-                          {[5, 4, 3, 2, 1].map((n) => (
-                            <option key={n} value={n}>
-                              {n}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={reviewComment}
-                      onChange={(e) => setReviewComment(e.target.value)}
+                  {reviewsLoading ? (
+                    <p className="gd-trev-loading">Loading reviews…</p>
+                  ) : reviews.length === 0 ? (
+                    <p className="gd-trev-empty">
+                      No reviews yet. Be the first to share your experience.
+                    </p>
+                  ) : (
+                    <ul className="gd-trev-list">
+                      {reviews.slice(0, 8).map((review) => (
+                        <ReviewCard
+                          key={review._id || review.id}
+                          review={review}
+                          linkToProfile={isAuthenticated}
+                        />
+                      ))}
+                    </ul>
+                  )}
+
+                  {isAuthenticated && user?.role === 'tourist' ? (
+                    <ReviewForm
+                      rating={reviewRating}
+                      onRatingChange={setReviewRating}
+                      comment={reviewComment}
+                      onCommentChange={setReviewComment}
+                      onSubmit={submitReview}
+                      submitting={submittingReview}
                       placeholder="How was your trip with this guide?"
-                      className="gd-gdet-review-texta"
                     />
-                    <Button
-                      type="submit"
-                      className="gd-gdet-review-submit"
-                      disabled={submittingReview}
-                    >
-                      {submittingReview ? 'Submitting…' : 'Submit review'}
-                    </Button>
-                  </form>
-                ) : null}
+                  ) : (
+                    <p className="gd-trev-note">
+                      {isAuthenticated
+                        ? 'Only tourist accounts can leave guide reviews.'
+                        : 'Log in as a tourist to leave a review.'}
+                    </p>
+                  )}
+                </div>
               </Section>
 
               <FrequentlyVisitingAi

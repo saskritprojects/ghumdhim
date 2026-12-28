@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarDays } from 'lucide-react'
+import { ArrowRight, CalendarDays, Clock } from 'lucide-react'
 import './modernDashboard.css'
 
 export const DASH_PALETTE = [
@@ -50,10 +51,14 @@ function buildYTicks(values) {
   return { max, ticks }
 }
 
-function todayRangeLabel() {
-  const now = new Date()
+function formatDateAndTime(now) {
   const month = now.toLocaleString('en-US', { month: 'short' })
-  return `${month} ${now.getDate()}, ${now.getFullYear()}`
+  const date = `${month} ${now.getDate()}, ${now.getFullYear()}`
+  const time = now.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  return { date, time }
 }
 
 export function ModernDashHeader({
@@ -64,6 +69,15 @@ export function ModernDashHeader({
   cta,
   secondaryAction,
 }) {
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 15_000)
+    return () => clearInterval(id)
+  }, [])
+
+  const { date, time } = formatDateAndTime(now)
+
   return (
     <header className="gd-mdash-header">
       <div className="gd-mdash-header-left">
@@ -83,7 +97,10 @@ export function ModernDashHeader({
       <div className="gd-mdash-header-actions">
         <span className="gd-mdash-pill-date">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-          {todayRangeLabel()}
+          <span>{date}</span>
+          <span className="gd-mdash-pill-sep" aria-hidden="true" />
+          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="gd-mdash-pill-time">{time}</span>
         </span>
         {secondaryAction || null}
         {cta || null}
@@ -187,13 +204,6 @@ export function ModernAreaChart({
         role="img"
         aria-label="Trend area chart"
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-            <stop offset="100%" stopColor={color} stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-
         {ticks.map((val, i) => {
           const y = pad.top + innerH - (val / max) * innerH
           return (
@@ -217,7 +227,7 @@ export function ModernAreaChart({
           )
         })}
 
-        {areaPath ? <path d={areaPath} fill={`url(#${gradientId})`} /> : null}
+        {areaPath ? <path d={areaPath} fill={color} fillOpacity="0.14" /> : null}
         <path
           d={linePath}
           fill="none"

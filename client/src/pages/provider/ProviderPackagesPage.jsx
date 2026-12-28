@@ -262,13 +262,13 @@ export default function ProviderPackagesPage() {
 
   return (
     <div className="gd-ppkg">
-      <header className="gd-ppkg-head">
+      <header className="gd-guide-bookings-mast">
         <div>
-          <span>Inventory</span>
+          <span className="gd-guide-bookings-kicker">Inventory</span>
           <h1>Packages</h1>
           <p>Build multi-day trip packages travellers can book</p>
         </div>
-        <div className="gd-ppkg-head-actions">
+        <div className="gd-guide-bookings-mast-actions">
           <div className="gd-ppkg-head-meta">
             <strong>{items.length}</strong>
             <em>package{items.length === 1 ? '' : 's'}</em>

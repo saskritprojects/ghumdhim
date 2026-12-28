@@ -7,19 +7,26 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import AvatarImage from '../ui/AvatarImage'
+import StayDateCalendar, {
+  blockedStayKeys,
+  inclusiveDayKeys,
+  rangeHitsBlockedInclusive,
+  stayDayFromKey,
+  toStayDayKey,
+} from './StayDateCalendar'
 
 function defaultDates() {
   const start = new Date()
   start.setDate(start.getDate() + 7)
   const end = new Date(start)
   end.setDate(end.getDate() + 2)
-  const fmt = (d) => d.toISOString().slice(0, 10)
-  return { startDate: fmt(start), endDate: fmt(end) }
+  return { startDate: toStayDayKey(start), endDate: toStayDayKey(end) }
 }
 
 function daysBetween(start, end) {
-  const a = new Date(start)
-  const b = new Date(end)
+  const a = stayDayFromKey(toStayDayKey(start))
+  const b = stayDayFromKey(toStayDayKey(end))
+  if (!a || !b) return 0
   const ms = b.getTime() - a.getTime()
   if (!Number.isFinite(ms) || ms <= 0) return 0
   return Math.round(ms / (1000 * 60 * 60 * 24))
@@ -38,6 +45,12 @@ export default function GuideBookingModal({ open, onClose, guide }) {
     notes: '',
   })
   const [loading, setLoading] = useState(false)
+  const [datePicker, setDatePicker] = useState('')
+  const [availability, setAvailability] = useState({
+    unavailableDates: [],
+    bookedDates: [],
+    blockedDates: [],
+  })
 
   useEffect(() => {
     if (!open) return undefined
@@ -46,6 +59,16 @@ export default function GuideBookingModal({ open, onClose, guide }) {
       startDate: next.startDate,
       endDate: next.endDate,
       notes: '',
+    })
+    setDatePicker('')
+    setAvailability({
+      unavailableDates: guide?.unavailableDates || [],
+      bookedDates: guide?.bookedDates || [],
+      blockedDates:
+        guide?.blockedDates || [
+          ...(guide?.unavailableDates || []),
+          ...(guide?.bookedDates || []),
+        ],
     })
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.()
@@ -57,7 +80,77 @@ export default function GuideBookingModal({ open, onClose, guide }) {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
     }
-  }, [open, guide?._id, onClose])
+  }, [
+    open,
+    guide?._id,
+    guide?.unavailableDates,
+    guide?.bookedDates,
+    guide?.blockedDates,
+    onClose,
+  ])
+
+  useEffect(() => {
+    const key = guide?.id || guide?.slug || guide?._id
+    if (!open || !key) return undefined
+    let cancelled = false
+    apiFetch(`/api/guides/${encodeURIComponent(key)}/availability`).then(
+      ({ ok, data }) => {
+        if (cancelled || !ok || !data) return
+        setAvailability({
+          unavailableDates: data.unavailableDates || [],
+          bookedDates: data.bookedDates || [],
+          blockedDates:
+            data.blockedDates || [
+              ...(data.unavailableDates || []),
+              ...(data.bookedDates || []),
+            ],
+        })
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [open, guide?.id, guide?.slug, guide?._id])
+
+  const unavailableSet = useMemo(
+    () => blockedStayKeys(availability.unavailableDates),
+    [availability.unavailableDates]
+  )
+  const bookedSet = useMemo(
+    () => blockedStayKeys(availability.bookedDates),
+    [availability.bookedDates]
+  )
+  const blockedDates = useMemo(
+    () =>
+      blockedStayKeys([
+        ...availability.blockedDates,
+        ...availability.unavailableDates,
+        ...availability.bookedDates,
+      ]),
+    [
+      availability.blockedDates,
+      availability.unavailableDates,
+      availability.bookedDates,
+    ]
+  )
+
+  const selectedKeys = useMemo(
+    () => inclusiveDayKeys(form.startDate, form.endDate),
+    [form.startDate, form.endDate]
+  )
+  const hitsUnavailable = selectedKeys.some((k) => unavailableSet.has(k))
+  const hitsBooked = selectedKeys.some((k) => bookedSet.has(k))
+  const rangeBlocked =
+    hitsUnavailable ||
+    hitsBooked ||
+    rangeHitsBlockedInclusive(form.startDate, form.endDate, blockedDates)
+
+  const blockedWarning =
+    hitsUnavailable && hitsBooked
+      ? 'This guide is unavailable or already booked on the selected dates'
+      : hitsBooked
+        ? 'This guide is already booked on the selected dates'
+        : 'This guide is unavailable on the selected dates'
 
   const dailyRate = Number(guide?.dailyRate || 0)
   const days = daysBetween(form.startDate, form.endDate)
@@ -82,6 +175,10 @@ export default function GuideBookingModal({ open, onClose, guide }) {
     }
     if (days <= 0) {
       toast.error('End date must be after start date')
+      return
+    }
+    if (rangeBlocked || blockedDates.has(toStayDayKey(form.startDate))) {
+      toast.error(blockedWarning)
       return
     }
 
@@ -120,16 +217,38 @@ export default function GuideBookingModal({ open, onClose, guide }) {
 
   const shiftEnd = (delta) => {
     setForm((p) => {
-      const start = new Date(p.startDate)
-      const end = new Date(p.endDate)
+      const start = stayDayFromKey(p.startDate)
+      const end = stayDayFromKey(p.endDate)
+      if (!start || !end) return p
       end.setDate(end.getDate() + delta)
       if (end <= start) {
         end.setTime(start.getTime())
         end.setDate(end.getDate() + 1)
       }
-      return { ...p, endDate: end.toISOString().slice(0, 10) }
+      const nextEnd = toStayDayKey(end)
+      if (
+        delta > 0 &&
+        rangeHitsBlockedInclusive(p.startDate, nextEnd, blockedDates)
+      ) {
+        return p
+      }
+      return { ...p, endDate: nextEnd }
     })
   }
+
+  const canShiftEndUp = (() => {
+    const end = stayDayFromKey(form.endDate)
+    if (!end || !form.startDate) return true
+    end.setDate(end.getDate() + 1)
+    return !rangeHitsBlockedInclusive(
+      form.startDate,
+      toStayDayKey(end),
+      blockedDates
+    )
+  })()
+
+  const legendLabel =
+    bookedSet.size > 0 ? 'Blocked / booked date' : 'Blocked date'
 
   return (
     <div
@@ -217,32 +336,91 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                       <CalendarDays className="h-3 w-3 text-brand" />
                       Start
                     </span>
-                    <input
-                      type="date"
-                      required
-                      value={form.startDate}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, startDate: e.target.value }))
+                    <button
+                      type="button"
+                      className={`${fieldClass} text-left`}
+                      onClick={() =>
+                        setDatePicker((cur) => (cur === 'start' ? '' : 'start'))
                       }
-                      className={fieldClass}
-                    />
+                    >
+                      {form.startDate || 'Select start date'}
+                    </button>
                   </label>
                   <label className="flex flex-col gap-1">
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted">
                       <CalendarDays className="h-3 w-3 text-brand" />
                       End
                     </span>
-                    <input
-                      type="date"
-                      required
-                      value={form.endDate}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, endDate: e.target.value }))
+                    <button
+                      type="button"
+                      className={`${fieldClass} text-left`}
+                      onClick={() =>
+                        setDatePicker((cur) => (cur === 'end' ? '' : 'end'))
                       }
-                      className={fieldClass}
-                    />
+                    >
+                      {form.endDate || 'Select end date'}
+                    </button>
                   </label>
                 </div>
+
+                {datePicker === 'start' ? (
+                  <StayDateCalendar
+                    value={form.startDate}
+                    minDate={new Date()}
+                    blockedDates={blockedDates}
+                    disableBlocked
+                    legendLabel={legendLabel}
+                    onChange={(next) => {
+                      setForm((p) => {
+                        const endDate =
+                          p.endDate && p.endDate > next
+                            ? p.endDate
+                            : (() => {
+                                const d = stayDayFromKey(next)
+                                if (!d) return next
+                                d.setDate(d.getDate() + 1)
+                                return toStayDayKey(d)
+                              })()
+                        return { ...p, startDate: next, endDate }
+                      })
+                      setDatePicker('end')
+                    }}
+                  />
+                ) : null}
+
+                {datePicker === 'end' ? (
+                  <StayDateCalendar
+                    value={form.endDate}
+                    minDate={
+                      form.startDate
+                        ? (() => {
+                            const d = stayDayFromKey(form.startDate)
+                            if (!d) return new Date()
+                            d.setDate(d.getDate() + 1)
+                            return d
+                          })()
+                        : new Date()
+                    }
+                    blockedDates={blockedDates}
+                    disableBlocked
+                    legendLabel={legendLabel}
+                    isDateDisabled={(key) =>
+                      rangeHitsBlockedInclusive(
+                        form.startDate,
+                        key,
+                        blockedDates
+                      )
+                    }
+                    onChange={(next) => {
+                      setForm((p) => ({ ...p, endDate: next }))
+                      setDatePicker('')
+                    }}
+                  />
+                ) : null}
+
+                {rangeBlocked ? (
+                  <p className="gd-staycal-warn">{blockedWarning}</p>
+                ) : null}
 
                 <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-2.5 py-1.5">
                   <div>
@@ -264,8 +442,9 @@ export default function GuideBookingModal({ open, onClose, guide }) {
                     <button
                       type="button"
                       aria-label="More days"
+                      disabled={!canShiftEndUp}
                       onClick={() => shiftEnd(1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-panel text-ink transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -316,7 +495,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
               type="submit"
               form="guide-booking-form"
               className="h-9 w-full text-[13px]"
-              disabled={loading}
+              disabled={loading || rangeBlocked || days <= 0}
             >
               {loading ? 'Sending…' : 'Send booking request'}
             </Button>

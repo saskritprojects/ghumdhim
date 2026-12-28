@@ -46,6 +46,7 @@ import SupportPage from './pages/tourist/SupportPage'
 import SupportTicketPage from './pages/SupportTicketPage'
 import CalendarPage from './pages/tourist/CalendarPage'
 import CustomPackagePage from './pages/tourist/CustomPackagePage'
+import TouristReportsPage from './pages/tourist/TouristReportsPage'
 
 import HotelLayout from './pages/hotel/HotelLayout'
 import HotelDashboard from './pages/hotel/HotelDashboard'
@@ -66,6 +67,7 @@ import GuideAnalyticsPage from './pages/guide/GuideAnalyticsPage'
 
 import ProviderLayout from './pages/provider/ProviderLayout'
 import ProviderDashboard from './pages/provider/ProviderDashboard'
+import ProviderAnalyticsPage from './pages/provider/ProviderAnalyticsPage'
 import ProviderActivitiesPage from './pages/provider/ProviderActivitiesPage'
 import ProviderPackagesPage from './pages/provider/ProviderPackagesPage'
 import ProviderBookingsPage from './pages/provider/ProviderBookingsPage'
@@ -287,6 +289,7 @@ export default function App() {
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="chat" element={<TouristChatPage />} />
         <Route path="ai" element={<AiAssistantPage />} />
+        <Route path="reports" element={<TouristReportsPage />} />
         <Route path="support" element={<SupportPage />} />
         <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="calendar" element={<CalendarPage />} />
@@ -353,6 +356,7 @@ export default function App() {
         }
       >
         <Route index element={<ProviderDashboard />} />
+        <Route path="analytics" element={<ProviderAnalyticsPage />} />
         <Route path="activities" element={<ProviderActivitiesPage />} />
         <Route path="packages" element={<ProviderPackagesPage />} />
         <Route path="bookings" element={<ProviderBookingsPage />} />

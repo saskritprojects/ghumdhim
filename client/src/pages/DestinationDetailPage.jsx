@@ -24,7 +24,7 @@ import { useUserLocation } from '../context/LocationContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import FrequentlyVisitingAi from '../components/recommendations/FrequentlyVisitingAi'
-import AvatarImage from '../components/ui/AvatarImage'
+import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import { resolveMediaUrl } from '../utils/mediaUrl'
 
 function Section({ id, title, action, children }) {
@@ -708,104 +708,52 @@ export default function DestinationDetailPage() {
                   ) : null}
 
                   <Section id="reviews" title="Reviews">
-                    <div className="gd-dest-reviews">
-                      <div className="gd-dest-reviews-head">
-                        <p>
+                    <div className="gd-trev-section">
+                      <div className="gd-trev-head">
+                        <p className="gd-trev-count">
                           {reviews.length
                             ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
                             : 'No reviews yet — be the first.'}
                         </p>
                         {reviews.length ? (
-                          <span className="gd-dest-reviews-avg">
-                            <Star className="h-4 w-4 fill-[#f5a623] text-[#f5a623]" />
+                          <span className="gd-trev-avg">
+                            <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#e69500]" />
                             {ratingAvg.toFixed(1)}
                           </span>
                         ) : null}
                       </div>
 
                       {reviewsLoading ? (
-                        <p className="gd-dest-reviews-empty">Loading reviews…</p>
+                        <p className="gd-trev-loading">Loading reviews…</p>
                       ) : reviews.length > 0 ? (
-                        <ul className="gd-dest-reviews-list">
-                          {reviews.map((r) => {
-                            const reviewer =
-                              r.tourist?.name || r.user?.name || 'Traveler'
-                            return (
-                              <li key={r._id || r.id} className="gd-dest-review">
-                                <div className="gd-dest-review-top">
-                                  <div className="gd-dest-review-who">
-                                    <AvatarImage
-                                      src={r.tourist?.avatar}
-                                      name={reviewer}
-                                      className="gd-dest-review-avatar"
-                                    />
-                                    <div>
-                                      <p className="gd-dest-review-name">
-                                        {reviewer}
-                                      </p>
-                                      {r.createdAt ? (
-                                        <p className="gd-dest-review-date">
-                                          {new Date(
-                                            r.createdAt
-                                          ).toLocaleDateString()}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                  <span className="gd-dest-review-score">
-                                    <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
-                                    {Number(r.rating || 0).toFixed(1)}
-                                  </span>
-                                </div>
-                                {r.comment ? (
-                                  <p className="gd-dest-review-comment">
-                                    {r.comment}
-                                  </p>
-                                ) : null}
-                              </li>
-                            )
-                          })}
+                        <ul className="gd-trev-list">
+                          {reviews.map((r) => (
+                            <ReviewCard
+                              key={r._id || r.id}
+                              review={r}
+                              linkToProfile={isAuthenticated}
+                            />
+                          ))}
                         </ul>
                       ) : (
-                        <p className="gd-dest-reviews-empty">
+                        <p className="gd-trev-empty">
                           Be the first traveler to review {place.name}.
                         </p>
                       )}
 
                       {isAuthenticated && user?.role === 'tourist' ? (
-                        <form
+                        <ReviewForm
+                          rating={reviewRating}
+                          onRatingChange={setReviewRating}
+                          comment={reviewComment}
+                          onCommentChange={setReviewComment}
                           onSubmit={submitDestinationReview}
-                          className="gd-dest-review-form"
-                        >
-                          <h3>Write a review</h3>
-                          <label>
-                            <span>Rating</span>
-                            <select
-                              value={reviewRating}
-                              onChange={(e) => setReviewRating(e.target.value)}
-                            >
-                              {[5, 4, 3, 2, 1].map((n) => (
-                                <option key={n} value={n}>
-                                  {n} star{n === 1 ? '' : 's'}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            <span>Comment</span>
-                            <textarea
-                              rows={4}
-                              value={reviewComment}
-                              onChange={(e) => setReviewComment(e.target.value)}
-                              placeholder={`How was ${place.name}?`}
-                            />
-                          </label>
-                          <Button type="submit" disabled={submittingReview}>
-                            {submittingReview ? 'Submitting…' : 'Submit review'}
-                          </Button>
-                        </form>
+                          submitting={submittingReview}
+                          placeholder={`How was ${place.name}?`}
+                          rows={4}
+                        />
                       ) : (
-                        <p className="gd-dest-reviews-note">
+                        <p className="gd-trev-note">
                           {isAuthenticated
                             ? 'Only tourist accounts can leave destination reviews.'
                             : 'Log in as a tourist to leave a review.'}

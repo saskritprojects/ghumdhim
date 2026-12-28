@@ -1,6 +1,7 @@
 import DashboardLayout from '../../components/dashboard/DashboardLayout'
 import {
   LayoutDashboard,
+  BarChart3,
   Mountain,
   Package,
   BookOpen,
@@ -18,6 +19,7 @@ export default function ProviderLayout() {
 
   const navLinks = [
     { to: '/provider', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/provider/analytics', label: 'Analytics', icon: BarChart3 },
     { to: '/provider/activities', label: 'Activities', icon: Mountain },
     { to: '/provider/packages', label: 'Packages', icon: Package },
     {

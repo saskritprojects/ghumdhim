@@ -162,9 +162,9 @@ export default function HotelProfilePage() {
 
   return (
     <div className="gd-htl-profile">
-      <header className="gd-htl-profile-mast">
+      <header className="gd-guide-bookings-mast">
         <div>
-          <span>Hotel profile</span>
+          <span className="gd-guide-bookings-kicker">Hotel profile</span>
           <h1>{form.name || 'Your hotel'}</h1>
           <p>
             Listing details, photos, amenities, and the cancellation policy

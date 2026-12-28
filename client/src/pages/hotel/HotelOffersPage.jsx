@@ -251,13 +251,14 @@ export default function HotelOffersPage() {
 
   return (
     <div className="gd-ofr">
-      <header className="gd-ofr-bar">
-        <div className="gd-ofr-bar-title">
-          <p>Discount console</p>
+      <header className="gd-guide-bookings-mast">
+        <div>
+          <span className="gd-guide-bookings-kicker">Discount console</span>
           <h1>Room offers</h1>
+          <p>Submit room discount requests and track admin approvals.</p>
         </div>
 
-        <div className="gd-ofr-bar-side">
+        <div className="gd-guide-bookings-mast-actions">
           <div className="gd-ofr-stats">
             <div>
               <strong>{counts.live}</strong>
@@ -272,7 +273,11 @@ export default function HotelOffersPage() {
               <span>Needs you</span>
             </div>
           </div>
-          <button type="button" className="gd-ofr-refresh" onClick={load}>
+          <button
+            type="button"
+            className="gd-ofr-refresh"
+            onClick={() => load()}
+          >
             <RefreshCw className="h-4 w-4" />
             Refresh
           </button>

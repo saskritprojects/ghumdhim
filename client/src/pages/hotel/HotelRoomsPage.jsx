@@ -267,12 +267,13 @@ export default function HotelRoomsPage() {
 
   return (
     <div className="gd-hrooms">
-      <header className="gd-hrooms-head">
+      <header className="gd-guide-bookings-mast">
         <div>
+          <span className="gd-guide-bookings-kicker">Property stock</span>
           <h1>Room inventory</h1>
           <p>Filter by type and manage room stock</p>
         </div>
-        <div className="gd-hrooms-head-actions">
+        <div className="gd-guide-bookings-mast-actions">
           <span className="gd-hrooms-count">
             {rooms.length}{' '}
             {rooms.length === 1 ? 'room type' : 'room types'}

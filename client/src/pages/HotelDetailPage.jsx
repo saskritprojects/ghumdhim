@@ -26,6 +26,8 @@ import HotelDetailRail, {
 } from '../components/hotels/HotelDetailRail'
 import BookingRequestModal from '../components/bookings/BookingRequestModal'
 import RoomPhotoViewer from '../components/hotels/RoomPhotoViewer'
+import ReportListingButton from '../components/reports/ReportListingButton'
+import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -538,6 +540,13 @@ export default function HotelDetailPage() {
                           Share
                         </span>
                       </button>
+                      <ReportListingButton
+                        type="hotel"
+                        targetId={hotel._id}
+                        targetName={hotel.name}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur transition hover:bg-red-600/80"
+                        iconClassName="h-4 w-4"
+                      />
                     </div>
                   </div>
 
@@ -882,87 +891,62 @@ export default function HotelDetailPage() {
                   ) : null}
 
                   <Section id="reviews" title="Reviews">
-                    <p className="mb-5 text-[14px] text-muted">
-                      {reviews.length
-                        ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
-                        : 'No reviews yet — be the first.'}
-                    </p>
-                    {reviewsLoading ? (
-                      <p className="text-[14px] text-muted">Loading reviews…</p>
-                    ) : reviews.length > 0 ? (
-                      <ul className="space-y-4">
-                        {reviews.map((r) => (
-                          <li
-                            key={r._id || `${r.user}-${r.createdAt}`}
-                            className="rounded-2xl border border-line bg-panel p-4"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-[14px] font-semibold text-ink">
-                                {r.user?.name || r.userName || 'Traveler'}
-                              </p>
-                              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink">
-                                <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
-                                {Number(r.rating || 0).toFixed(1)}
-                              </span>
-                            </div>
-                            {r.comment ? (
-                              <p className="mt-2 text-[14px] leading-relaxed text-muted">
-                                {r.comment}
-                              </p>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-
-                    {isAuthenticated && user?.role === 'tourist' ? (
-                      <form
-                        onSubmit={submitReview}
-                        className="mt-6 rounded-2xl border border-line bg-panel p-4"
-                      >
-                        <p className="text-[14px] font-semibold text-ink">
-                          Write a review
+                    <div className="gd-trev-section">
+                      <div className="gd-trev-head">
+                        <p className="gd-trev-count">
+                          {reviews.length
+                            ? `${reviews.length} traveler review${reviews.length === 1 ? '' : 's'}`
+                            : 'No reviews yet — be the first.'}
                         </p>
-                        <label className="mt-3 block">
-                          <span className="gd-label text-ink">Rating</span>
-                          <select
-                            value={reviewRating}
-                            onChange={(e) => setReviewRating(e.target.value)}
-                            className="mt-1.5 h-10 w-full rounded-xl border border-line bg-panel px-3 text-[14px] text-ink outline-none focus:border-brand"
-                          >
-                            {[5, 4, 3, 2, 1].map((n) => (
-                              <option key={n} value={String(n)}>
-                                {n} star{n === 1 ? '' : 's'}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="mt-3 block">
-                          <span className="gd-label text-ink">Comment</span>
-                          <textarea
-                            value={reviewComment}
-                            onChange={(e) => setReviewComment(e.target.value)}
-                            rows={3}
-                            required
-                            className="mt-1.5 w-full rounded-xl border border-line bg-panel px-3 py-2 text-[14px] text-ink outline-none focus:border-brand"
-                            placeholder="How was your stay?"
-                          />
-                        </label>
-                        <Button
-                          type="submit"
-                          className="mt-4"
-                          disabled={submittingReview}
-                        >
-                          {submittingReview ? 'Submitting…' : 'Submit review'}
-                        </Button>
-                      </form>
-                    ) : (
-                      <p className="mt-5 text-[13px] text-muted">
-                        {isAuthenticated
-                          ? 'Only tourist accounts can leave hotel reviews.'
-                          : 'Log in as a tourist to leave a review.'}
-                      </p>
-                    )}
+                        {reviews.length ? (
+                          <span className="gd-trev-avg">
+                            <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#e69500]" />
+                            {(
+                              reviews.reduce(
+                                (sum, item) => sum + (Number(item.rating) || 0),
+                                0
+                              ) / reviews.length
+                            ).toFixed(1)}
+                          </span>
+                        ) : null}
+                      </div>
+                      {reviewsLoading ? (
+                        <p className="gd-trev-loading">Loading reviews…</p>
+                      ) : reviews.length > 0 ? (
+                        <ul className="gd-trev-list">
+                          {reviews.map((r) => (
+                            <ReviewCard
+                              key={r._id || `${r.tourist?._id || r.user || ''}-${r.createdAt}`}
+                              review={r}
+                              linkToProfile={isAuthenticated}
+                            />
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="gd-trev-empty">
+                          Be the first traveler to review {hotel.name}.
+                        </p>
+                      )}
+
+                      {isAuthenticated && user?.role === 'tourist' ? (
+                        <ReviewForm
+                          rating={reviewRating}
+                          onRatingChange={setReviewRating}
+                          comment={reviewComment}
+                          onCommentChange={setReviewComment}
+                          onSubmit={submitReview}
+                          submitting={submittingReview}
+                          placeholder="How was your stay?"
+                          required
+                        />
+                      ) : (
+                        <p className="gd-trev-note">
+                          {isAuthenticated
+                            ? 'Only tourist accounts can leave hotel reviews.'
+                            : 'Log in as a tourist to leave a review.'}
+                        </p>
+                      )}
+                    </div>
                   </Section>
 
                   <FrequentlyVisitingAi

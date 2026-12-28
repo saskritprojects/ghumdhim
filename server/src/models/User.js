@@ -106,6 +106,7 @@ const userSchema = new mongoose.Schema(
     adminQueueSeen: {
       verifications: { type: Date, default: null },
       listings: { type: Date, default: null },
+      bookings: { type: Date, default: null },
       reports: { type: Date, default: null },
       support: { type: Date, default: null },
       contacts: { type: Date, default: null },

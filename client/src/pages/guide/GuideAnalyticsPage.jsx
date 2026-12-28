@@ -15,6 +15,10 @@ import {
   DashboardDonutChart,
   fmtMoney,
 } from '../../components/dashboard/DashCharts'
+import {
+  ModernAreaChart,
+  fmtNpr,
+} from '../../components/dashboard/ModernDashboard'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -274,8 +278,13 @@ export default function GuideAnalyticsPage() {
               </div>
               <span className="gd-gan-pill">Last 6 months</span>
             </div>
-            <div className="gd-gan-panel-body">
-              <DashboardBarChart data={revenueBars} barColor="#5b8dee" />
+            <div className="gd-gan-panel-body gd-gan-panel-body--wide">
+              <ModernAreaChart
+                data={revenueBars}
+                color="#3b82f6"
+                formatValue={fmtNpr}
+                emptyText="No completed trip earnings recorded yet."
+              />
             </div>
           </article>
         </div>

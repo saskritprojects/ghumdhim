@@ -176,11 +176,14 @@ export default function WishlistPage() {
 
   return (
     <div className="gd-twish">
-      <PageHeader
-        title="Wishlist"
-        subtitle="Saved destinations, stays, guides, activities and packages"
-        action={
-          items.length > 0 ? (
+      <header className="gd-guide-bookings-mast">
+        <div>
+          <span className="gd-guide-bookings-kicker">Saved collection</span>
+          <h1>Wishlist</h1>
+          <p>Saved destinations, stays, guides, activities and packages</p>
+        </div>
+        <div className="gd-guide-bookings-mast-actions">
+          {items.length > 0 ? (
             <Button
               type="button"
               size="sm"
@@ -195,9 +198,9 @@ export default function WishlistPage() {
             <Button to={browse.to} size="sm">
               {browse.label}
             </Button>
-          )
-        }
-      />
+          )}
+        </div>
+      </header>
 
       <div className="gd-twish-toolbar">
         <div className="gd-twish-filters">

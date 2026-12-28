@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import ReviewAuthor from '../../components/reviews/ReviewAuthor'
 import {
   AdmShell,
   AdmMast,
@@ -64,7 +65,14 @@ export default function AdminReviewsPage() {
       {
         key: 'tourist',
         label: 'Reviewer',
-        render: (r) => r.tourist?.name || 'Traveller',
+        render: (r) => (
+          <ReviewAuthor
+            review={r}
+            linkToProfile
+            showDate={false}
+            size="sm"
+          />
+        ),
       },
       {
         key: 'targetType',
@@ -153,10 +161,13 @@ export default function AdminReviewsPage() {
                 <span>{selected.targetType}</span>
               </div>
               <span className="gd-adm-dsum-value">{selected.rating}★</span>
-              <span className="gd-adm-dsum-note">
-                By {selected.tourist?.name || 'Traveller'} ·{' '}
-                {formatWhen(selected.createdAt)}
-              </span>
+              <div className="mt-2">
+                <ReviewAuthor
+                  review={selected}
+                  linkToProfile
+                  size="sm"
+                />
+              </div>
             </div>
             <div className="gd-adm-panel">
               <h2>Comment</h2>

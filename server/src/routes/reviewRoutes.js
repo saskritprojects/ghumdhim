@@ -57,7 +57,7 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
         booking: bookingId || null,
       },
       { upsert: true, new: true }
-    );
+    ).populate('tourist', 'name avatar');
 
     // Update aggregate ratings lightly
     const stats = await Review.aggregate([

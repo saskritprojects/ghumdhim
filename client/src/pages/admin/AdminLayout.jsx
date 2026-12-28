@@ -39,7 +39,12 @@ const BASE_LINKS = [
     icon: BadgePercent,
     badgeKey: 'hotelOffers',
   },
-  { to: '/admin/bookings', label: 'Bookings', icon: BookOpen },
+  {
+    to: '/admin/bookings',
+    label: 'Bookings',
+    icon: BookOpen,
+    badgeKey: 'bookings',
+  },
   { to: '/admin/payments', label: 'Payments', icon: Wallet },
   { to: '/admin/home-content', label: 'Home content', icon: Home },
   { to: '/admin/destinations', label: 'Destinations', icon: MapPin },

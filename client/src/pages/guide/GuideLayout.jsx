@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   BookOpen,
   CalendarDays,
-  UserRound,
   ShieldCheck,
   FileText,
   MessageSquare,
@@ -19,6 +18,7 @@ export default function GuideLayout() {
 
   const navLinks = [
     { to: '/guide', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/guide/analytics', label: 'Analytics', icon: BarChart3 },
     {
       to: '/guide/bookings',
       label: 'Bookings',
@@ -26,7 +26,6 @@ export default function GuideLayout() {
       badge: badgeFor(counts, 'bookings'),
     },
     { to: '/guide/availability', label: 'Availability', icon: CalendarDays },
-    { to: '/profile', label: 'My profile', icon: UserRound },
     {
       to: '/guide/kyc',
       label: 'KYC Verify',
@@ -40,7 +39,6 @@ export default function GuideLayout() {
       icon: MessageSquare,
       badge: badgeFor(counts, 'chat'),
     },
-    { to: '/guide/analytics', label: 'Analytics', icon: BarChart3 },
     {
       to: '/guide/announcements',
       label: 'Announcements',

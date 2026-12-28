@@ -38,6 +38,7 @@ import { syncProviderListings } from '../services/providerVerification.js';
 import { hasSubmittedKyc, isKycComplete, KYC_SUBMITTED_MATCH } from '../utils/kyc.js';
 import { countAdminQueues, QUEUE_KEYS } from '../services/adminQueues.js';
 import { emitSidebar } from '../utils/realtime.js';
+import { emitToAdmins } from '../utils/adminNotify.js';
 import { findOwnHotel } from '../utils/ownerHotel.js';
 import { deleteUserAccount } from '../services/deleteUserAccount.js';
 import { geocodePlace, searchPlaces } from '../services/weatherService.js';
@@ -900,6 +901,7 @@ async function applyVerification(req, res, status) {
         bodyHtml: `<p>Hi ${escapeHtml(user.name)},</p><p>Your account has been suspended.</p><p><strong>Reason:</strong> ${escapeHtml(suspensionReason)}</p><p>You can still sign in to view this notice and contact support.</p>`,
       });
     }
+    await emitToAdmins('sidebar:update', { type: 'verifications' }).catch(() => {});
     res.json({
       message: `Provider marked ${status}`,
       user: await serializeAdminUser(user),
@@ -1619,6 +1621,7 @@ router.patch('/reports/:id', async (req, res) => {
     report.reviewedBy = req.user._id;
     report.reviewedAt = new Date();
     await report.save();
+    await emitToAdmins('sidebar:update', { type: 'reports' }).catch(() => {});
     res.json({ report });
   } catch {
     res.status(500).json({ message: 'Update failed' });
@@ -1752,6 +1755,7 @@ router.patch('/support/:id', async (req, res) => {
     const populated = await SupportTicket.findById(ticket._id)
       .populate('user', 'name email role avatar')
       .lean();
+    await emitToAdmins('sidebar:update', { type: 'support' }).catch(() => {});
     res.json({
       message: justClosed
         ? 'Ticket closed'
@@ -1780,6 +1784,7 @@ router.post('/support/:id/close', async (req, res) => {
     }
     await ticket.save();
     if (!wasClosed) await notifyTicketClosed(ticket);
+    await emitToAdmins('sidebar:update', { type: 'support' }).catch(() => {});
     res.json({ message: 'Ticket closed', ticket });
   } catch {
     res.status(500).json({ message: 'Could not close ticket' });
@@ -1848,6 +1853,7 @@ router.patch('/contacts/:id', async (req, res) => {
       contact.status = 'read';
     }
     await contact.save();
+    await emitToAdmins('sidebar:update', { type: 'contacts' }).catch(() => {});
     res.json({ message: 'Contact updated', contact });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Update failed' });

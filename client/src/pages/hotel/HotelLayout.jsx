@@ -19,6 +19,7 @@ export default function HotelLayout() {
 
   const navLinks = [
     { to: '/hotel', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/hotel/analytics', label: 'Analytics', icon: BarChart3 },
     {
       to: '/hotel/bookings',
       label: 'Bookings',
@@ -45,7 +46,6 @@ export default function HotelLayout() {
       icon: MessageSquare,
       badge: badgeFor(counts, 'chat'),
     },
-    { to: '/hotel/analytics', label: 'Analytics', icon: BarChart3 },
     {
       to: '/hotel/announcements',
       label: 'Announcements',

@@ -60,7 +60,9 @@ export function isGuideAvailable(guide, startDate, endDate, existingBookings = [
   }
   const overlapping = existingBookings.filter((b) => {
     if (['rejected', 'cancelled'].includes(b.status)) return false;
-    return overlapsRange(b.startDate, b.endDate || b.startDate, start, end);
+    const bStart = startOfDay(b.startDate);
+    const bEnd = endOfDay(b.endDate || b.startDate);
+    return bStart <= end && start <= bEnd;
   });
   if (overlapping.length) {
     return { ok: false, reason: 'Guide already booked for those dates' };

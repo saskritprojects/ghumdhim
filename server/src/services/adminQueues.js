@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import Booking from '../models/Booking.js';
 import Hotel from '../models/Hotel.js';
 import Guide from '../models/Guide.js';
 import Activity from '../models/Activity.js';
@@ -12,6 +13,7 @@ import { KYC_SUBMITTED_MATCH } from '../utils/kyc.js';
 export const QUEUE_KEYS = [
   'verifications',
   'listings',
+  'bookings',
   'reports',
   'support',
   'contacts',
@@ -34,10 +36,11 @@ function pendingListingFilter(seenAt) {
   return filter;
 }
 
+/** Real-time unseen live counts for admin queues (cleared when admin opens the page). */
 export async function countAdminQueues(admin) {
   const seen = admin?.adminQueueSeen || {};
   const verificationSeen = unseenSince(seen.verifications);
-  const listingSeen = unseenSince(seen.listings);
+  const bookingSeen = unseenSince(seen.bookings);
   const reportSeen = unseenSince(seen.reports);
   const supportSeen = unseenSince(seen.support);
   const contactSeen = unseenSince(seen.contacts);
@@ -57,6 +60,9 @@ export async function countAdminQueues(admin) {
     });
   }
 
+  const bookingFilter = { status: 'pending' };
+  if (bookingSeen) bookingFilter.createdAt = bookingSeen;
+
   const supportFilter = { status: { $in: ['open', 'in_progress'] } };
   if (supportSeen) supportFilter.lastActivityAt = supportSeen;
 
@@ -69,7 +75,7 @@ export async function countAdminQueues(admin) {
   const offerFilter = { status: 'pending_admin_review' };
   if (offerSeen) offerFilter.createdAt = offerSeen;
 
-  const listingFilter = pendingListingFilter(listingSeen);
+  const listingFilter = pendingListingFilter(seen.listings);
 
   const [
     verifications,
@@ -77,6 +83,7 @@ export async function countAdminQueues(admin) {
     guides,
     activities,
     packages,
+    bookings,
     support,
     reports,
     contacts,
@@ -87,6 +94,7 @@ export async function countAdminQueues(admin) {
     Guide.countDocuments(listingFilter),
     Activity.countDocuments(listingFilter),
     Package.countDocuments(listingFilter),
+    Booking.countDocuments(bookingFilter),
     SupportTicket.countDocuments(supportFilter),
     Report.countDocuments(reportFilter),
     Contact.countDocuments(contactFilter),
@@ -96,6 +104,7 @@ export async function countAdminQueues(admin) {
   return {
     verifications,
     listings: hotels + guides + activities + packages,
+    bookings,
     support,
     reports,
     contacts,

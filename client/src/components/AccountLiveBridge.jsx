@@ -21,11 +21,18 @@ export default function AccountLiveBridge() {
   useEffect(() => {
     if (!token) return undefined
 
-    const socket = io(API_BASE_URL || '/', {
+    const socket = io(API_BASE_URL || undefined, {
       path: '/socket.io',
       auth: { token },
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
     })
+
+    const onConnect = () => {
+      bumpLive({ type: 'connect' })
+    }
 
     const onStatus = async (payload) => {
       await refreshUser?.()
@@ -65,6 +72,7 @@ export default function AccountLiveBridge() {
       if (payload?.title) toast.info(payload.title)
     }
 
+    socket.on('connect', onConnect)
     socket.on('account:status', onStatus)
     socket.on('notification:new', onNotice)
     socket.on('sidebar:update', onSidebar)

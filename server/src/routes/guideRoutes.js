@@ -3,6 +3,8 @@ import Guide, { SPECIALIZATIONS } from '../models/Guide.js';
 import { publicListingFilter } from '../utils/listingFilter.js';
 import Booking from '../models/Booking.js';
 import { isGuideAvailable } from '../services/booking/availability.js';
+import { startOfDay } from '../services/booking/dates.js';
+import { expireUnpaidBookings } from '../services/booking/paymentExpiry.js';
 import { scoreGuides } from '../services/planning/scoreGuides.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
 import { applyLiveReviewStats } from '../services/reviewStats.js';
@@ -50,7 +52,45 @@ function mapGuide(guide) {
   };
 }
 
-function mapGuideDetail(guide) {
+function toUtcDayKey(value) {
+  if (!value) return '';
+  const raw = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
+function expandGuideBlockedDates(guide, bookings = []) {
+  const unavailableSet = new Set();
+  for (const d of guide?.unavailableDates || []) {
+    const key = toUtcDayKey(d);
+    if (key) unavailableSet.add(key);
+  }
+
+  const bookedSet = new Set();
+  for (const b of bookings || []) {
+    if (['rejected', 'cancelled'].includes(b?.status)) continue;
+    const start = startOfDay(b.startDate);
+    const end = startOfDay(b.endDate || b.startDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+    const cursor = new Date(start);
+    let guard = 0;
+    while (cursor <= end && guard < 366) {
+      bookedSet.add(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      guard += 1;
+    }
+  }
+
+  const unavailableDates = [...unavailableSet].sort();
+  const bookedDates = [...bookedSet].sort();
+  const blockedDates = [...new Set([...unavailableDates, ...bookedDates])].sort();
+  return { unavailableDates, bookedDates, blockedDates };
+}
+
+function mapGuideDetail(guide, blockedInfo = null) {
+  const availability = blockedInfo || expandGuideBlockedDates(guide, []);
   return {
     ...mapGuide(guide),
     gallery: [listingImage(guide)].filter(Boolean),
@@ -61,6 +101,9 @@ function mapGuideDetail(guide) {
         ? guide.owner._id?.toString?.() || guide.owner._id || null
         : guide.owner || null,
     cancellationPolicy: publicCancellationPolicy(guide.cancellationPolicy),
+    unavailableDates: availability.unavailableDates,
+    bookedDates: availability.bookedDates,
+    blockedDates: availability.blockedDates,
     specialties: [
       guide.specialization,
       ...(guide.languages || []).slice(0, 2).map((l) => `${l} speaking`),
@@ -342,8 +385,35 @@ router.get('/recommend', async (req, res) => {
   }
 });
 
+router.get('/:idOrSlug/availability', async (req, res) => {
+  try {
+    await expireUnpaidBookings().catch(() => {});
+    const idOrSlug = String(req.params.idOrSlug || '').trim();
+    const isObjectId = /^[a-f\d]{24}$/i.test(idOrSlug);
+    const guide = await Guide.findOne(
+      publicListingFilter(isObjectId ? { _id: idOrSlug } : { slug: idOrSlug })
+    )
+      .select('_id unavailableDates')
+      .lean();
+    if (!guide) {
+      return res.status(404).json({ message: 'Guide not found' });
+    }
+    const bookings = await Booking.find({
+      type: 'guide',
+      guide: guide._id,
+      status: { $nin: ['rejected', 'cancelled'] },
+    })
+      .select('startDate endDate status')
+      .lean();
+    res.json(expandGuideBlockedDates(guide, bookings));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.get('/:slug', async (req, res) => {
   try {
+    await expireUnpaidBookings().catch(() => {});
     const guide = await Guide.findOne(
       publicListingFilter({ slug: req.params.slug })
     )
@@ -352,7 +422,15 @@ router.get('/:slug', async (req, res) => {
     if (!guide) {
       return res.status(404).json({ message: 'Guide not found' });
     }
-    res.json(mapGuideDetail(await applyLiveReviewStats(guide, 'guide')));
+    const bookings = await Booking.find({
+      type: 'guide',
+      guide: guide._id,
+      status: { $nin: ['rejected', 'cancelled'] },
+    })
+      .select('startDate endDate status')
+      .lean();
+    const blockedInfo = expandGuideBlockedDates(guide, bookings);
+    res.json(mapGuideDetail(await applyLiveReviewStats(guide, 'guide'), blockedInfo));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

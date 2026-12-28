@@ -21,6 +21,8 @@ import {
   isPaymentOverdue,
 } from './booking/paymentExpiry.js';
 import { generateInvoiceNumber } from '../utils/invoice.js';
+import { sendBookingEmail } from '../utils/mailer.js';
+import { escapeHtml } from '../utils/ticketHelpers.js';
 import {
   activateOfferAfterFeePayment,
   markOfferPaymentFailed,
@@ -227,6 +229,45 @@ async function notifyPaymentReceived(booking, paidAmount) {
     }
   } catch {
     // Notification failures must not roll back a verified payment.
+  }
+
+  try {
+    const baseUrl = getClientUrl();
+    const safeTitle = escapeHtml(booking.title || 'Your booking');
+    const invoiceLine = booking.invoiceNumber
+      ? `<p>Invoice number: <strong>${escapeHtml(booking.invoiceNumber)}</strong></p>`
+      : '';
+    const [tourist, provider] = await Promise.all([
+      User.findById(booking.tourist).select('name email').lean(),
+      booking.provider
+        ? User.findById(booking.provider).select('name email').lean()
+        : Promise.resolve(null),
+    ]);
+    if (tourist?.email) {
+      await sendBookingEmail({
+        to: tourist.email,
+        name: tourist.name,
+        subject: `Payment received — ${booking.title || 'GhumDhim'}`,
+        headline: 'Payment received',
+        detailsHtml: `<p>Your payment of <strong>NPR ${Number(paidAmount || 0).toLocaleString()}</strong> via Khalti for <strong>${safeTitle}</strong> has been received.</p>
+          ${invoiceLine}
+          <p>Booking status: <strong>${escapeHtml(String(booking.status || 'pending').replace(/_/g, ' '))}</strong></p>
+          <p style="margin-top:16px;"><a href="${escapeHtml(`${baseUrl}/tourist/bookings`)}" style="display:inline-block;background:#4c7733;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;">View in My Bookings</a></p>`,
+      });
+    }
+    if (provider?.email) {
+      await sendBookingEmail({
+        to: provider.email,
+        name: provider.name,
+        subject: `Booking paid — ${booking.title || 'GhumDhim'}`,
+        headline: 'Booking payment received',
+        detailsHtml: `<p><strong>${safeTitle}</strong> has been paid via Khalti (<strong>NPR ${Number(paidAmount || 0).toLocaleString()}</strong>).</p>
+          ${invoiceLine}
+          <p style="margin-top:16px;"><a href="${escapeHtml(`${baseUrl}${bookingProviderLink(booking)}`)}" style="display:inline-block;background:#4c7733;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;">View Booking</a></p>`,
+      });
+    }
+  } catch (err) {
+    console.warn('Payment confirmation email skipped:', err.message);
   }
 }
 

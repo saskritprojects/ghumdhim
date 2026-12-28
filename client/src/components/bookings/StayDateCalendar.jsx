@@ -62,6 +62,25 @@ export function rangeHitsBlocked(checkIn, checkOut, blocked) {
   return stayNights(checkIn, checkOut).some((key) => blocked.has(key))
 }
 
+export function inclusiveDayKeys(startDate, endDate) {
+  const start = stayDayFromKey(toStayDayKey(startDate))
+  const end = stayDayFromKey(toStayDayKey(endDate || startDate))
+  if (!start || !end || end < start) return []
+  const keys = []
+  const cursor = new Date(start)
+  let guard = 0
+  while (cursor <= end && guard < 366) {
+    keys.push(toStayDayKey(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+    guard += 1
+  }
+  return keys
+}
+
+export function rangeHitsBlockedInclusive(startDate, endDate, blocked) {
+  return inclusiveDayKeys(startDate, endDate).some((key) => blocked.has(key))
+}
+
 function startOfLocalDay(date) {
   const d = new Date(date)
   d.setHours(0, 0, 0, 0)
@@ -75,6 +94,7 @@ export default function StayDateCalendar({
   blockedDates,
   disableBlocked = true,
   isDateDisabled,
+  legendLabel = 'Blocked date',
 }) {
   const blocked = blockedDates instanceof Set ? blockedDates : blockedStayKeys(blockedDates)
   const min = startOfLocalDay(minDate || new Date())
@@ -164,7 +184,7 @@ export default function StayDateCalendar({
 
       <p className="gd-staycal-legend">
         <i />
-        Blocked date
+        {legendLabel}
       </p>
     </div>
   )

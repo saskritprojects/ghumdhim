@@ -90,6 +90,26 @@
   color: var(--gd-provider-chat-muted);
 }
 
+.gd-provider-chat-mast--bookings {
+  padding: 18px 20px;
+  background: #123834;
+  color: #e8f3f0;
+  border-bottom: 0;
+}
+
+.gd-provider-chat-mast--bookings .gd-provider-chat-mast-title {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: #e8f3f0;
+}
+
+.gd-provider-chat-mast--bookings .gd-provider-chat-mast-sub {
+  margin-top: 3px;
+  font-size: 13px;
+  color: #7dbeb8;
+}
+
 .gd-provider-chat-shell {
   flex: 1;
   min-height: 0;

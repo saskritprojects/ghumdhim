@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiFetch } from '../utils/api'
@@ -37,6 +37,7 @@ const USER_SEEN = [
 const ADMIN_SEEN = [
   { prefix: '/admin/verifications', key: 'verifications' },
   { prefix: '/admin/listings', key: 'listings' },
+  { prefix: '/admin/bookings', key: 'bookings' },
   { prefix: '/admin/hotel-offers', key: 'hotelOffers' },
   { prefix: '/admin/reports', key: 'reports' },
   { prefix: '/admin/support', key: 'support' },
@@ -57,10 +58,13 @@ export default function useSidebarCounts() {
   const { token, user } = useAuth()
   const { pathname } = useLocation()
   const [counts, setCounts] = useState(EMPTY)
+  const seqRef = useRef(0)
 
   const load = useCallback(async () => {
     if (!token) return
+    const reqId = ++seqRef.current
     const { ok, data } = await apiFetch('/api/notifications/sidebar', { token })
+    if (reqId !== seqRef.current) return
     if (ok && data?.counts) {
       setCounts((prev) => ({ ...prev, ...data.counts }))
     }
@@ -73,7 +77,7 @@ export default function useSidebarCounts() {
     window.addEventListener('gd:notifications-updated', refresh)
     window.addEventListener('gd:bookings-updated', refresh)
     window.addEventListener('gd:offers-updated', refresh)
-    const id = setInterval(load, 20000)
+    const id = setInterval(load, 10000)
     return () => {
       window.removeEventListener('gd:sidebar-updated', refresh)
       window.removeEventListener('gd:notifications-updated', refresh)
@@ -91,12 +95,14 @@ export default function useSidebarCounts() {
         const key = ADMIN_SEEN.find((item) => matchPrefix(pathname, item.prefix))
           ?.key
         if (!key) return
+        const reqId = ++seqRef.current
         setCounts((prev) => ({ ...prev, [key]: 0 }))
         const { ok, data } = await apiFetch('/api/admin/queues/seen', {
           method: 'POST',
           token,
           body: { key },
         })
+        if (reqId !== seqRef.current) return
         if (ok && data?.queues) {
           setCounts((prev) => ({ ...prev, ...data.queues }))
         }
@@ -105,6 +111,7 @@ export default function useSidebarCounts() {
 
       const section = userSectionFromPath(pathname)
       if (!section) return
+      const reqId = ++seqRef.current
       if (section === 'payments') {
         setCounts((prev) => ({ ...prev, payments: 0 }))
       }
@@ -113,6 +120,7 @@ export default function useSidebarCounts() {
         token,
         body: { section },
       })
+      if (reqId !== seqRef.current) return
       if (ok && data?.counts) {
         setCounts((prev) => ({ ...prev, ...data.counts }))
       }

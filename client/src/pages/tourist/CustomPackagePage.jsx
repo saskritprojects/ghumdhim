@@ -246,12 +246,13 @@ export default function CustomPackagePage() {
           </div>
         </div>
       ) : null}
-      <div className="gd-kit-head">
+      <header className="gd-guide-bookings-mast">
         <div>
+          <span className="gd-guide-bookings-kicker">Build your own</span>
           <h1>Custom package kit</h1>
           <p>Assemble a destination, stay, guide, and activities — then save as a draft trip.</p>
         </div>
-      </div>
+      </header>
 
       <div className="gd-kit-steps">
         {STEPS.map((s, i) => (

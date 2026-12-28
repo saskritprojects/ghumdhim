@@ -58,14 +58,26 @@ export default function AnnouncementsPage() {
   return (
     <div className="gd-announce-page">
       <main className="gd-announce-main">
-        <header className="gd-announce-head">
+        <header
+          className={
+            ['guide', 'tourist', 'hotel', 'activity'].includes(user?.role)
+              ? 'gd-guide-bookings-mast'
+              : 'gd-announce-head'
+          }
+        >
           {id ? (
             <Link to={listPath} className="gd-announce-back">
               <ArrowLeft size={16} />
               All announcements
             </Link>
           ) : null}
-          <div className="gd-announce-head-row">
+          <div
+            className={
+              ['guide', 'tourist', 'hotel', 'activity'].includes(user?.role)
+                ? 'gd-announce-head-row w-full'
+                : 'gd-announce-head-row'
+            }
+          >
             <div>
               <p className="gd-announce-kicker">GhumDhim updates</p>
               <h1>{heading}</h1>

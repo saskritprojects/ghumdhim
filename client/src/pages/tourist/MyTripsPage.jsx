@@ -143,16 +143,19 @@ export default function MyTripsPage() {
 
   return (
     <div className="gd-ttrips">
-      <PageHeader
-        title="My Trips"
-        subtitle="Draft, edit, and open your saved itineraries"
-        action={
+      <header className="gd-guide-bookings-mast">
+        <div>
+          <span className="gd-guide-bookings-kicker">Travel ledger</span>
+          <h1>My Trips</h1>
+          <p>Draft, edit, and open your saved itineraries</p>
+        </div>
+        <div className="gd-guide-bookings-mast-actions">
           <Button to="/plan" size="sm">
             <Plus className="h-4 w-4" />
             Plan new trip
           </Button>
-        }
-      />
+        </div>
+      </header>
 
       <div className="gd-ttrips-toolbar">
         <div className="gd-ttrips-filters">

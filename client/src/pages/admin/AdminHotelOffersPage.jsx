@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { AdmShell, AdmMast } from '../../components/admin/AdminPrimitives'
 
 const STATUS_LABELS = {
   pending_admin_review: 'Needs review',
@@ -223,44 +224,46 @@ export default function AdminHotelOffersPage() {
   const isReviewable = selected?.status === 'pending_admin_review'
 
   return (
-    <div className="gd-adx">
-      <header className="gd-adx-head">
-        <div>
-          <h1>Hotel offer exchange</h1>
-          <p>
-            Set the final discount, administration fee and expiry. Offers only
-            reach tourists after the hotel accepts and pays.
-          </p>
-        </div>
-        <div className="gd-adx-tools">
-          <span className="gd-adx-search">
-            <Search className="h-4 w-4" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search hotel, room or owner"
-            />
-          </span>
-          <button type="button" className="gd-adx-refresh" onClick={load}>
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </button>
-        </div>
-      </header>
-
-      <div className="gd-adx-lanes">
-        {LANES.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            className={`gd-adx-lane${lane === l.id ? ' is-on' : ''}`}
-            onClick={() => setLane(l.id)}
-          >
-            {l.label}
-            {l.id !== 'all' ? <b>{counts[l.id] || 0}</b> : null}
-          </button>
-        ))}
-      </div>
+    <AdmShell>
+      <AdmMast
+        title="Hotel offers"
+        subtitle="Set the final discount, administration fee and expiry. Offers only reach tourists after the hotel accepts and pays."
+      />
+      <div className="gd-adm-body">
+        <div className="gd-adx is-embedded">
+          <div className="gd-adx-toolbar">
+            <div className="gd-adx-lanes">
+              {LANES.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  className={`gd-adx-lane${lane === l.id ? ' is-on' : ''}`}
+                  onClick={() => setLane(l.id)}
+                >
+                  {l.label}
+                  {l.id !== 'all' ? <b>{counts[l.id] || 0}</b> : null}
+                </button>
+              ))}
+            </div>
+            <div className="gd-adx-tools">
+              <span className="gd-adx-search">
+                <Search className="h-4 w-4" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search hotel, room or owner"
+                />
+              </span>
+              <button
+                type="button"
+                className="gd-adx-refresh"
+                onClick={() => load()}
+              >
+                <RefreshCw className="h-4 w-4" />
+                Refresh
+              </button>
+            </div>
+          </div>
 
       <div className="gd-adx-work">
         <section className="gd-adx-queue">
@@ -566,6 +569,8 @@ export default function AdminHotelOffersPage() {
         onConfirm={runConfirm}
         onCancel={() => setConfirmAction(null)}
       />
-    </div>
+        </div>
+      </div>
+    </AdmShell>
   )
 }

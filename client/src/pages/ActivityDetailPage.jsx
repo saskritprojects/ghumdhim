@@ -20,6 +20,8 @@ import Navbar from '../components/layout/Navbar'
 import Container from '../components/ui/Container'
 import Button from '../components/ui/Button'
 import ActivityBookingModal from '../components/bookings/ActivityBookingModal'
+import ReportListingButton from '../components/reports/ReportListingButton'
+import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import TripMap from '../components/maps/TripMap'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
@@ -540,6 +542,13 @@ export default function ActivityDetailPage() {
                 >
                   <Share2 className="h-4 w-4" />
                 </button>
+                <ReportListingButton
+                  type="activity"
+                  targetId={activity._id}
+                  targetName={activity.name}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-panel/95 text-muted shadow-sm ring-1 ring-black/5 transition hover:text-red-600"
+                  iconClassName="h-4 w-4"
+                />
               </div>
             </div>
 
@@ -787,89 +796,57 @@ export default function ActivityDetailPage() {
           {/* Reviews (left) + More like this (right) */}
           <div className="mt-6 grid grid-cols-1 gap-6 border-t border-line pt-6 md:grid-cols-2 md:gap-8">
             <section className="min-w-0">
-              <div className="mb-3 flex items-end justify-between gap-3">
-                <h2 className="text-[1.05rem] font-bold tracking-tight text-ink">
-                  Traveler reviews
-                </h2>
-                <p className="text-[12px] font-semibold text-muted">
-                  {reviews.length
-                    ? `${ratingAvg.toFixed(1)} avg`
-                    : 'Be the first'}
-                </p>
-              </div>
-              {reviewsLoading ? (
-                <p className="text-[13px] text-muted">Loading reviews…</p>
-              ) : reviews.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line bg-panel px-3.5 py-3.5 text-[13px] text-muted">
-                  No reviews yet for this activity.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {reviews.slice(0, 4).map((review) => (
-                    <li
-                      key={review._id || review.id}
-                      className="rounded-xl border border-line bg-panel px-3.5 py-3"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[13px] font-semibold text-ink">
-                          {review.userName ||
-                            review.user?.name ||
-                            review.authorName ||
-                            'Traveler'}
-                        </p>
-                        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink">
-                          <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#f5a623]" />
-                          {Number(review.rating || 0).toFixed(1)}
-                        </span>
-                      </div>
-                      {review.comment || review.text ? (
-                        <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted">
-                          {review.comment || review.text}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {isAuthenticated && user?.role === 'tourist' ? (
-                <form
-                  onSubmit={submitReview}
-                  className="mt-3 rounded-xl border border-line bg-panel p-3.5"
-                >
-                  <p className="text-[12px] font-bold text-ink">
-                    Leave a review
+              <div className="gd-trev-section">
+                <div className="gd-trev-head">
+                  <h2 className="text-[1.05rem] font-bold tracking-tight text-ink">
+                    Traveler reviews
+                  </h2>
+                  {reviews.length ? (
+                    <span className="gd-trev-avg">
+                      <Star className="h-3.5 w-3.5 fill-[#f5a623] text-[#e69500]" />
+                      {ratingAvg.toFixed(1)} avg
+                    </span>
+                  ) : (
+                    <p className="gd-trev-count">Be the first</p>
+                  )}
+                </div>
+                {reviewsLoading ? (
+                  <p className="gd-trev-loading">Loading reviews…</p>
+                ) : reviews.length === 0 ? (
+                  <p className="gd-trev-empty">
+                    No reviews yet for this activity.
                   </p>
-                  <label className="mt-2 inline-flex items-center gap-2 text-[11px] font-semibold text-muted">
-                    Rating
-                    <select
-                      value={reviewRating}
-                      onChange={(e) => setReviewRating(e.target.value)}
-                      className="h-8 rounded-lg border border-line bg-panel px-2 text-[12px] text-ink outline-none focus:border-brand"
-                    >
-                      {[5, 4, 3, 2, 1].map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
+                ) : (
+                  <ul className="gd-trev-list">
+                    {reviews.slice(0, 6).map((review) => (
+                      <ReviewCard
+                        key={review._id || review.id}
+                        review={review}
+                        linkToProfile={isAuthenticated}
+                      />
+                    ))}
+                  </ul>
+                )}
+
+                {isAuthenticated && user?.role === 'tourist' ? (
+                  <ReviewForm
+                    title="Leave a review"
+                    rating={reviewRating}
+                    onRatingChange={setReviewRating}
+                    comment={reviewComment}
+                    onCommentChange={setReviewComment}
+                    onSubmit={submitReview}
+                    submitting={submittingReview}
                     placeholder="How was the experience?"
-                    className="mt-2 w-full resize-none rounded-lg border border-line bg-panel px-3 py-2 text-[12px] text-ink outline-none transition placeholder:text-muted focus:border-brand"
                   />
-                  <Button
-                    type="submit"
-                    className="mt-2 h-9 bg-brand text-[13px] hover:bg-brand-dark"
-                    disabled={submittingReview}
-                  >
-                    {submittingReview ? 'Submitting…' : 'Submit review'}
-                  </Button>
-                </form>
-              ) : null}
+                ) : (
+                  <p className="gd-trev-note">
+                    {isAuthenticated
+                      ? 'Only tourist accounts can leave activity reviews.'
+                      : 'Log in as a tourist to leave a review.'}
+                  </p>
+                )}
+              </div>
             </section>
 
             <section className="min-w-0">

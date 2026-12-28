@@ -13241,22 +13241,23 @@ textarea {
 }
 
 .gd-guide-policy-mast {
-  padding: 14px 20px;
-  background: var(--ops-mark);
-  color: #f2f7fb;
+  padding: 18px 20px;
+  background: #123834;
+  color: #e8f3f0;
 }
 
 .gd-guide-policy-mast h1 {
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: 1.55rem;
   font-weight: 600;
+  color: #e8f3f0;
 }
 
 .gd-guide-policy-mast p {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #f2f7fb;
-  opacity: 0.82;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #7dbeb8;
+  opacity: 1;
 }
 
 .gd-guide-policy-loading {
@@ -15945,11 +15946,11 @@ textarea {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
-  border: 1px solid var(--gav-line);
-  border-radius: 14px;
-  background: var(--gd-panel);
-  color: var(--gav-ink);
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 0;
+  background: #123834;
+  color: #e8f3f0;
 }
 
 .gd-gav-eyebrow {
@@ -15957,22 +15958,22 @@ textarea {
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--gav-mark);
+  color: #7dbeb8;
 }
 
 .gd-gav-mast h1 {
   margin-top: 2px;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.55rem;
   font-weight: 600;
-  color: var(--gav-ink);
+  color: #e8f3f0;
 }
 
 .gd-gav-sub {
-  margin-top: 4px;
+  margin-top: 3px;
   max-width: 46ch;
-  font-size: 12px;
-  color: var(--gav-muted);
+  font-size: 13px;
+  color: #7dbeb8;
 }
 
 .gd-gav-counts {
@@ -15983,10 +15984,10 @@ textarea {
 .gd-gav-counts > div {
   min-width: 92px;
   padding: 6px 10px;
-  border: 1px solid var(--gav-line);
+  border: 1px solid rgba(125, 190, 184, 0.35);
   border-radius: 10px;
-  background: var(--gav-mark-soft);
-  color: var(--gav-ink);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8f3f0;
 }
 
 .gd-gav-counts strong {
@@ -15994,6 +15995,7 @@ textarea {
   font-size: 1.1rem;
   font-weight: 800;
   line-height: 1.1;
+  color: #e8f3f0;
 }
 
 .gd-gav-counts span {
@@ -16001,7 +16003,7 @@ textarea {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--gav-muted);
+  color: #7dbeb8;
 }
 
 .gd-gav-body {
@@ -17560,39 +17562,45 @@ textarea {
 /* Tourist payment management */
 .gd-paymgmt {
   --pay-purple: #5e338d;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 4px 4px 40px;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 40px;
 }
 
 .gd-paymgmt-mast {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 16px;
-  margin-bottom: 18px;
+  margin: -8px -4px 18px;
+  padding: 20px 20px 18px;
+  background: #123834;
+  color: #e8f3f0;
 }
 
 .gd-paymgmt-mast span {
-  color: var(--pay-purple);
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.14em;
+  display: block;
+  color: #7dbeb8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 .gd-paymgmt-mast h1 {
-  margin: 4px 0 6px;
+  margin: 6px 0 4px;
   font-family: var(--font-display);
-  font-size: clamp(1.7rem, 3vw, 2.4rem);
-  color: #172033;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  color: #e8f3f0;
 }
 
 .gd-paymgmt-mast p {
   margin: 0;
   max-width: 560px;
-  color: #64748b;
-  font-size: 14px;
+  color: #a8c4bf;
+  font-size: 13px;
 }
 
 .gd-paymgmt-refresh {
@@ -17601,13 +17609,17 @@ textarea {
   gap: 6px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid #dce1e9;
+  border: 1px solid rgba(125, 190, 184, 0.45);
   border-radius: 9px;
-  background: var(--color-panel);
-  color: #334155;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e8f3f0;
   font-size: 12px;
   font-weight: 750;
   cursor: pointer;
+}
+
+.gd-paymgmt-refresh:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .gd-paymgmt-cards {
@@ -19007,6 +19019,30 @@ textarea {
 }
 
 /* Lane rail */
+.gd-adx.is-embedded {
+  min-height: 0;
+  padding-bottom: 0;
+  background: transparent;
+}
+
+.gd-adx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 14px;
+}
+
+.gd-adx.is-embedded .gd-adx-lanes {
+  padding: 0;
+  flex: 1 1 320px;
+}
+
+.gd-adx.is-embedded .gd-adx-work {
+  padding: 0;
+}
+
 .gd-adx-lanes {
   display: flex;
   gap: 8px;
@@ -25804,15 +25840,7 @@ textarea {
   border-color: var(--gd-line);
 }
 
-[data-theme='dark'] .gd-prov-policy {
-  background: var(--gd-bg);
-}
-
-[data-theme='dark'] .gd-prov-policy-edit-window {
-  background: var(--gd-surface);
-}
-
-[data-theme='dark'] .gd-prov-policy-mast h1,
+[data-theme='dark'] .gd-prov-policy,
 [data-theme='dark'] .gd-prov-policy-edit-window-head h3,
 [data-theme='dark'] .gd-prov-policy-edit-preview h3,
 [data-theme='dark'] .gd-prov-policy-edit-preview ul {
@@ -25930,7 +25958,6 @@ textarea {
   color: var(--gd-ink);
 }
 
-[data-theme='dark'] .gd-gav-mast,
 [data-theme='dark'] .gd-gav-cal,
 [data-theme='dark'] .gd-gav-side,
 [data-theme='dark'] .gd-gav-cal-head button,
@@ -25942,7 +25969,6 @@ textarea {
   color: var(--gd-ink);
 }
 
-[data-theme='dark'] .gd-gav-counts > div,
 [data-theme='dark'] .gd-gav-day:hover:not(:disabled),
 [data-theme='dark'] .gd-gav-legend .dot.is-today {
   background: var(--gd-brand-soft);
@@ -28450,8 +28476,57 @@ textarea {
 .gd-han {
   display: grid;
   gap: 16px;
-  padding: 4px 0 24px;
+  margin: -8px -4px 0;
+  padding: 0 0 24px;
   color: var(--gd-ink);
+}
+
+.gd-han > .gd-guide-bookings-mast {
+  margin: 0;
+}
+
+.gd-hrooms > .gd-guide-bookings-mast,
+.gd-ofr > .gd-guide-bookings-mast,
+.gd-htl-profile > .gd-guide-bookings-mast,
+.gd-pact > .gd-guide-bookings-mast,
+.gd-ppkg > .gd-guide-bookings-mast,
+.gd-prov-policy > .gd-guide-bookings-mast,
+.gd-gan > .gd-guide-bookings-mast {
+  margin: 0;
+}
+
+.gd-pact > .gd-guide-bookings-mast .gd-pact-head-meta strong,
+.gd-ppkg > .gd-guide-bookings-mast .gd-ppkg-head-meta strong {
+  color: #e8f3f0;
+}
+
+.gd-pact > .gd-guide-bookings-mast .gd-pact-head-meta em,
+.gd-ppkg > .gd-guide-bookings-mast .gd-ppkg-head-meta em {
+  color: #a8c4bf;
+}
+
+.gd-hrooms > .gd-guide-bookings-mast .gd-hrooms-count {
+  color: #e8f3f0;
+}
+
+.gd-ofr > .gd-guide-bookings-mast .gd-ofr-stats strong {
+  color: #e8f3f0;
+}
+
+.gd-ofr > .gd-guide-bookings-mast .gd-ofr-stats span {
+  color: #a8c4bf;
+}
+
+.gd-ofr > .gd-guide-bookings-mast .gd-ofr-refresh {
+  background: #0d2b28;
+  border-color: rgba(232, 243, 240, 0.28);
+  color: #e8f3f0;
+}
+
+.gd-ofr > .gd-guide-bookings-mast .gd-ofr-refresh:hover {
+  background: #17443f;
+  border-color: #7dbeb8;
+  color: #fff;
 }
 
 .gd-han-empty {
@@ -28711,7 +28786,8 @@ textarea {
 .gd-gan {
   display: grid;
   gap: 16px;
-  padding: 4px 0 24px;
+  margin: -8px -4px 0;
+  padding: 0 0 24px;
   color: var(--gd-ink);
 }
 
@@ -28728,9 +28804,10 @@ textarea {
   justify-content: space-between;
   gap: 14px;
   padding: 18px 20px;
-  border: 1px solid var(--gd-line);
-  border-radius: 14px;
-  background: var(--gd-panel);
+  border: 0;
+  border-radius: 0;
+  background: #123834;
+  color: #e8f3f0;
 }
 
 .gd-gan-kicker {
@@ -28739,22 +28816,96 @@ textarea {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--gd-brand);
+  color: #7dbeb8;
 }
 
 .gd-gan-head h1 {
   margin: 4px 0 0;
-  font-family: var(--font-heading);
-  font-size: 1.45rem;
-  font-weight: 800;
-  color: var(--gd-ink);
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: #e8f3f0;
 }
 
 .gd-gan-head p {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   max-width: 40rem;
   font-size: 13px;
-  color: var(--gd-muted);
+  color: #7dbeb8;
+}
+
+.gd-gan-head .gd-gan-cta {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e8f3f0;
+  border: 1px solid rgba(125, 190, 184, 0.45);
+}
+
+/* Shared Guide & Tourist masthead matching Bookings page */
+.gd-guide-bookings-mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 18px;
+  margin: -8px -4px 16px;
+  background: #123834;
+  color: #e8f3f0;
+}
+
+.gd-guide-bookings-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7dbeb8;
+}
+
+.gd-guide-bookings-mast h1 {
+  margin: 6px 0 4px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  color: #e8f3f0;
+}
+
+.gd-guide-bookings-mast p {
+  margin: 0;
+  font-size: 13px;
+  color: #a8c4bf;
+}
+
+.gd-guide-bookings-mast .gd-announce-kicker {
+  color: #7dbeb8;
+  margin-bottom: 4px;
+}
+
+.gd-guide-bookings-mast .gd-announce-back {
+  color: #7dbeb8;
+  margin-bottom: 8px;
+}
+
+.gd-guide-bookings-mast .gd-announce-count {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(125, 190, 184, 0.35);
+  color: #e8f3f0;
+}
+
+.gd-guide-bookings-mast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gd-guide-bookings-mast-actions button {
+  color: #e8f3f0;
+  border-color: rgba(125, 190, 184, 0.45);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.gd-guide-bookings-mast-actions button:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .gd-gan-cta {
@@ -28917,6 +29068,18 @@ textarea {
   align-items: center;
   justify-content: center;
   min-height: 140px;
+}
+
+.gd-gan-panel-body--wide {
+  display: block;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  min-height: 180px;
+}
+
+.gd-gan-panel-body--wide svg {
+  max-height: 260px;
 }
 
 [data-theme='dark'] .gd-gan-cta {

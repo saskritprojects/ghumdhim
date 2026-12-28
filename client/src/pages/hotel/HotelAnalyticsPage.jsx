@@ -183,15 +183,17 @@ export default function HotelAnalyticsPage() {
 
   return (
     <div className="gd-han">
-      <header className="gd-han-head">
+      <header className="gd-guide-bookings-mast">
         <div>
-          <p className="gd-han-kicker">Hotel analytics</p>
+          <span className="gd-guide-bookings-kicker">Hotel analytics</span>
           <h1>Property performance</h1>
           <p>Occupancy, bookings, revenue, and room demand from your live records.</p>
         </div>
-        <Link to="/hotel/bookings" className="gd-han-cta">
-          View bookings
-        </Link>
+        <div className="gd-guide-bookings-mast-actions">
+          <Link to="/hotel/bookings" className="gd-han-cta">
+            View bookings
+          </Link>
+        </div>
       </header>
 
       <div className="gd-han-stats">

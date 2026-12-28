@@ -292,11 +292,14 @@ export default function SupportPage() {
 
   return (
     <div className="gd-support-desk">
-      <PageHeader
-        title="Help & Support Desk"
-        subtitle="Instant Live Chat Support and formal Helpdesk Ticket tracking"
-        action={
-          <div className="flex flex-wrap gap-2">
+      {['guide', 'tourist', 'hotel', 'activity'].includes(user?.role) ? (
+        <header className="gd-guide-bookings-mast">
+          <div>
+            <span className="gd-guide-bookings-kicker">Assistance</span>
+            <h1>Help & Support Desk</h1>
+            <p>Instant Live Chat Support and formal Helpdesk Ticket tracking</p>
+          </div>
+          <div className="gd-guide-bookings-mast-actions">
             <Button
               type="button"
               variant="outline"
@@ -322,8 +325,41 @@ export default function SupportPage() {
               </Button>
             ) : null}
           </div>
-        }
-      />
+        </header>
+      ) : (
+        <PageHeader
+          title="Help & Support Desk"
+          subtitle="Instant Live Chat Support and formal Helpdesk Ticket tracking"
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (activeTab === 'chat') resetChat()
+                  else loadTickets()
+                }}
+              >
+                <RefreshCw className="mr-1.5 h-4 w-4" />
+                Refresh
+              </Button>
+              {activeTab === 'tickets' && view !== 'create' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setView('create')
+                  }}
+                >
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  New ticket
+                </Button>
+              ) : null}
+            </div>
+          }
+        />
+      )}
 
       {/* Top Navigation Tabs: Chat Support vs Support Tickets */}
       <nav className="gd-support-nav-bar" aria-label="Support Desk Tabs">

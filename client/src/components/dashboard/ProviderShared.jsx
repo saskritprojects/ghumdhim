@@ -524,9 +524,20 @@ export function PolicyForm({
 
   return (
     <div className={pagePrefix}>
-      <header className={`${pagePrefix}-mast`}>
-        <h1>{title}</h1>
-        <p>Edit free cancellation, each partial refund window, and the non-refundable cutoff</p>
+      <header
+        className={
+          pagePrefix === 'gd-prov-policy'
+            ? 'gd-guide-bookings-mast'
+            : `${pagePrefix}-mast`
+        }
+      >
+        <div>
+          {pagePrefix === 'gd-prov-policy' ? (
+            <span className="gd-guide-bookings-kicker">Policy</span>
+          ) : null}
+          <h1>{title}</h1>
+          <p>Edit free cancellation, each partial refund window, and the non-refundable cutoff</p>
+        </div>
       </header>
 
       {!ready ? (
@@ -815,7 +826,7 @@ function AnLineChart({ data = [], color = '#5b8dee', height = 120 }) {
   )
 }
 
-export function ProviderChatView({ showHeader = true }) {
+export function ProviderChatView({ showHeader = true, headerVariant = 'default' }) {
   const { token, user } = useAuth()
   const { getSocket, connected } = useSocket(token)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1012,7 +1023,11 @@ export function ProviderChatView({ showHeader = true }) {
   return (
     <div className="gd-provider-chat">
       {showHeader ? (
-        <header className="gd-provider-chat-mast">
+        <header
+          className={`gd-provider-chat-mast${
+            headerVariant === 'bookings' ? ' gd-provider-chat-mast--bookings' : ''
+          }`}
+        >
           <div>
             <h1 className="gd-provider-chat-mast-title">Messages</h1>
             <p className="gd-provider-chat-mast-sub">

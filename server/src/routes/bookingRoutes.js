@@ -25,6 +25,9 @@ import { normalizeTimeSlot } from '../utils/activitySlots.js';
 import { nightsBetween, hoursUntil } from '../services/booking/dates.js';
 import { generateInvoiceNumber } from '../utils/invoice.js';
 import { sendBookingEmail } from '../utils/mailer.js';
+import { getClientUrl } from '../utils/tokens.js';
+import { escapeHtml } from '../utils/ticketHelpers.js';
+import { emitToAdmins } from '../utils/adminNotify.js';
 import { refundKhaltiPayment } from '../services/khalti.js';
 import { streamBookingInvoice } from '../services/pdfDocuments.js';
 import { publicHotelFilter } from '../utils/listingFilter.js';
@@ -99,29 +102,79 @@ function providerBookingsLink(bookingType) {
   return '/tourist/bookings';
 }
 
-async function emailBookingParties(booking, headline, detailsHtml) {
+function formatEmailDate(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
+function bookingDatesHtml(booking) {
+  if (booking.type === 'guide' && booking.startDate) {
+    const start = formatEmailDate(booking.startDate);
+    const end = formatEmailDate(booking.endDate || booking.startDate);
+    const parts = [];
+    if (start) {
+      parts.push(
+        `<p>Dates: <strong>${escapeHtml(start)}${end && end !== start ? ` to ${escapeHtml(end)}` : ''}</strong></p>`
+      );
+    }
+    if (booking.meetingPoint) {
+      parts.push(
+        `<p>Meeting point: <strong>${escapeHtml(booking.meetingPoint)}</strong></p>`
+      );
+    }
+    return parts.join('\n');
+  }
+  if (booking.type === 'hotel' && booking.checkIn) {
+    const checkIn = formatEmailDate(booking.checkIn);
+    const checkOut = formatEmailDate(booking.checkOut);
+    if (checkIn) {
+      return `<p>Stay: <strong>${escapeHtml(checkIn)}${checkOut ? ` to ${escapeHtml(checkOut)}` : ''}</strong></p>`;
+    }
+  }
+  if (booking.type === 'activity' && booking.date) {
+    const date = formatEmailDate(booking.date);
+    if (date) {
+      return `<p>Date: <strong>${escapeHtml(date)}${booking.timeSlot ? ` · ${escapeHtml(booking.timeSlot)}` : ''}</strong></p>`;
+    }
+  }
+  if (booking.type === 'package' && booking.startDate) {
+    const start = formatEmailDate(booking.startDate);
+    if (start) {
+      return `<p>Start date: <strong>${escapeHtml(start)}</strong></p>`;
+    }
+  }
+  return '';
+}
+
+async function emailBookingParties(booking, headline, detailsHtml, options = {}) {
   try {
-    const User = (await import('../models/User.js')).default;
     const tourist = await User.findById(booking.tourist);
     const provider = booking.provider
       ? await User.findById(booking.provider)
       : null;
+    const baseUrl = getClientUrl();
+    const touristLink = `${baseUrl}/tourist/bookings`;
+    const providerLink = `${baseUrl}${providerBookingsLink(booking.type)}`;
+    const subject = options.subject || `${headline} — GhumDhim`;
+
     if (tourist?.email) {
       await sendBookingEmail({
         to: tourist.email,
         name: tourist.name,
-        subject: `${headline} — GhumDhim`,
+        subject,
         headline,
-        detailsHtml,
+        detailsHtml: `${detailsHtml}<p style="margin-top:16px;"><a href="${escapeHtml(touristLink)}" style="display:inline-block;background:#4c7733;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;">View in My Bookings</a></p>`,
       });
     }
     if (provider?.email) {
       await sendBookingEmail({
         to: provider.email,
         name: provider.name,
-        subject: `${headline} — GhumDhim`,
+        subject,
         headline,
-        detailsHtml,
+        detailsHtml: `${detailsHtml}<p style="margin-top:16px;"><a href="${escapeHtml(providerLink)}" style="display:inline-block;background:#4c7733;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;">View Booking</a></p>`,
       });
     }
   } catch (err) {
@@ -424,6 +477,7 @@ router.post('/', requireAuth, loadUser, requireRole('tourist'), async (req, res)
       type: 'booking',
       link: '/tourist/bookings',
     });
+    await emitToAdmins('sidebar:update', { type: 'booking' }).catch(() => {});
 
     res.status(201).json({
       message: paymentMessage
@@ -685,6 +739,19 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
         link: '/tourist/bookings',
         providerLink: '/guide/bookings',
       });
+      await emailBookingParties(
+        booking,
+        'Guide booking accepted',
+        `<p><strong>${escapeHtml(booking.title)}</strong> has been accepted.</p>
+         ${bookingDatesHtml(booking)}
+         <p>${
+           booking.paymentStatus === 'paid'
+             ? 'Your payment has been received. You can view your invoice in My Bookings.'
+             : 'Complete payment to receive the invoice.'
+         }</p>
+         <p>Total: <strong>NPR ${Number(booking.totalAmount || 0).toLocaleString()}</strong></p>`
+      );
+      await emitToAdmins('sidebar:update', { type: 'booking' }).catch(() => {});
       return res.json({ message: 'Booking accepted', booking });
     } else if (booking.type === 'activity') {
       const activity = await Activity.findById(booking.activity);
@@ -739,11 +806,17 @@ router.post('/:id/accept', requireAuth, loadUser, async (req, res) => {
     await emailBookingParties(
       booking,
       'Booking confirmed',
-      `<p><strong>${booking.title}</strong> is confirmed.</p>
-       <p>Complete payment to receive the invoice.</p>
-       <p>Total: NPR ${booking.totalAmount}</p>`
+      `<p><strong>${escapeHtml(booking.title)}</strong> is confirmed.</p>
+       ${bookingDatesHtml(booking)}
+       <p>${
+         booking.paymentStatus === 'paid'
+           ? 'Your payment has been received. You can view your invoice in My Bookings.'
+           : 'Complete payment to receive the invoice.'
+       }</p>
+       <p>Total: <strong>NPR ${Number(booking.totalAmount || 0).toLocaleString()}</strong></p>`
     );
 
+    await emitToAdmins('sidebar:update', { type: 'booking' }).catch(() => {});
     res.json({ message: 'Booking confirmed', booking });
   } catch (error) {
     console.error('Accept booking failed:', error);
@@ -818,6 +891,7 @@ router.post('/:id/reject', requireAuth, loadUser, async (req, res) => {
     } catch (mailError) {
       console.warn('Booking reject email skipped:', mailError.message);
     }
+    await emitToAdmins('sidebar:update', { type: 'booking' }).catch(() => {});
     res.json({ message: 'Booking rejected', booking: ctx.booking });
   } catch {
     res.status(500).json({ message: 'Could not reject booking' });
@@ -890,6 +964,7 @@ router.post('/:id/cancel', requireAuth, loadUser, async (req, res) => {
       providerLink: providerBookingsLink(booking.type),
     });
 
+    await emitToAdmins('sidebar:update', { type: 'booking' }).catch(() => {});
     res.json({ message: 'Booking cancelled', booking, refund });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not cancel' });
