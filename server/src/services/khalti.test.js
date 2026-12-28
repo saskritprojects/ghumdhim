@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createPurchaseOrderId,
   fromPaisa,
   isKhaltiPaidStatus,
   isKhaltiPendingStatus,
@@ -65,6 +66,22 @@ describe('Khalti helpers', () => {
     // Landlines and malformed numbers fall back rather than failing the request.
     assert.equal(normalizeCustomerInfo({ phone: '01-4444444' }).phone, '9800000001');
     assert.equal(normalizeCustomerInfo({ phone: '+977 9812345678' }).phone, '9812345678');
+
+    // Whitespace-only values fall back cleanly.
+    const blank = normalizeCustomerInfo({ name: '   ', email: '  ', phone: '' });
+    assert.equal(blank.name, 'GhumDhim Traveller');
+    assert.equal(blank.email, 'traveller@ghumdhim.com');
+  });
+
+  it('builds a readable unique purchase order id from the product name', () => {
+    const withName = createPurchaseOrderId(
+      '670fb06ab00f46de971bda70c18405cf',
+      'Annapurna Base Camp Trek'
+    );
+    assert.match(withName, /^Annapurna-Base-Camp-Trek-c18405cf-[a-z0-9]+-[a-z0-9]+$/i);
+
+    const fallback = createPurchaseOrderId('670fb06ab00f46de971bda70c18405cf');
+    assert.match(fallback, /^GHUMDHIM-PAY-c18405cf-[a-z0-9]+-[a-z0-9]+$/i);
   });
 
   it('maps sandbox connection failures to a 503', () => {

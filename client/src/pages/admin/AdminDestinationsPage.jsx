@@ -338,6 +338,43 @@ export default function AdminDestinationsPage() {
         ),
       },
       {
+        key: 'linkedCounts',
+        label: 'Linked data',
+        render: (r) => {
+          const counts = r.linkedCounts || {
+            hotels: 0,
+            activities: 0,
+            packages: 0,
+            total: 0,
+          }
+          if (!counts.total) {
+            return <AdmBadge tone="good">None</AdmBadge>
+          }
+          const parts = []
+          if (counts.hotels) {
+            parts.push(`${counts.hotels} hotel${counts.hotels === 1 ? '' : 's'}`)
+          }
+          if (counts.activities) {
+            parts.push(
+              `${counts.activities} activit${counts.activities === 1 ? 'y' : 'ies'}`
+            )
+          }
+          if (counts.packages) {
+            parts.push(
+              `${counts.packages} package${counts.packages === 1 ? '' : 's'}`
+            )
+          }
+          return (
+            <div>
+              <AdmBadge tone="warn">In use</AdmBadge>
+              <div className="gd-adm-muted" style={{ padding: 0, marginTop: 4 }}>
+                {parts.join(', ')}
+              </div>
+            </div>
+          )
+        },
+      },
+      {
         key: 'attractions',
         label: 'Places',
         render: (r) => r.attractions?.length || r.highlights?.length || 0,

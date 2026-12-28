@@ -152,6 +152,9 @@ export default function PaymentResultPage() {
     detail?.booking?.totalAmount ||
     detail?.offer?.paidFeeAmount ||
     detail?.offer?.adminFee
+  const productName =
+    detail?.booking?.title ||
+    (detail?.offer?.roomName ? `Offer fee · ${detail.offer.roomName}` : '')
 
   const primaryLink = isOfferFee
     ? offerId
@@ -174,6 +177,9 @@ export default function PaymentResultPage() {
               <p className="gd-pay-result-reason">
                 {REASONS[reason] || reason.replace(/_/g, ' ')}
               </p>
+            ) : null}
+            {productName ? (
+              <p className="gd-pay-result-ref">{productName}</p>
             ) : null}
             {amount != null ? (
               <p className="gd-pay-result-amount">

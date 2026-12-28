@@ -64,21 +64,30 @@ export function fromPaisa(paisa) {
   return Math.round(amount) / 100;
 }
 
-export function createPurchaseOrderId(bookingId) {
+export function createPurchaseOrderId(bookingId, productName = '') {
+  const slug = String(productName || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
   const short = String(bookingId || '')
     .replace(/[^a-zA-Z0-9]/g, '')
     .slice(-8);
   const stamp = Date.now().toString(36);
-  const rand = randomUUID().split('-')[0];
-  return `GHUMDHIM-PAY-${short || 'BOOKING'}-${stamp}-${rand}`;
+  const rand = randomUUID().split('-')[0].slice(0, 6);
+  const prefix = slug || 'GHUMDHIM-PAY';
+  return `${prefix}-${short || 'BOOKING'}-${stamp}-${rand}`;
 }
 
 /** Khalti validates customer_info, so fall back to well-formed test values. */
 export function normalizeCustomerInfo(user = {}) {
-  const digits = String(user.phone || '').replace(/\D/g, '').slice(-10);
+  const digits = String(user?.phone || '').replace(/\D/g, '').slice(-10);
+  const name = String(user?.name || '').trim() || 'GhumDhim Traveller';
+  const email = String(user?.email || '').trim() || 'traveller@ghumdhim.com';
   return {
-    name: String(user.name || 'GhumDhim Traveller').slice(0, 60),
-    email: String(user.email || 'traveller@ghumdhim.com'),
+    name: name.slice(0, 60),
+    email,
     phone: /^9\d{9}$/.test(digits) ? digits : '9800000001',
   };
 }
@@ -212,6 +221,7 @@ export async function initiateKhaltiPayment({
   returnUrl,
   websiteUrl,
   customerInfo,
+  productDetails,
 }) {
   const paisa = toPaisa(amount);
   if (paisa < toPaisa(KHALTI_MIN_RUPEES)) {
@@ -220,13 +230,30 @@ export async function initiateKhaltiPayment({
     throw err;
   }
 
+  const cleanName =
+    String(purchaseOrderName || '').trim().slice(0, 120) || 'GhumDhim booking';
+  const normalizedCustomer = normalizeCustomerInfo(customerInfo);
+  const details =
+    Array.isArray(productDetails) && productDetails.length
+      ? productDetails
+      : [
+          {
+            identity: String(purchaseOrderId).slice(0, 100),
+            name: cleanName,
+            total_price: paisa,
+            quantity: 1,
+            unit_price: paisa,
+          },
+        ];
+
   const data = await khaltiRequest('/epayment/initiate/', {
     return_url: returnUrl,
     website_url: websiteUrl,
     amount: paisa,
     purchase_order_id: purchaseOrderId,
-    purchase_order_name: String(purchaseOrderName || 'GhumDhim booking').slice(0, 120),
-    customer_info: customerInfo,
+    purchase_order_name: cleanName,
+    customer_info: normalizedCustomer,
+    product_details: details,
   });
 
   if (!data?.pidx || !data?.payment_url) {

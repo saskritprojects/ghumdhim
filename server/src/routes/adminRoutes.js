@@ -1255,8 +1255,43 @@ router.get('/destinations', async (req, res) => {
         .lean(),
     ]);
 
+    const keys = [
+      ...new Set(items.flatMap((d) => [d.name, d.slug]).filter(Boolean)),
+    ];
+    const countByDest = async (Model) => {
+      if (!keys.length) return new Map();
+      const rows = await Model.aggregate([
+        { $match: { destination: { $in: keys } } },
+        { $group: { _id: '$destination', count: { $sum: 1 } } },
+      ]);
+      return new Map(rows.map((row) => [row._id, row.count]));
+    };
+    const [hotelMap, activityMap, packageMap] = await Promise.all([
+      countByDest(Hotel),
+      countByDest(Activity),
+      countByDest(Package),
+    ]);
+    const lookupCount = (map, dest) => {
+      const names = [...new Set([dest.name, dest.slug].filter(Boolean))];
+      return names.reduce((sum, key) => sum + (map.get(key) || 0), 0);
+    };
+    const enrichedItems = items.map((dest) => {
+      const hotels = lookupCount(hotelMap, dest);
+      const activities = lookupCount(activityMap, dest);
+      const packages = lookupCount(packageMap, dest);
+      return {
+        ...dest,
+        linkedCounts: {
+          hotels,
+          activities,
+          packages,
+          total: hotels + activities + packages,
+        },
+      };
+    });
+
     res.json({
-      items,
+      items: enrichedItems,
       pagination: {
         page,
         limit,

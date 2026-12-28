@@ -8,12 +8,6 @@ import mongoose from 'mongoose';
 import Conversation from './models/Conversation.js';
 import SupportTicket from './models/SupportTicket.js';
 import { migrateLegacyInvoiceNumbers } from './utils/invoice.js';
-import { seedDestinations } from './seed/seedDestinations.js';
-import { seedHotels } from './seed/seedHotels.js';
-import { seedActivities } from './seed/seedActivities.js';
-import { seedPackages } from './seed/seedPackages.js';
-import { seedGuides } from './seed/seedGuides.js';
-import { seedUsers } from './seed/seedUsers.js';
 import contactRoutes from './routes/contactRoutes.js';
 import destinationRoutes from './routes/destinationRoutes.js';
 import hotelRoutes from './routes/hotelRoutes.js';
@@ -226,33 +220,6 @@ function listenWithRetry(port, attempts = 12, delayMs = 500) {
   });
 }
 
-async function seedData() {
-  const seededCount = await seedDestinations();
-  console.log(`Popular destinations ready: ${seededCount}`);
-
-  const hotelCount = await seedHotels();
-  console.log(`Hotels ready: ${hotelCount}`);
-
-  const activityCount = await seedActivities();
-  console.log(`Activities ready: ${activityCount}`);
-
-  const packageCount = await seedPackages();
-  console.log(`Packages ready: ${packageCount}`);
-
-  const guideCount = await seedGuides();
-  console.log(`Guides ready: ${guideCount}`);
-
-  const users = await seedUsers();
-  console.log('Demo users ready:', users);
-
-  try {
-    await verifyMailer();
-    console.log(`Email ready → ${process.env.EMAIL_USER}`);
-  } catch (mailError) {
-    console.warn('Email not verified:', mailError.message);
-  }
-}
-
 async function start() {
   try {
     await mongoose.connect(MONGO_URI, {
@@ -276,7 +243,12 @@ async function start() {
 
     server = await listenWithRetry(PORT);
     startBookingPaymentExpiryJob();
-    await seedData();
+    try {
+      await verifyMailer();
+      console.log(`Email ready → ${process.env.EMAIL_USER}`);
+    } catch (mailError) {
+      console.warn('Email not verified:', mailError.message);
+    }
     const purgedReviews = await purgeSyntheticReviews();
     if (purgedReviews) {
       console.log(`Removed synthetic ML reviews: ${purgedReviews}`);

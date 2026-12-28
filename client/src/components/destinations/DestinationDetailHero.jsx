@@ -181,7 +181,7 @@ export function MediaTile({ item, to }) {
           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
         />
       ) : null}
-      <div className="absolute inset-0 bg-[#0f1a28]/55" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,transparent_30%,rgba(15,26,40,0.82)_100%)]" />
       <div className="absolute inset-x-0 bottom-0 p-3">
         <p className="text-[14px] font-semibold text-white">{item.name}</p>
         {item.meta ? (

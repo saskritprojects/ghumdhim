@@ -7,6 +7,7 @@ import { apiFetch, downloadAuthenticatedFile } from '../../utils/api'
 import { StatusBadge } from '../../components/dashboard/DashPrimitives'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import PaymentDeadline from '../bookings/PaymentDeadline'
+import './providerChat.css'
 import {
   hasInvoice,
   paymentChipLabel,
@@ -949,10 +950,56 @@ export function ProviderChatView({ showHeader = true }) {
     return `/travellers/${tid}`
   }
 
-  const filtered = search.trim()
-    ? conversations.filter((c) =>
-        guestName(c).toLowerCase().includes(search.trim().toLowerCase())
-      )
+  const listingMeta = (c) => {
+    if (c.package) {
+      return {
+        kind: 'Package',
+        tone: 'package',
+        name: c.package.name || 'Package',
+        location: c.package.location || '',
+        href: c.package.slug ? `/packages/${c.package.slug}` : '/packages',
+      }
+    }
+    if (c.activity) {
+      return {
+        kind: 'Activity',
+        tone: 'activity',
+        name: c.activity.name || 'Activity',
+        location: c.activity.location || '',
+        href: c.activity.slug ? `/activities/${c.activity.slug}` : '/activities',
+      }
+    }
+    if (c.hotel) {
+      return {
+        kind: 'Hotel',
+        tone: 'hotel',
+        name: c.hotel.name || 'Hotel',
+        location: c.hotel.location || '',
+        href: c.hotel.slug ? `/hotels/${c.hotel.slug}` : '/hotels',
+      }
+    }
+    if (c.guide) {
+      return {
+        kind: 'Guide',
+        tone: 'guide',
+        name: c.guide.name || 'Guide',
+        location: c.guide.location || '',
+        href: c.guide.slug ? `/guides/${c.guide.slug}` : '/guides',
+      }
+    }
+    return null
+  }
+
+  const query = search.trim().toLowerCase()
+  const filtered = query
+    ? conversations.filter((c) => {
+        const meta = listingMeta(c)
+        return (
+          guestName(c).toLowerCase().includes(query) ||
+          String(meta?.kind || '').toLowerCase().includes(query) ||
+          String(meta?.name || '').toLowerCase().includes(query)
+        )
+      })
     : conversations
 
   const active = conversations.find(
@@ -960,14 +1007,15 @@ export function ProviderChatView({ showHeader = true }) {
   )
   const activeGuestTo = active ? guestProfileHref(active) : null
   const activeGuestName = active ? guestName(active) : ''
+  const activeListing = active ? listingMeta(active) : null
 
   return (
-    <div className={`gd-pmsg${showHeader ? '' : ' is-flush'}`}>
+    <div className="gd-provider-chat">
       {showHeader ? (
-        <header className="gd-pmsg-mast">
+        <header className="gd-provider-chat-mast">
           <div>
-            <h1>Messages</h1>
-            <p>
+            <h1 className="gd-provider-chat-mast-title">Messages</h1>
+            <p className="gd-provider-chat-mast-sub">
               {connected ? 'Live concierge inbox connected' : 'Chat with travellers'}
             </p>
           </div>
@@ -975,45 +1023,74 @@ export function ProviderChatView({ showHeader = true }) {
       ) : null}
 
       {conversations.length === 0 ? (
-        <p className="gd-pmsg-empty">Guest chats will show here.</p>
+        <p className="gd-provider-chat-empty">Guest chats will show here.</p>
       ) : (
-        <div className="gd-pmsg-shell">
-          <aside className="gd-pmsg-rail">
-            <label className="gd-pmsg-search">
+        <div className="gd-provider-chat-shell">
+          <aside className="gd-provider-chat-rail">
+            <label className="gd-provider-chat-search">
               <input
+                className="gd-provider-chat-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search guests…"
+                placeholder="Search guest, package, activity…"
               />
             </label>
-            <div className="gd-pmsg-list">
+            <div className="gd-provider-chat-list">
               {filtered.length === 0 ? (
-                <p className="gd-pmsg-empty is-soft">No guests match that search.</p>
+                <p className="gd-provider-chat-empty gd-provider-chat-empty--soft">
+                  No guests match that search.
+                </p>
               ) : (
                 filtered.map((c) => {
                   const id = c.id || c._id
                   const unread = c.providerUnread || c.unread || 0
                   const toGuest = guestProfileHref(c)
                   const name = guestName(c)
+                  const meta = listingMeta(c)
                   return (
                     <div
                       key={id}
-                      className={`gd-pmsg-item${
-                        String(activeId) === String(id) ? ' is-on' : ''
+                      className={`gd-provider-chat-item${
+                        String(activeId) === String(id)
+                          ? ' gd-provider-chat-item--active'
+                          : ''
                       }`}
                     >
                       <button
                         type="button"
-                        className="gd-pmsg-item-btn"
+                        className="gd-provider-chat-item-btn"
                         onClick={() => selectConversation(id)}
                       >
-                        <span className="gd-pmsg-item-name">{name}</span>
-                        {unread > 0 ? (
-                          <span className="gd-pmsg-unread">{unread}</span>
-                        ) : null}
+                        <span className="gd-provider-chat-item-copy">
+                          <span className="gd-provider-chat-item-top">
+                            <span className="gd-provider-chat-item-name">
+                              {name}
+                            </span>
+                            {unread > 0 ? (
+                              <span className="gd-provider-chat-unread">
+                                {unread}
+                              </span>
+                            ) : null}
+                          </span>
+                          {meta ? (
+                            <span className="gd-provider-chat-source">
+                              <span
+                                className={`gd-provider-chat-kind gd-provider-chat-kind--${meta.tone}`}
+                              >
+                                {meta.kind}
+                              </span>
+                              <span className="gd-provider-chat-source-name">
+                                {meta.name}
+                              </span>
+                            </span>
+                          ) : null}
+                        </span>
                       </button>
                       {toGuest ? (
-                        <Link to={toGuest} className="gd-pmsg-item-link">
+                        <Link
+                          to={toGuest}
+                          className="gd-provider-chat-item-link"
+                        >
                           Profile
                         </Link>
                       ) : null}
@@ -1024,45 +1101,83 @@ export function ProviderChatView({ showHeader = true }) {
             </div>
           </aside>
 
-          <section className="gd-pmsg-thread">
+          <section className="gd-provider-chat-thread">
             {active ? (
-              <div className="gd-pmsg-head">
-                {activeGuestTo ? (
-                  <Link to={activeGuestTo} className="gd-pmsg-who">
-                    {activeGuestName}
-                  </Link>
-                ) : (
-                  <h2 className="gd-pmsg-who">{activeGuestName}</h2>
-                )}
-                {activeGuestTo ? (
-                  <Link to={activeGuestTo} className="gd-pmsg-profile">
-                    View profile
-                  </Link>
+              <>
+                <div className="gd-provider-chat-head">
+                  <div className="gd-provider-chat-head-who">
+                    {activeGuestTo ? (
+                      <Link to={activeGuestTo} className="gd-provider-chat-who">
+                        {activeGuestName}
+                      </Link>
+                    ) : (
+                      <h2 className="gd-provider-chat-who">{activeGuestName}</h2>
+                    )}
+                  </div>
+                  {activeGuestTo ? (
+                    <Link
+                      to={activeGuestTo}
+                      className="gd-provider-chat-profile-btn"
+                    >
+                      View profile
+                    </Link>
+                  ) : null}
+                </div>
+                {activeListing ? (
+                  <div className="gd-provider-chat-context">
+                    <span
+                      className={`gd-provider-chat-kind gd-provider-chat-kind--${activeListing.tone}`}
+                    >
+                      {activeListing.kind}
+                    </span>
+                    <span className="gd-provider-chat-context-name">
+                      {activeListing.name}
+                      {activeListing.location
+                        ? ` · ${activeListing.location}`
+                        : ''}
+                    </span>
+                    <Link
+                      to={activeListing.href}
+                      className="gd-provider-chat-context-link"
+                    >
+                      View {activeListing.kind.toLowerCase()}
+                    </Link>
+                  </div>
                 ) : null}
-              </div>
+              </>
             ) : (
-              <div className="gd-pmsg-head">
-                <h2 className="gd-pmsg-who">Pick a guest</h2>
+              <div className="gd-provider-chat-head">
+                <h2 className="gd-provider-chat-who">Pick a guest</h2>
               </div>
             )}
 
-            <div className="gd-pmsg-stream">
+            <div className="gd-provider-chat-stream">
               {!active ? (
-                <p className="gd-pmsg-empty is-soft">Choose a guest from the list to open the chat.</p>
+                <p className="gd-provider-chat-empty gd-provider-chat-empty--soft">
+                  Choose a guest from the list to open the chat.
+                </p>
               ) : (Array.isArray(messages) ? messages : []).length === 0 ? (
-                <p className="gd-pmsg-empty is-soft">No messages yet. Send a reply to start.</p>
+                <p className="gd-provider-chat-empty gd-provider-chat-empty--soft">
+                  No messages yet. Send a reply to start.
+                </p>
               ) : (
                 (Array.isArray(messages) ? messages : []).map((m) => {
                   const mine = isMine(m)
                   return (
                     <div
                       key={m.id || m._id || m.createdAt}
-                      className={`gd-pmsg-row${mine ? ' is-mine' : ''}`}
+                      className={`gd-provider-chat-msg-row${
+                        mine ? ' gd-provider-chat-msg-row--mine' : ''
+                      }`}
                     >
-                      <div className={`gd-pmsg-bubble${mine ? ' is-mine' : ''}`}>
+                      <div
+                        className={`gd-provider-chat-bubble${
+                          mine ? ' gd-provider-chat-bubble--mine' : ''
+                        }`}
+                      >
                         {m.text || m.message || m.body}
                       </div>
-                      <p className="gd-pmsg-meta">
+                      <p className="gd-provider-chat-meta">
                         {formatChatTime(m.createdAt)}
                         {mine ? ` · ${m.readAt ? 'Seen' : 'Sent'}` : ''}
                       </p>
@@ -1072,9 +1187,9 @@ export function ProviderChatView({ showHeader = true }) {
               )}
             </div>
 
-            <form onSubmit={send} className="gd-pmsg-compose">
+            <form onSubmit={send} className="gd-provider-chat-compose">
               <input
-                className="gd-pmsg-compose-input"
+                className="gd-provider-chat-compose-input"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Reply…"
@@ -1082,7 +1197,7 @@ export function ProviderChatView({ showHeader = true }) {
               />
               <button
                 type="submit"
-                className="gd-pmsg-send"
+                className="gd-provider-chat-send"
                 disabled={!active || !text.trim()}
               >
                 Send

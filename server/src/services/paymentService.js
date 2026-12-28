@@ -336,12 +336,22 @@ async function markBookingPaid(booking, attempt, remote) {
   return { booking, attempt, alreadyPaid: false };
 }
 
+function cleanBookingProductName(booking) {
+  const raw = String(booking?.title || booking?.roomName || '').trim();
+  const stripped = raw.replace(
+    /^(Hotel|Tour Guide|Activity Provider Package|Activity Provider)\s*·\s*/i,
+    ''
+  );
+  return stripped.trim() || raw || 'GhumDhim booking';
+}
+
 export async function initiateKhaltiPaymentForBooking(booking, tourist) {
   await supersedeActiveAttempts({
     purpose: 'booking',
     booking: booking._id,
   });
-  const purchaseOrderId = createPurchaseOrderId(booking._id);
+  const productName = cleanBookingProductName(booking);
+  const purchaseOrderId = createPurchaseOrderId(booking._id, productName);
   const attempt = await PaymentAttempt.create({
     purpose: 'booking',
     booking: booking._id,
@@ -360,7 +370,7 @@ export async function initiateKhaltiPaymentForBooking(booking, tourist) {
     session = await initiateKhaltiPayment({
       amount: booking.totalAmount,
       purchaseOrderId,
-      purchaseOrderName: booking.title || 'GhumDhim booking',
+      purchaseOrderName: productName,
       returnUrl: `${getServerUrl()}/api/payments/khalti/return`,
       websiteUrl: getClientUrl(),
       customerInfo: normalizeCustomerInfo(tourist),
@@ -453,7 +463,8 @@ export async function initiateKhaltiPaymentForOfferFee(offer, hotelOwner) {
     throw error;
   }
 
-  const purchaseOrderId = createPurchaseOrderId(offer._id);
+  const productName = `Offer fee · ${offer.roomName || 'Room'}`;
+  const purchaseOrderId = createPurchaseOrderId(offer._id, productName);
   const attempt = await PaymentAttempt.create({
     purpose: 'offer_admin_fee',
     offer: offer._id,
@@ -473,7 +484,7 @@ export async function initiateKhaltiPaymentForOfferFee(offer, hotelOwner) {
     session = await initiateKhaltiPayment({
       amount: fee,
       purchaseOrderId,
-      purchaseOrderName: `Offer fee · ${offer.roomName || 'Room'}`,
+      purchaseOrderName: productName,
       returnUrl: `${getServerUrl()}/api/payments/khalti/return`,
       websiteUrl: getClientUrl(),
       customerInfo: normalizeCustomerInfo(hotelOwner),
