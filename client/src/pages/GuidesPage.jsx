@@ -87,7 +87,7 @@ export default function GuidesPage() {
     try {
       const params = new URLSearchParams({
         page: String(page),
-        limit: '8',
+        limit: '9',
         sort,
       })
       if (query.trim()) params.set('q', query.trim())

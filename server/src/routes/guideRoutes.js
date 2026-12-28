@@ -79,7 +79,7 @@ router.get('/', async (req, res) => {
       minRating,
       sort = 'recommended',
       page = '1',
-      limit = '8',
+      limit = '9',
     } = req.query;
 
     const filter = publicListingFilter();
@@ -137,7 +137,7 @@ router.get('/', async (req, res) => {
     }
 
     const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.min(32, Math.max(1, Number(limit) || 8));
+    const limitNum = Math.min(32, Math.max(1, Number(limit) || 9));
     const skip = (pageNum - 1) * limitNum;
 
     let sortQuery = { isTopRated: -1, rating: -1, reviewCount: -1 };

@@ -43,7 +43,7 @@ export default function ActivitiesPage() {
     try {
       const params = new URLSearchParams({
         page: String(page),
-        limit: '8',
+        limit: '9',
         sort,
       })
       if (minPrice !== '' && minPrice != null) params.set('minPrice', String(minPrice))

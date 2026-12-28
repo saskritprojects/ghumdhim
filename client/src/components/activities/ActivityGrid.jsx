@@ -1,7 +1,7 @@
 import ActivityCard from './ActivityCard'
 import Pagination from '../ui/Pagination'
 
-const PAGE_SIZE = 8
+const PAGE_SIZE = 9
 
 export default function ActivityGrid({
   items,
@@ -35,7 +35,7 @@ export default function ActivityGrid({
 
       {loading ? (
         <div className="grid grid-cols-1 gap-gd-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
+          {Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <div
               key={i}
               className="h-[300px] animate-pulse rounded-gd-xl bg-panel"

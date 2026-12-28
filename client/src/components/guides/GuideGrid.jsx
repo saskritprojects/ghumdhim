@@ -1,7 +1,7 @@
 import GuideCard from './GuideCard'
 import Pagination from '../ui/Pagination'
 
-const PAGE_SIZE = 8
+const PAGE_SIZE = 9
 
 const SPEC_LABELS = {
   Trekking: 'Trekking guides',
@@ -46,7 +46,7 @@ export default function GuideGrid({
 
       {loading ? (
         <div className="grid grid-cols-1 gap-gd-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
+          {Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <div
               key={i}
               className="h-[360px] animate-pulse rounded-gd-xl bg-panel"
