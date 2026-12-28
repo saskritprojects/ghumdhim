@@ -68,6 +68,11 @@ const activitySchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected', 'suspended'],
       default: 'pending',
     },
+    statusBeforeHidden: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected', null],
+      default: null,
+    },
   },
   { timestamps: true }
 );

@@ -27,6 +27,29 @@ function statusLabel(status) {
   return status || 'pending'
 }
 
+function visibilityConfirm(listing) {
+  if (listing.listingStatus === 'suspended') {
+    const previous = listing.statusBeforeHidden || 'approved'
+    return {
+      listing,
+      action: 'unhide',
+      title: 'Unhide listing?',
+      message:
+        previous === 'pending'
+          ? 'This listing will return to pending review.'
+          : previous === 'rejected'
+            ? 'This listing will return to rejected status.'
+            : 'This listing will return to the public catalog when the owner is verified.',
+    }
+  }
+  return {
+    listing,
+    listingStatus: 'suspended',
+    title: 'Hide listing?',
+    message: 'Hidden listings leave public search until you unhide them.',
+  }
+}
+
 export default function AdminListingsPage() {
   const { token } = useAuth()
   const toast = useToast()
@@ -71,15 +94,19 @@ export default function AdminListingsPage() {
     load()
   }, [load])
 
-  const updateStatus = async (listingStatus) => {
-    if (!selected) return
+  const updateStatus = async () => {
+    const target = confirm?.listing || selected
+    if (!target || !confirm) return
     setBusy(true)
     const { ok, data } = await apiFetch(
-      `/api/admin/listings/${selected.type}/${selected.id}`,
+      `/api/admin/listings/${target.type}/${target.id}`,
       {
         method: 'PATCH',
         token,
-        body: { listingStatus },
+        body:
+          confirm.action === 'unhide'
+            ? { action: 'unhide' }
+            : { listingStatus: confirm.listingStatus },
       }
     )
     setBusy(false)
@@ -90,9 +117,8 @@ export default function AdminListingsPage() {
     }
     toast.success(data?.message || 'Listing updated')
     const next = data?.item || null
-    setSelected(next)
-    if (next && status && next.listingStatus !== status) {
-      setSelected(null)
+    if (selected) {
+      setSelected(next && status && next.listingStatus !== status ? null : next)
     }
     load()
   }
@@ -135,19 +161,43 @@ export default function AdminListingsPage() {
         label: 'Updated',
         render: (row) => formatWhen(row.updatedAt),
       },
+      {
+        key: 'visibility',
+        label: 'Actions',
+        stopRowClick: true,
+        render: (row) => (
+          <button
+            type="button"
+            className={`gd-adm-btn${row.listingStatus === 'suspended' ? '' : ' is-ghost'}`}
+            disabled={busy}
+            onClick={(e) => {
+              e.stopPropagation()
+              setConfirm(visibilityConfirm(row))
+            }}
+          >
+            {row.listingStatus === 'suspended' ? 'Unhide' : 'Hide'}
+          </button>
+        ),
+      },
     ],
-    []
+    [busy]
   )
 
-  const canApprove = selected && selected.listingStatus !== 'approved'
-  const canReject = selected && selected.listingStatus !== 'rejected'
+  const canUnhide = selected && selected.listingStatus === 'suspended'
+  const wasApproved =
+    selected &&
+    (selected.listingStatus === 'approved' ||
+      (canUnhide && (selected.statusBeforeHidden || 'approved') === 'approved'))
+  const canApprove = selected && !wasApproved
+  const canReject =
+    selected && !wasApproved && selected.listingStatus !== 'rejected'
   const canHide = selected && selected.listingStatus !== 'suspended'
 
   return (
     <AdmShell>
       <AdmMast
         title="Listings"
-        subtitle="Approve, reject, or hide hotels, guides, activities, and packages."
+        subtitle="Approve, reject, hide, or unhide hotels, guides, activities, and packages."
       />
       <div className="gd-adm-body">
         <AdmFilters>
@@ -225,15 +275,19 @@ export default function AdminListingsPage() {
                   type="button"
                   className="gd-adm-btn is-danger"
                   disabled={busy}
-                  onClick={() =>
-                    setConfirm({
-                      listingStatus: 'suspended',
-                      title: 'Hide listing?',
-                      message: 'Hidden listings leave public search until you approve them again.',
-                    })
-                  }
+                  onClick={() => setConfirm(visibilityConfirm(selected))}
                 >
                   Hide
+                </button>
+              ) : null}
+              {canUnhide ? (
+                <button
+                  type="button"
+                  className="gd-adm-btn"
+                  disabled={busy}
+                  onClick={() => setConfirm(visibilityConfirm(selected))}
+                >
+                  Unhide
                 </button>
               ) : null}
             </>
@@ -290,7 +344,7 @@ export default function AdminListingsPage() {
         message={confirm?.message}
         loading={busy}
         onCancel={() => !busy && setConfirm(null)}
-        onConfirm={() => updateStatus(confirm.listingStatus)}
+        onConfirm={updateStatus}
       />
     </AdmShell>
   )

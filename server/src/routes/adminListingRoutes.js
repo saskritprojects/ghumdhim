@@ -42,6 +42,7 @@ function serialize(type, doc) {
     image: doc.image || '',
     place: doc.destination || doc.location || '',
     listingStatus,
+    statusBeforeHidden: doc.statusBeforeHidden || null,
     verified:
       type === 'package' ? listingStatus === 'approved' : Boolean(doc.verified),
     owner: doc.owner
@@ -93,7 +94,7 @@ router.get('/', async (req, res) => {
       const items = await MODELS[key]
         .find(filter)
         .select(
-          'name slug image destination location listingStatus verified owner updatedAt'
+          'name slug image destination location listingStatus statusBeforeHidden verified owner updatedAt'
         )
         .populate('owner', 'name email verificationStatus')
         .sort({ updatedAt: -1 })
@@ -118,14 +119,29 @@ router.patch('/:type/:id', async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({ message: 'Listing not found' });
     }
-    const status = String(req.body.listingStatus || '').toLowerCase();
-    if (!STATUSES.includes(status)) {
+    let status = String(req.body?.listingStatus || '').toLowerCase();
+    const unhide = req.body?.action === 'unhide';
+    if (!unhide && !STATUSES.includes(status)) {
       return res.status(400).json({ message: 'Invalid listing status' });
     }
     const Model = MODELS[type];
     const listing = await Model.findById(req.params.id);
     if (!listing) return res.status(404).json({ message: 'Listing not found' });
 
+    const previous = listing.listingStatus || 'pending';
+    if (unhide) {
+      if (previous !== 'suspended') {
+        return res.status(400).json({ message: 'This listing is not hidden' });
+      }
+      status = ['pending', 'approved', 'rejected'].includes(listing.statusBeforeHidden)
+        ? listing.statusBeforeHidden
+        : 'approved';
+    }
+    if (status === 'suspended') {
+      if (previous !== 'suspended') listing.statusBeforeHidden = previous;
+    } else {
+      listing.statusBeforeHidden = null;
+    }
     listing.listingStatus = status;
     if (type !== 'package') {
       if (status === 'approved') {
@@ -146,7 +162,7 @@ router.patch('/:type/:id', async (req, res) => {
     if (listing.owner) {
       await Notification.notify(listing.owner, {
         title: 'Listing status updated',
-        message: `${listing.name} is now ${status}.`,
+        message: `${listing.name} is now ${status === 'suspended' ? 'hidden' : status}.`,
         type: 'verification',
         link:
           type === 'hotel'
@@ -161,7 +177,14 @@ router.patch('/:type/:id', async (req, res) => {
       .populate('owner', 'name email verificationStatus')
       .lean();
     await emitToAdmins('sidebar:update', { type: 'listings' });
-    res.json({ message: 'Listing updated', item: serialize(type, fresh) });
+    res.json({
+      message: unhide
+        ? 'Listing unhidden'
+        : status === 'suspended'
+          ? 'Listing hidden'
+          : 'Listing updated',
+      item: serialize(type, fresh),
+    });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not update listing' });
   }
