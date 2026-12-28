@@ -3,35 +3,37 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
 import {
-  Users,
-  BookOpen,
-  Banknote,
-  Building2,
+  AlertTriangle,
   BadgeCheck,
+  Building2,
+  CreditCard,
+  Flag,
+  LifeBuoy,
+  Mail,
   RefreshCw,
   ShieldCheck,
+  Users,
 } from 'lucide-react'
+import { AdmShell, formatWhen } from '../../components/admin/AdminPrimitives'
+import { formatChartLabel, formatMonthLabel } from '../../components/admin/AdminCharts'
 import {
-  AdmShell,
-  AdmMast,
-  AdmStat,
-  formatWhen,
-  toneForStatus,
-  AdmBadge,
-} from '../../components/admin/AdminPrimitives'
-import {
-  AdmBarChart,
-  AdmDonutChart,
-  AdmHBarChart,
-  AdmLineChart,
-  formatChartLabel,
-} from '../../components/admin/AdminCharts'
-import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
+  DASH_PALETTE,
+  ModernAreaChart,
+  ModernDashHeader,
+  ModernKpiCard,
+  ModernMultiBarChart,
+  ModernProgressList,
+  ModernRingGauge,
+  fmtCompact,
+  fmtNpr,
+  fmtNprCompact,
+} from '../../components/dashboard/ModernDashboard'
 
 export default function AdminDashboard() {
   const { token } = useAuth()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [range, setRange] = useState(6)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -45,207 +47,552 @@ export default function AdminDashboard() {
   }, [load])
 
   const stats = data?.stats || {}
-  const monthly = useMemo(() => stats.monthly || [], [stats.monthly])
-  const byRole = useMemo(() => stats.byRole || [], [stats.byRole])
-  const byStatus = useMemo(() => stats.byStatus || [], [stats.byStatus])
+  const queues = data?.queues || {}
+  const monthlyAll = useMemo(() => stats.monthly || [], [stats.monthly])
+  const monthly = useMemo(() => monthlyAll.slice(-range), [monthlyAll, range])
+
+  const revenueSeries = useMemo(
+    () =>
+      monthly.map((m) => ({
+        label: formatMonthLabel(m),
+        value: Number(m.revenue) || 0,
+      })),
+    [monthly]
+  )
+
+  const bookingSeries = useMemo(
+    () =>
+      monthly.map((m) => ({
+        label: formatMonthLabel(m),
+        value: Number(m.count) || 0,
+      })),
+    [monthly]
+  )
+
+  const byRole = useMemo(() => {
+    const rows = stats.byRole || []
+    const total = Math.max(
+      1,
+      rows.reduce((sum, r) => sum + (Number(r.count) || 0), 0)
+    )
+    return rows.map((r, i) => ({
+      label: formatChartLabel(r._id || r.role),
+      value: Number(r.count) || 0,
+      display: fmtCompact(r.count),
+      share: Math.round(((Number(r.count) || 0) / total) * 100),
+      color: DASH_PALETTE[i % DASH_PALETTE.length],
+    }))
+  }, [stats.byRole])
+
+  const byStatus = useMemo(() => {
+    const rows = stats.byStatus || []
+    const colorMap = {
+      completed: '#2f8f5b',
+      confirmed: '#0d9488',
+      accepted: '#3b82f6',
+      pending: '#f59e0b',
+      requested: '#f59e0b',
+      cancelled: '#e1574c',
+      rejected: '#e1574c',
+    }
+    return rows.map((r) => {
+      const key = String(r._id || r.status || 'other').toLowerCase()
+      return {
+        label: formatChartLabel(key),
+        value: Number(r.count) || 0,
+        color: colorMap[key] || '#7c3aed',
+      }
+    })
+  }, [stats.byStatus])
+
+  const statusCounts = useMemo(() => {
+    const map = {}
+    ;(stats.byStatus || []).forEach((r) => {
+      map[String(r._id || r.status || '').toLowerCase()] = Number(r.count) || 0
+    })
+    return map
+  }, [stats.byStatus])
+
+  const totalBookings = Number(stats.bookings) || 0
+  const totalUsers = Number(stats.users) || 0
+  const totalListings =
+    (Number(stats.hotels) || 0) +
+    (Number(stats.guides) || 0) +
+    (Number(stats.activities) || 0)
+  const queueTotal =
+    (Number(queues.verifications) || 0) +
+    (Number(queues.support) || 0) +
+    (Number(queues.reports) || 0) +
+    (Number(queues.contacts) || 0)
+
+  const periodRevenue = revenueSeries.reduce((sum, x) => sum + x.value, 0)
+  const completionPct = totalBookings
+    ? Math.round(((statusCounts.completed || 0) / totalBookings) * 100)
+    : 0
+  const pendingPct = totalBookings
+    ? Math.round(
+        (((statusCounts.pending || 0) + (statusCounts.requested || 0)) /
+          totalBookings) *
+          100
+      )
+    : 0
+  const cancelPct = totalBookings
+    ? Math.round(
+        (((statusCounts.cancelled || 0) + (statusCounts.rejected || 0)) /
+          totalBookings) *
+          100
+      )
+    : 0
+  const activeSharePct = totalListings
+    ? Math.round(((Number(stats.hotels) || 0) / totalListings) * 100)
+    : 0
+
+  const recentBookings = data?.recentBookings || []
+  const recentUsers = data?.recentUsers || []
+
+  const alertRows = [
+    {
+      title: 'Pending provider verifications',
+      sub: 'Review KYC documents before approving listings',
+      count: Number(queues.verifications) || 0,
+      to: '/admin/verifications',
+      color: '#d97706',
+      icon: BadgeCheck,
+    },
+    {
+      title: 'Open support tickets',
+      sub: 'Respond to traveller and host inquiries',
+      count: Number(queues.support) || 0,
+      to: '/admin/support',
+      color: '#3b82f6',
+      icon: LifeBuoy,
+    },
+    {
+      title: 'Open reports',
+      sub: 'Investigate flagged listings or users',
+      count: Number(queues.reports) || 0,
+      to: '/admin/reports',
+      color: '#e1574c',
+      icon: Flag,
+    },
+    {
+      title: 'New contact messages',
+      sub: 'Public contact form messages awaiting reply',
+      count: Number(queues.contacts) || 0,
+      to: '/admin/contacts',
+      color: '#0d9488',
+      icon: Mail,
+    },
+  ]
+
+  const recommendations = [
+    queues.verifications > 0
+      ? {
+          title: 'Clear pending KYC queue',
+          sub: `${queues.verifications} provider(s) awaiting review.`,
+          metric: `${queues.verifications} open`,
+          to: '/admin/verifications',
+          color: '#2f8f5b',
+          icon: BadgeCheck,
+        }
+      : {
+          title: 'All verifications up to date',
+          sub: 'No providers waiting for KYC approval right now.',
+          metric: 'Done',
+          to: '/admin/verifications',
+          color: '#2f8f5b',
+          icon: BadgeCheck,
+        },
+    {
+      title: 'Inspect payments & refunds',
+      sub: 'Reconcile Khalti transactions and pending refunds.',
+      metric: 'Open',
+      to: '/admin/payments',
+      color: '#3b82f6',
+      icon: CreditCard,
+    },
+    {
+      title: 'Manage catalog listings',
+      sub: `${totalListings} hotels, guides, and activities listed.`,
+      metric: `${totalListings} total`,
+      to: '/admin/listings',
+      color: '#d97706',
+      icon: Building2,
+    },
+    {
+      title: 'Audit user accounts',
+      sub: `${totalUsers} registered users across all roles.`,
+      metric: `${totalUsers} users`,
+      to: '/admin/users',
+      color: '#7c3aed',
+      icon: Users,
+    },
+  ]
 
   return (
     <AdmShell>
-      {/* Hello Mast - Authentic Nepal design system matching TouristDashboard */}
-      <section className="gd-tdash-hello">
-        {/* Top: Sharp rectangular date badge */}
-        <div className="gd-tdash-hello-top">
-          <DashboardDateBadge />
-        </div>
-
-        {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
-        <div className="gd-tdash-hello-main">
-          <div className="gd-tdash-welcome-title-wrap">
-            <div className="flex flex-col items-start gap-1">
-              <span className="gd-desk-tag-badge">
-                <ShieldCheck className="h-3 w-3 inline mr-1" />
-                Administrator Operations Desk
-              </span>
-              <h1>Operations Dashboard</h1>
-            </div>
-          </div>
-
-          <div className="gd-tdash-hello-cta">
+      <div className="gd-mdash">
+        <ModernDashHeader
+          icon={ShieldCheck}
+          titleBold="Operations"
+          titleLight="Dashboard"
+          subtitle="Platform revenue, booking health, priority queues, and live marketplace insights."
+          cta={
             <button
               type="button"
-              className="gd-tdash-plan-btn"
+              className="gd-mdash-cta"
               onClick={load}
               disabled={loading}
-              title="Refresh platform statistics"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh Data</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
-          </div>
+          }
+        />
+
+        {/* 4-Card KPI Strip */}
+        <div className="gd-mdash-kpis">
+          <ModernKpiCard
+            label="Total Revenue"
+            value={loading ? '—' : fmtNprCompact(stats.revenue)}
+            delta={loading ? null : `${fmtNpr(stats.revenue)}`}
+            deltaTone="good"
+            caption="Completed booking value (NPR)"
+            to="/admin/payments"
+          />
+          <ModernKpiCard
+            label="Total Bookings"
+            value={loading ? '—' : fmtCompact(totalBookings)}
+            delta={loading ? null : `${completionPct}% completed`}
+            deltaTone="good"
+            caption="Across hotels, guides, activities & packages"
+            to="/admin/bookings"
+          />
+          <ModernKpiCard
+            label="Total Users"
+            value={loading ? '—' : fmtCompact(totalUsers)}
+            delta={loading ? null : `${totalListings} listings`}
+            deltaTone="muted"
+            caption="Registered platform accounts"
+            to="/admin/users"
+          />
+          <ModernKpiCard
+            label="Priority Queues"
+            value={loading ? '—' : fmtCompact(queueTotal)}
+            delta={
+              loading
+                ? null
+                : queueTotal > 0
+                  ? `${queues.verifications ?? 0} KYC pending`
+                  : 'All clear'
+            }
+            deltaTone={queueTotal > 0 ? 'warn' : 'good'}
+            caption="Verifications, support, reports & contacts"
+            to="/admin/verifications"
+          />
         </div>
 
-        {/* Bottom: Subtitle */}
-        <div className="gd-tdash-hello-bottom">
-          <span className="gd-tdash-hello-sub">
-            Queues, marketplace health, platform analytics, and platform activity in one central desk.
-          </span>
-        </div>
-      </section>
-
-      {/* KPI Stats Strip - matching TouristDashboard 5-item format */}
-      <div className="gd-tdash-stats">
-        <Link to="/admin/users" className="gd-tdash-stat">
-          <div>
-            <b>{loading ? '—' : (stats.users ?? 0)}</b>
-            <small>Total Users</small>
-          </div>
-          <i><Users className="h-4 w-4" /></i>
-        </Link>
-        <Link to="/admin/bookings" className="gd-tdash-stat is-blue">
-          <div>
-            <b>{loading ? '—' : (stats.bookings ?? 0)}</b>
-            <small>Bookings</small>
-          </div>
-          <i><BookOpen className="h-4 w-4" /></i>
-        </Link>
-        <div className="gd-tdash-stat is-yellow">
-          <div>
-            <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : `NPR ${Number(stats.revenue || 0).toLocaleString()}`}</b>
-            <small>Revenue</small>
-          </div>
-          <i><Banknote className="h-4 w-4" /></i>
-        </div>
-        <div className="gd-tdash-stat is-green">
-          <div>
-            <b>{loading ? '—' : ((stats.hotels || 0) + (stats.guides || 0) + (stats.activities || 0))}</b>
-            <small>Listings</small>
-          </div>
-          <i><Building2 className="h-4 w-4" /></i>
-        </div>
-        <Link to="/admin/verifications" className="gd-tdash-stat is-purple">
-          <div>
-            <b>{loading ? '—' : (data?.queues?.verifications ?? 0)}</b>
-            <small>Verifications</small>
-          </div>
-          <i><BadgeCheck className="h-4 w-4" /></i>
-        </Link>
-      </div>
-
-      <div className="gd-adm-body gd-dash-below">
-        {loading ? (
-          <p className="gd-adm-muted">Loading dashboard…</p>
-        ) : (
-          <>
-
-            <div className="gd-adm-grid cols-2 gd-adm-charts-row" style={{ marginTop: 12 }}>
-              <section className="gd-adm-panel">
-                <h2>Bookings trend</h2>
-                <p className="gd-adm-chart-caption">Monthly booking volume (last 12 months)</p>
-                <AdmBarChart data={monthly} valueKey="count" barColor="var(--adm-mark)" />
-              </section>
-
-              <section className="gd-adm-panel">
-                <h2>Revenue trend</h2>
-                <p className="gd-adm-chart-caption">Completed booking value by month</p>
-                <AdmLineChart
-                  data={monthly}
-                  valueKey="revenue"
-                  strokeColor="var(--color-brand)"
-                  formatValue={(v) => `NPR ${Number(v).toLocaleString()}`}
-                />
-              </section>
+        {/* Performance Overview */}
+        <section className="gd-mdash-card">
+          <div className="gd-mdash-card-head">
+            <div className="gd-mdash-card-title-group">
+              <h2 className="gd-mdash-card-title">
+                Performance <span>Overview</span>
+              </h2>
             </div>
+            <div className="gd-mdash-seg" role="tablist" aria-label="Time range">
+              {[6, 12].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="tab"
+                  aria-selected={range === n}
+                  className={range === n ? 'is-selected' : ''}
+                  onClick={() => setRange(n)}
+                >
+                  Last {n}M
+                </button>
+              ))}
+            </div>
+          </div>
 
-            <div className="gd-adm-grid cols-3 gd-adm-charts-row" style={{ marginTop: 12 }}>
-              <section className="gd-adm-panel">
-                <h2>Users by role</h2>
-                <p className="gd-adm-chart-caption">Platform account breakdown</p>
-                <AdmDonutChart
-                  data={byRole}
-                  formatLabel={formatChartLabel}
-                />
-              </section>
-
-              <section className="gd-adm-panel">
-                <h2>Bookings by status</h2>
-                <p className="gd-adm-chart-caption">Current booking pipeline</p>
-                <AdmHBarChart
-                  data={byStatus}
-                  formatLabel={formatChartLabel}
-                />
-              </section>
-
-              <section className="gd-adm-panel">
-                <h2>Priority queues</h2>
-                <div className="gd-adm-queue">
-                  <Link to="/admin/payments">
-                    <span>Payment management</span>
-                    <strong>Open</strong>
-                  </Link>
-                  <Link to="/admin/verifications">
-                    <span>Pending verifications</span>
-                    <strong>{data?.queues?.verifications ?? 0}</strong>
-                  </Link>
-                  <Link to="/admin/support">
-                    <span>Open support tickets</span>
-                    <strong>{data?.queues?.support ?? 0}</strong>
-                  </Link>
-                  <Link to="/admin/reports">
-                    <span>Open reports</span>
-                    <strong>{data?.queues?.reports ?? 0}</strong>
-                  </Link>
-                  <Link to="/admin/contacts">
-                    <span>New contact messages</span>
-                    <strong>{data?.queues?.contacts ?? 0}</strong>
-                  </Link>
+          <div className="gd-mdash-overview-grid">
+            <div className="gd-mdash-chart-box">
+              <div className="gd-mdash-chart-hero">
+                <div className="gd-mdash-chart-hero-stat">
+                  <strong>{loading ? '—' : fmtNprCompact(periodRevenue)}</strong>
+                  <small>Revenue · Last {range} months</small>
                 </div>
-              </section>
+                <span className="gd-mdash-chip gd-mdash-chip--good">NPR</span>
+              </div>
+              {loading ? (
+                <div className="gd-mdash-chart-empty">Loading chart…</div>
+              ) : (
+                <ModernAreaChart
+                  data={revenueSeries}
+                  color="#2f8f5b"
+                  formatValue={fmtNpr}
+                  gradientId="gdAdminRevArea"
+                />
+              )}
             </div>
 
-            <div className="gd-adm-grid cols-2" style={{ marginTop: 12 }}>
-              <section className="gd-adm-panel">
-                <h2>Recent users</h2>
-                {(data?.recentUsers || []).map((u) => (
-                  <div className="gd-adm-list-row" key={u.id}>
-                    <div>
-                      <strong>{u.name}</strong>
-                      <div className="gd-adm-muted" style={{ padding: 0 }}>
-                        {u.email}
-                      </div>
-                    </div>
-                    <AdmBadge tone={toneForStatus(u.verificationStatus)}>
-                      {u.role}
-                    </AdmBadge>
-                  </div>
-                ))}
-              </section>
-              <section className="gd-adm-panel">
-                <h2>Recent bookings</h2>
-                {(data?.recentBookings || []).map((b) => {
-                  const listing =
-                    b.hotel?.name ||
-                    b.guide?.name ||
-                    b.activity?.name ||
-                    b.package?.name ||
-                    b.type
-                  return (
-                    <div className="gd-adm-list-row" key={b._id}>
-                      <div>
-                        <strong>{listing}</strong>
-                        <div className="gd-adm-muted" style={{ padding: 0 }}>
-                          {b.tourist?.name || 'Traveller'} · {formatWhen(b.createdAt)}
+            <div className="gd-mdash-chart-box">
+              <div className="gd-mdash-chart-hero">
+                <div className="gd-mdash-chart-hero-stat">
+                  <strong>
+                    {loading
+                      ? '—'
+                      : fmtCompact(bookingSeries.reduce((s, x) => s + x.value, 0))}
+                  </strong>
+                  <small>Bookings · Last {range} months</small>
+                </div>
+                <span className="gd-mdash-chip">Volume</span>
+              </div>
+              {loading ? (
+                <div className="gd-mdash-chart-empty">Loading chart…</div>
+              ) : (
+                <ModernMultiBarChart
+                  data={bookingSeries}
+                  formatValue={(v) => `${v} bookings`}
+                />
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Middle 2-Column Section */}
+        <div className="gd-mdash-grid-2">
+          <div className="gd-mdash-stack">
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <div>
+                  <h2 className="gd-mdash-card-title">
+                    What&apos;s Working <span>· Recent Bookings</span>
+                  </h2>
+                </div>
+                <Link to="/admin/bookings" className="gd-mdash-chip">
+                  View all
+                </Link>
+              </div>
+              <div className="gd-mdash-ranked">
+                {recentBookings.length === 0 ? (
+                  <p className="gd-mdash-card-sub">No recent bookings yet.</p>
+                ) : (
+                  recentBookings.slice(0, 5).map((b, i) => {
+                    const listing =
+                      b.hotel?.name ||
+                      b.guide?.name ||
+                      b.activity?.name ||
+                      b.package?.name ||
+                      b.title ||
+                      b.type
+                    return (
+                      <Link
+                        to="/admin/bookings"
+                        className="gd-mdash-ranked-row"
+                        key={b._id}
+                      >
+                        <span
+                          className="gd-mdash-icon-dot"
+                          style={{
+                            background: DASH_PALETTE[i % DASH_PALETTE.length],
+                          }}
+                          aria-hidden="true"
+                        >
+                          {String(listing || 'B')[0].toUpperCase()}
+                        </span>
+                        <div className="gd-mdash-ranked-copy">
+                          <strong>{listing}</strong>
+                          <small>
+                            {b.tourist?.name || 'Traveller'} · {formatWhen(b.createdAt)}
+                          </small>
                         </div>
+                        <span className="gd-mdash-ranked-val">
+                          {fmtNprCompact(b.totalAmount || 0)}
+                        </span>
+                        <span className="gd-mdash-ranked-tag">
+                          {formatChartLabel(b.status)}
+                        </span>
+                      </Link>
+                    )
+                  })
+                )}
+              </div>
+            </section>
+
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <h2 className="gd-mdash-card-title">
+                  Users by Role <span>Comparison</span>
+                </h2>
+                <Link to="/admin/users" className="gd-mdash-chip">
+                  {totalUsers} users
+                </Link>
+              </div>
+              <ModernProgressList items={byRole} emptyText="No user breakdown yet." />
+            </section>
+
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <h2 className="gd-mdash-card-title">
+                  Platform Insights <span>· Key Ratios</span>
+                </h2>
+                <span className="gd-mdash-chip">{totalListings} listings</span>
+              </div>
+              <div className="gd-mdash-gauges">
+                <ModernRingGauge
+                  label="Completion Rate"
+                  subtitle={`${statusCounts.completed || 0} completed`}
+                  pct={completionPct}
+                  color="#2f8f5b"
+                />
+                <ModernRingGauge
+                  label="Pending Queue"
+                  subtitle={`${(statusCounts.pending || 0) + (statusCounts.requested || 0)} awaiting`}
+                  pct={pendingPct}
+                  color="#f59e0b"
+                />
+                <ModernRingGauge
+                  label="Cancel / Reject"
+                  subtitle={`${(statusCounts.cancelled || 0) + (statusCounts.rejected || 0)} closed`}
+                  pct={cancelPct}
+                  color="#e1574c"
+                />
+                <ModernRingGauge
+                  label="Hotels Share"
+                  subtitle={`${stats.hotels || 0} of ${totalListings}`}
+                  pct={activeSharePct}
+                  color="#3b82f6"
+                />
+              </div>
+
+              {recentUsers.length > 0 ? (
+                <div className="gd-mdash-ranked" style={{ marginTop: 4 }}>
+                  {recentUsers.slice(0, 3).map((u, i) => (
+                    <div className="gd-mdash-ranked-row" key={u.id}>
+                      <span
+                        className="gd-mdash-icon-dot"
+                        style={{
+                          background: DASH_PALETTE[(i + 1) % DASH_PALETTE.length],
+                        }}
+                      >
+                        {String(u.name || 'U')[0].toUpperCase()}
+                      </span>
+                      <div className="gd-mdash-ranked-copy">
+                        <strong>{u.name}</strong>
+                        <small>{u.email}</small>
                       </div>
-                      <AdmBadge tone={toneForStatus(b.status)}>
-                        {b.status}
-                      </AdmBadge>
+                      <span className="gd-mdash-ranked-tag">
+                        {formatChartLabel(u.role)}
+                      </span>
                     </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          </div>
+
+          <div className="gd-mdash-stack">
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <div className="gd-mdash-card-title-group">
+                  <h2 className="gd-mdash-card-title">What Needs Attention</h2>
+                  <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                </div>
+                <span className="gd-mdash-chip gd-mdash-chip--warn">
+                  {pendingPct}% pending
+                </span>
+              </div>
+              <div className="gd-mdash-callout">
+                <strong>
+                  {(statusCounts.pending || 0) + (statusCounts.requested || 0)} pending
+                </strong>
+                <span>
+                  and {(statusCounts.cancelled || 0) + (statusCounts.rejected || 0)}{' '}
+                  cancelled/rejected out of {totalBookings} total bookings.
+                </span>
+              </div>
+              <ModernMultiBarChart
+                data={byStatus}
+                height={180}
+                formatValue={(v) => `${v} bookings`}
+                emptyText="No booking status data yet."
+              />
+            </section>
+
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <h2 className="gd-mdash-card-title">Priority Alerts</h2>
+                <span
+                  className={`gd-mdash-chip ${
+                    queueTotal > 0 ? 'gd-mdash-chip--danger' : 'gd-mdash-chip--good'
+                  }`}
+                >
+                  {queueTotal} open
+                </span>
+              </div>
+              <div className="gd-mdash-alerts">
+                {alertRows.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <Link to={item.to} className="gd-mdash-alert-row" key={item.title}>
+                      <span
+                        className="gd-mdash-sq-icon"
+                        style={{ background: item.color }}
+                        aria-hidden="true"
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="gd-mdash-alert-copy">
+                        <strong>{item.title}</strong>
+                        <span>{item.sub}</span>
+                      </div>
+                      <span
+                        className="gd-mdash-alert-metric"
+                        style={{ color: item.count > 0 ? item.color : undefined }}
+                      >
+                        {item.count}
+                      </span>
+                    </Link>
                   )
                 })}
-              </section>
-            </div>
-          </>
-        )}
+              </div>
+            </section>
+            <section className="gd-mdash-card">
+              <div className="gd-mdash-card-head">
+                <h2 className="gd-mdash-card-title">Recommendations</h2>
+                <span className="gd-mdash-chip gd-mdash-chip--good">Live</span>
+              </div>
+              <div className="gd-mdash-recs">
+                {recommendations.map((rec) => {
+                  const Icon = rec.icon
+                  return (
+                    <Link to={rec.to} className="gd-mdash-rec-row" key={rec.title}>
+                      <span
+                        className="gd-mdash-sq-icon"
+                        style={{ background: rec.color }}
+                        aria-hidden="true"
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="gd-mdash-rec-copy">
+                        <strong>{rec.title}</strong>
+                        <span>{rec.sub}</span>
+                      </div>
+                      <span
+                        className="gd-mdash-rec-metric"
+                        style={{ color: rec.color }}
+                      >
+                        {rec.metric}
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
     </AdmShell>
   )

@@ -1,28 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import {
-  ChevronRight,
-  BedDouble,
-  TrendingUp,
-  Banknote,
-  Building2,
-  Sparkles,
-  CheckCircle2,
+  AlertTriangle,
   ArrowRight,
-  BookOpen,
-  CalendarCheck,
-  FileText,
-  MessageSquare,
   BarChart3,
+  BedDouble,
+  Building2,
+  CalendarCheck,
+  MessageSquare,
+  Sparkles,
+  Tag,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
 import { formatDashboardSideWhen } from '../../utils/dashboardWhen'
-import { DashboardDonutChart, DashboardBarChart } from '../../components/dashboard/DashCharts'
-import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
-import chatbotIcon from '../../assets/chatbot.png'
+import {
+  DASH_PALETTE,
+  ModernAreaChart,
+  ModernDashHeader,
+  ModernKpiCard,
+  ModernMultiBarChart,
+  ModernProgressList,
+  ModernRingGauge,
+  fmtCompact,
+  fmtNpr,
+  fmtNprCompact,
+} from '../../components/dashboard/ModernDashboard'
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function listFrom(data, keys = ['items']) {
   if (!data) return []
@@ -33,21 +39,10 @@ function listFrom(data, keys = ['items']) {
   return []
 }
 
-function fmtMoney(n) {
-  const v = Number(n) || 0
-  if (v >= 1000000) return `NPR ${(v / 1000000).toFixed(1)}M`
-  if (v >= 1000) return `NPR ${(v / 1000).toFixed(1)}k`
-  return `NPR ${v.toLocaleString()}`
+function monthLabel(row) {
+  if (row._id?.m) return MONTHS[(row._id.m || 1) - 1] || '?'
+  return row.month || '?'
 }
-
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-
-const ROOM_FALLBACK_IMAGES = [
-  'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=500&q=80',
-  'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=500&q=80',
-  'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=500&q=80',
-  'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=500&q=80',
-]
 
 export default function HotelDashboard() {
   const { token, user } = useAuth()
@@ -57,464 +52,428 @@ export default function HotelDashboard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let cancelled = false
     async function load() {
       const [bookRes, roomRes, anRes] = await Promise.all([
         apiFetch('/api/hotel/bookings', { token }),
         apiFetch('/api/hotel/rooms', { token }),
         apiFetch('/api/hotel/analytics', { token }),
       ])
+      if (cancelled) return
       setBookings(bookRes.ok ? listFrom(bookRes.data, ['items', 'bookings']) : [])
       setRooms(roomRes.ok ? listFrom(roomRes.data, ['items', 'rooms']) : [])
       setAnalytics(anRes.ok ? anRes.data?.stats || anRes.data : null)
       setLoading(false)
     }
     load()
+    return () => {
+      cancelled = true
+    }
   }, [token])
 
-  const occupancyPct = useMemo(() => {
-    if (analytics?.occupancy == null) return null
-    return Math.min(100, Number(analytics.occupancy))
-  }, [analytics])
-
-  const occupancyLabel = occupancyPct == null ? '—' : `${occupancyPct}%`
-
+  const totalB = bookings.length
   const pending = bookings.filter((b) =>
     ['pending', 'requested'].includes(String(b.status || '').toLowerCase())
   ).length
-
-  const completed = analytics?.completed ?? bookings.filter((b) =>
-    String(b.status || '').toLowerCase() === 'completed'
+  const completed =
+    analytics?.completed ??
+    bookings.filter((b) => String(b.status || '').toLowerCase() === 'completed').length
+  const confirmed = bookings.filter((b) =>
+    ['confirmed', 'checked_in', 'accepted'].includes(String(b.status || '').toLowerCase())
+  ).length
+  const cancelled = bookings.filter((b) =>
+    ['cancelled', 'rejected'].includes(String(b.status || '').toLowerCase())
+  ).length
+  const paid = bookings.filter(
+    (b) => String(b.paymentStatus || '').toLowerCase() === 'paid'
+  ).length
+  const unpaidActive = bookings.filter(
+    (b) =>
+      !['paid', 'refunded'].includes(String(b.paymentStatus || '').toLowerCase()) &&
+      !['cancelled', 'rejected', 'completed'].includes(String(b.status || '').toLowerCase()) &&
+      Number(b.totalAmount) > 0
   ).length
 
-  const revenue = analytics?.revenue ?? 0
+  const revenue =
+    analytics?.revenue ??
+    bookings
+      .filter((b) => String(b.paymentStatus || '').toLowerCase() === 'paid')
+      .reduce((s, b) => s + (Number(b.paidAmount || b.totalAmount) || 0), 0)
 
-  const recent = bookings.slice(0, 4)
+  const occupancyPct =
+    analytics?.occupancy == null ? null : Math.min(100, Math.round(Number(analytics.occupancy)))
 
-  const bookingsByStatus = useMemo(() => {
-    if (bookings.length === 0) {
-      return [
-        { label: 'Confirmed', value: 0, color: '#10b981' },
-        { label: 'Pending', value: 0, color: '#f59e0b' },
-        { label: 'Completed', value: 0, color: '#3b82f6' },
-      ]
-    }
-    const counts = {}
-    bookings.forEach((b) => {
-      const s = String(b.status || 'pending').toLowerCase()
-      counts[s] = (counts[s] || 0) + 1
-    })
-    const colorMap = {
-      pending: '#f59e0b',
-      confirmed: '#10b981',
-      completed: '#3b82f6',
-      cancelled: '#ef4444',
-      checked_in: '#06b6d4',
-      checked_out: '#8b5cf6',
-      rejected: '#f97316',
-    }
-    return Object.entries(counts).map(([rawKey, value]) => {
-      const formattedLabel = rawKey.charAt(0).toUpperCase() + rawKey.slice(1).replace(/_/g, ' ')
-      return {
-        label: formattedLabel,
-        value,
-        color: colorMap[rawKey] || '#64748b',
-      }
-    })
-  }, [bookings])
-
-
-  const monthlyChartData = useMemo(() => {
+  const revenueSeries = useMemo(() => {
     const raw = analytics?.monthly || []
-    if (raw.length) {
-      return raw.map((row) => {
-        const label = row._id ? `${MONTHS[(row._id.m || 1) - 1]}` : row.month || '?'
-        return { label, value: Number(row.count) || 0, revenue: Number(row.revenue) || 0 }
-      })
-    }
-    return []
+    return raw.map((row) => ({
+      label: monthLabel(row),
+      value: Number(row.revenue) || 0,
+    }))
   }, [analytics])
 
+  const bookingSeries = useMemo(() => {
+    const raw = analytics?.monthly || []
+    return raw.map((row) => ({
+      label: monthLabel(row),
+      value: Number(row.count) || 0,
+    }))
+  }, [analytics])
+
+  const roomComparison = useMemo(() => {
+    const counts = new Map()
+    bookings.forEach((b) => {
+      const name = b.roomName || 'Room stay'
+      const prev = counts.get(name) || { count: 0, rev: 0 }
+      prev.count += 1
+      prev.rev += Number(b.totalAmount) || 0
+      counts.set(name, prev)
+    })
+    const entries = [...counts.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 5)
+    const total = Math.max(1, entries.reduce((s, [, v]) => s + v.count, 0))
+    return entries.map(([label, v], i) => ({
+      label,
+      value: v.count,
+      display: fmtNprCompact(v.rev),
+      share: Math.round((v.count / total) * 100),
+      color: DASH_PALETTE[i % DASH_PALETTE.length],
+    }))
+  }, [bookings])
+
+  const statusBars = useMemo(
+    () => [
+      { label: 'Confirmed', value: confirmed, color: '#0d9488' },
+      { label: 'Pending', value: pending, color: '#f59e0b' },
+      { label: 'Unpaid', value: unpaidActive, color: '#3b82f6' },
+      { label: 'Completed', value: completed, color: '#2f8f5b' },
+      { label: 'Cancelled', value: cancelled, color: '#e1574c' },
+    ],
+    [confirmed, pending, unpaidActive, completed, cancelled]
+  )
+
+  const completionPct = totalB ? Math.round((completed / totalB) * 100) : 0
+  const paidPct = totalB ? Math.round((paid / totalB) * 100) : 0
+  const pendingPct = totalB ? Math.round((pending / totalB) * 100) : 0
+
   return (
-    <div className="gd-htl-dash">
-      {/* Hello Mast - Authentic Nepal design system matching TouristDashboard */}
-      <section className="gd-tdash-hello">
-        {/* Top: Sharp rectangular date badge */}
-        <div className="gd-tdash-hello-top">
-          <DashboardDateBadge />
+    <div className="gd-mdash">
+      <ModernDashHeader
+        icon={Building2}
+        titleBold={user?.businessName || user?.name || 'Hotel'}
+        titleLight="Dashboard"
+        subtitle="Room inventory, guest reservations, occupancy, and NPR revenue performance."
+        secondaryAction={
+          <Link to="/hotel/ai" className="gd-mdash-cta gd-mdash-cta--ghost">
+            <Sparkles className="h-3.5 w-3.5" />
+            Ask AI
+          </Link>
+        }
+        cta={
+          <Link
+            to={pending > 0 ? '/hotel/bookings' : '/hotel/rooms'}
+            className={`gd-mdash-cta ${pending > 0 ? 'gd-mdash-cta--warn' : ''}`}
+          >
+            {pending > 0 ? `${pending} pending review` : 'Manage rooms'}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      />
+
+      {/* 4-Card KPI Strip */}
+      <div className="gd-mdash-kpis">
+        <ModernKpiCard
+          label="Total Revenue"
+          value={loading ? '—' : fmtNprCompact(revenue)}
+          delta={loading ? null : `${paid} paid`}
+          deltaTone="good"
+          caption={fmtNpr(revenue)}
+          to="/hotel/analytics"
+        />
+        <ModernKpiCard
+          label="Total Bookings"
+          value={loading ? '—' : fmtCompact(totalB)}
+          delta={loading ? null : pending > 0 ? `${pending} pending` : 'Up to date'}
+          deltaTone={pending > 0 ? 'warn' : 'good'}
+          caption={`${completed} completed stays`}
+          to="/hotel/bookings"
+        />
+        <ModernKpiCard
+          label="Occupancy Rate"
+          value={loading ? '—' : occupancyPct == null ? '—' : `${occupancyPct}%`}
+          delta={loading ? null : `${confirmed} active stays`}
+          deltaTone="muted"
+          caption="Based on live room availability"
+          to="/hotel/analytics"
+        />
+        <ModernKpiCard
+          label="Rooms Listed"
+          value={loading ? '—' : fmtCompact(rooms.length)}
+          delta={loading ? null : `${unpaidActive} unpaid bookings`}
+          deltaTone={unpaidActive > 0 ? 'warn' : 'good'}
+          caption="Active inventory in your property"
+          to="/hotel/rooms"
+        />
+      </div>
+
+      {/* Performance Overview */}
+      <section className="gd-mdash-card">
+        <div className="gd-mdash-card-head">
+          <h2 className="gd-mdash-card-title">
+            Performance <span>Overview</span>
+          </h2>
+          <Link to="/hotel/analytics" className="gd-mdash-chip">
+            Full analytics
+          </Link>
         </div>
-
-        {/* Middle Main Row: Badge + Title on left, Action CTA on right */}
-        <div className="gd-tdash-hello-main">
-          <div className="gd-tdash-welcome-title-wrap">
-            <div className="flex flex-col items-start gap-1">
-              <span className="gd-htl-dash-badge">
-                <Building2 className="h-3 w-3 inline mr-1" />
-                Hotel Operations Desk
-              </span>
-              <h1>{user?.businessName || user?.name || 'Hotel Property Desk'}</h1>
+        <div className="gd-mdash-overview-grid">
+          <div className="gd-mdash-chart-box">
+            <div className="gd-mdash-chart-hero">
+              <div className="gd-mdash-chart-hero-stat">
+                <strong>{loading ? '—' : fmtNprCompact(revenue)}</strong>
+                <small>Monthly Revenue (NPR)</small>
+              </div>
+              <span className="gd-mdash-chip gd-mdash-chip--good">NPR</span>
             </div>
-          </div>
-
-          <div className="gd-tdash-bot-track">
-            <Link
-              to="/hotel/ai"
-              className="gd-tdash-bot-patrol"
-              title="Need help? Ask GhumDhim AI"
-              aria-label="GhumDhim AI Assistant - Need help?"
-            >
-              <div className="gd-tdash-bot-bubble">
-                <span className="gd-tdash-bot-bubble-text">Need help?</span>
-                <span className="gd-tdash-bot-bubble-tail" aria-hidden="true" />
-              </div>
-              <div className="gd-tdash-bot-avatar-box">
-                <img
-                  src={chatbotIcon}
-                  alt="AI Assistant"
-                  className="gd-tdash-bot-avatar-img"
-                />
-                <span className="gd-tdash-bot-pulse-dot" aria-hidden="true" />
-              </div>
-            </Link>
-          </div>
-
-          <div className="gd-tdash-hello-cta">
-            {pending > 0 ? (
-              <Link to="/hotel/bookings" className="gd-tdash-plan-btn is-alert">
-                <span>{pending} pending review</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+            {loading ? (
+              <div className="gd-mdash-chart-empty">Loading chart…</div>
             ) : (
-              <Link to="/hotel/rooms" className="gd-tdash-plan-btn">
-                <span>Manage Rooms</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <ModernAreaChart
+                data={revenueSeries}
+                color="#2f8f5b"
+                formatValue={fmtNpr}
+                gradientId="gdHotelRevArea"
+                emptyText="Revenue trends will appear after bookings are recorded."
+              />
+            )}
+          </div>
+
+          <div className="gd-mdash-chart-box">
+            <div className="gd-mdash-chart-hero">
+              <div className="gd-mdash-chart-hero-stat">
+                <strong>
+                  {loading ? '—' : fmtCompact(bookingSeries.reduce((s, x) => s + x.value, 0))}
+                </strong>
+                <small>Monthly Bookings</small>
+              </div>
+              <span className="gd-mdash-chip">Volume</span>
+            </div>
+            {loading ? (
+              <div className="gd-mdash-chart-empty">Loading chart…</div>
+            ) : (
+              <ModernMultiBarChart
+                data={bookingSeries}
+                formatValue={(v) => `${v} bookings`}
+                emptyText="No monthly booking volume yet."
+              />
             )}
           </div>
         </div>
-
-        {/* Bottom: Subtitle */}
-        <div className="gd-tdash-hello-bottom">
-          <span className="gd-tdash-hello-sub">
-            Manage room inventory, guest reservations, and property revenue performance.
-          </span>
-        </div>
       </section>
 
-      {/* KPI Stats Strip - matching TouristDashboard 5-item format */}
-      <div className="gd-tdash-stats">
-        <Link to="/hotel/bookings" className="gd-tdash-stat">
-          <div>
-            <b>{loading ? '—' : bookings.length}</b>
-            <small>Total Bookings</small>
-          </div>
-          <i><BookOpen className="h-4 w-4" /></i>
-        </Link>
-        <Link to="/hotel/rooms" className="gd-tdash-stat is-blue">
-          <div>
-            <b>{loading ? '—' : rooms.length}</b>
-            <small>Rooms Listed</small>
-          </div>
-          <i><BedDouble className="h-4 w-4" /></i>
-        </Link>
-        <Link to="/hotel/analytics" className="gd-tdash-stat is-yellow">
-          <div>
-            <b>{loading ? '—' : occupancyLabel}</b>
-            <small>Occupancy Rate</small>
-          </div>
-          <i><TrendingUp className="h-4 w-4" /></i>
-        </Link>
-        <div className="gd-tdash-stat is-green">
-          <div>
-            <b>{loading ? '—' : completed}</b>
-            <small>Completed Stays</small>
-          </div>
-          <i><CheckCircle2 className="h-4 w-4" /></i>
-        </div>
-        <div className="gd-tdash-stat is-purple">
-          <div>
-            <b style={{ fontSize: '1.18rem' }}>{loading ? '—' : fmtMoney(revenue)}</b>
-            <small>Total Revenue</small>
-          </div>
-          <i><Banknote className="h-4 w-4" /></i>
-        </div>
-      </div>
+      {/* Middle 2-Column Section */}
+      <div className="gd-mdash-grid-2">
+        <div className="gd-mdash-stack">
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                What&apos;s Working <span>· Recent Bookings</span>
+              </h2>
+              <Link to="/hotel/bookings" className="gd-mdash-chip">
+                View all
+              </Link>
+            </div>
+            <div className="gd-mdash-ranked">
+              {bookings.length === 0 ? (
+                <p className="gd-mdash-card-sub">No guest bookings yet.</p>
+              ) : (
+                bookings.slice(0, 5).map((b, i) => (
+                  <Link to="/hotel/bookings" className="gd-mdash-ranked-row" key={b._id || b.id}>
+                    <span
+                      className="gd-mdash-icon-dot"
+                      style={{ background: DASH_PALETTE[i % DASH_PALETTE.length] }}
+                    >
+                      {String(b.tourist?.name || 'G')[0].toUpperCase()}
+                    </span>
+                    <div className="gd-mdash-ranked-copy">
+                      <strong>{bookingDisplayName(b)}</strong>
+                      <small>
+                        {b.tourist?.name || 'Guest'} · {formatDashboardSideWhen(b.createdAt).date}
+                      </small>
+                    </div>
+                    <span className="gd-mdash-ranked-val">{fmtNprCompact(b.totalAmount || 0)}</span>
+                    <span className="gd-mdash-ranked-tag">
+                      {String(b.status || 'pending').replace(/_/g, ' ')}
+                    </span>
+                  </Link>
+                ))
+              )}
+            </div>
+          </section>
 
-      {/* Property Performance & Analytics - Matching TouristDashboard TravelAnalytics format */}
-      <section className="gd-htl-dash-analytics-sec gd-dash-below">
-        <div className="gd-htl-dash-sec-head">
-          <div className="gd-htl-sec-head-left">
-            <div className="gd-htl-sec-head-icon">
-              <TrendingUp className="w-4 h-4 text-emerald-700" />
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Room <span>Comparison</span>
+              </h2>
+              <span className="gd-mdash-chip">{rooms.length} rooms</span>
             </div>
-            <div>
-              <h2>Property Performance & Analytics</h2>
-              <p>Live occupancy gauge, booking pipeline, and volume tracking</p>
-            </div>
-          </div>
-          <Link to="/hotel/analytics" className="gd-htl-dash-sublink">
-            <span>Full analytics view</span>
-            <ChevronRight className="h-3.5 w-3.5 inline ml-1" />
-          </Link>
-        </div>
+            <ModernProgressList
+              items={roomComparison}
+              emptyText="Room demand comparisons appear once guests start booking."
+            />
+          </section>
 
-        <div className="gd-htl-dash-analytics">
-          {/* Panel 1: Occupancy Rate */}
-          <div className="gd-htl-dash-chart-panel">
-            <div className="gd-htl-card-head">
-              <div>
-                <h3>Occupancy Rate</h3>
-                <p>Room-nights booked in the last 30 days</p>
-              </div>
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Property Insights <span>· Key Ratios</span>
+              </h2>
+              <span className="gd-mdash-chip">{rooms.length} rooms</span>
             </div>
-            <div className="gd-htl-chart-body flex flex-col justify-center gap-2">
-              <div className="gd-htl-ring-wrap">
-                <HotelRing pct={occupancyPct} />
-              </div>
-              <div className="gd-htl-ring-footer">
-                <span className="gd-htl-stat-pill">
-                  <BedDouble className="h-3.5 w-3.5 inline text-emerald-600 mr-1" />
-                  {rooms.length} active room type{rooms.length === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Panel 2: Booking Pipeline */}
-          <div className="gd-htl-dash-chart-panel">
-            <div className="gd-htl-card-head">
-              <div>
-                <h3>Booking Pipeline</h3>
-                <p>Reservations by status</p>
-              </div>
-              <span className="gd-htl-count-pill">{bookings.length} Total</span>
-            </div>
-            <div className="gd-htl-chart-body">
-              <DashboardDonutChart
-                data={bookingsByStatus}
-                total={bookings.length}
-                emptyLabel="No reservations recorded yet"
+            <div className="gd-mdash-gauges">
+              <ModernRingGauge
+                label="Occupancy"
+                subtitle="Live capacity"
+                pct={occupancyPct ?? 0}
+                color="#2f8f5b"
+              />
+              <ModernRingGauge
+                label="Completion"
+                subtitle={`${completed} of ${totalB}`}
+                pct={completionPct}
+                color="#3b82f6"
+              />
+              <ModernRingGauge
+                label="Paid Bookings"
+                subtitle={`${paid} settled`}
+                pct={paidPct}
+                color="#0d9488"
+              />
+              <ModernRingGauge
+                label="Pending Share"
+                subtitle={`${pending} awaiting`}
+                pct={pendingPct}
+                color="#f59e0b"
               />
             </div>
-          </div>
+          </section>
+        </div>
 
-          {/* Panel 3: Monthly Booking Trend */}
-          <div className="gd-htl-dash-chart-panel">
-            <div className="gd-htl-card-head">
-              <div>
-                <h3>Monthly Booking Trend</h3>
-                <p>Monthly reservation volume</p>
+        <div className="gd-mdash-stack">
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <div className="gd-mdash-card-title-group">
+                <h2 className="gd-mdash-card-title">What Needs Attention</h2>
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
               </div>
-              <span className="gd-htl-count-pill is-trend">
-                <TrendingUp className="h-3 w-3 inline mr-1 text-emerald-600" />
-                Last 6 months
+              <span className="gd-mdash-chip gd-mdash-chip--warn">{pending} pending</span>
+            </div>
+            <div className="gd-mdash-callout">
+              <strong>{pending} pending review</strong>
+              <span>and {unpaidActive} active booking(s) awaiting Khalti payment.</span>
+            </div>
+            <ModernMultiBarChart
+              data={statusBars}
+              height={180}
+              formatValue={(v) => `${v} bookings`}
+            />
+          </section>
+
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">Alerts & Actions</h2>
+              <span
+                className={`gd-mdash-chip ${
+                  pending + unpaidActive > 0 ? 'gd-mdash-chip--danger' : 'gd-mdash-chip--good'
+                }`}
+              >
+                {pending + unpaidActive} items
               </span>
             </div>
-            <div className="gd-htl-chart-body">
-              <DashboardBarChart data={monthlyChartData} />
+            <div className="gd-mdash-alerts">
+              <Link to="/hotel/bookings" className="gd-mdash-alert-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#d97706' }}>
+                  <CalendarCheck className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-alert-copy">
+                  <strong>Pending reservations</strong>
+                  <span>Accept or respond to incoming stay requests promptly.</span>
+                </div>
+                <span className="gd-mdash-alert-metric" style={{ color: '#d97706' }}>
+                  {pending}
+                </span>
+              </Link>
+              <Link to="/hotel/offers" className="gd-mdash-alert-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#7c3aed' }}>
+                  <Tag className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-alert-copy">
+                  <strong>Manage room offers</strong>
+                  <span>Promote off-peak rooms to boost occupancy rate.</span>
+                </div>
+                <span className="gd-mdash-alert-metric" style={{ color: '#7c3aed' }}>
+                  Offers
+                </span>
+              </Link>
+              <Link to="/hotel/chat" className="gd-mdash-alert-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#3b82f6' }}>
+                  <MessageSquare className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-alert-copy">
+                  <strong>Guest inbox</strong>
+                  <span>Reply to tourist questions about rooms & check-in.</span>
+                </div>
+                <span className="gd-mdash-alert-metric" style={{ color: '#3b82f6' }}>
+                  Chat
+                </span>
+              </Link>
             </div>
-          </div>
+          </section>
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">Recommendations</h2>
+              <span className="gd-mdash-chip gd-mdash-chip--good">Live</span>
+            </div>
+            <div className="gd-mdash-recs">
+              <Link to="/hotel/rooms" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#2f8f5b' }}>
+                  <BedDouble className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Keep room photos & pricing fresh</strong>
+                  <span>{rooms.length} room type(s) currently listed.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#2f8f5b' }}>
+                  Edit
+                </span>
+              </Link>
+              <Link to="/hotel/analytics" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#3b82f6' }}>
+                  <BarChart3 className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Check detailed analytics</strong>
+                  <span>Review seasonal trends and top-performing rooms.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#3b82f6' }}>
+                  Open
+                </span>
+              </Link>
+              <Link to="/hotel/profile" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#d97706' }}>
+                  <Building2 className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Review hotel profile & policies</strong>
+                  <span>Clear cancellation policies reduce disputes.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#d97706' }}>
+                  View
+                </span>
+              </Link>
+            </div>
+          </section>
         </div>
-
-      </section>
-
-      {/* Room Showcase - enhanced visual cards with larger images */}
-      <section className="gd-htl-dash-rooms-sec">
-        <div className="gd-htl-dash-sec-head">
-          <div className="gd-htl-sec-head-left">
-            <div className="gd-htl-sec-head-icon">
-              <BedDouble className="w-4 h-4 text-blue-700" />
-            </div>
-            <div>
-              <h2>Your Listed Rooms</h2>
-              <p>Visual overview of accommodations and capacity</p>
-            </div>
-          </div>
-          <Link to="/hotel/rooms" className="gd-htl-dash-sublink">
-            <span>Manage all ({rooms.length})</span>
-            <ChevronRight className="h-3.5 w-3.5 inline ml-1" />
-          </Link>
-        </div>
-
-        {rooms.length === 0 ? (
-          <div className="gd-htl-dash-empty-rooms">
-            <BedDouble className="h-6 w-6 text-emerald-600 mx-auto mb-1.5" />
-            <p>You haven&apos;t listed any rooms yet. Add your rooms to start receiving guest bookings.</p>
-            <Link to="/hotel/rooms" className="gd-ops-btn mt-2 inline-block">
-              + Add First Room
-            </Link>
-          </div>
-        ) : (
-          <div className="gd-htl-dash-room-grid">
-            {rooms.slice(0, 4).map((r, idx) => {
-              const img = r.images?.[0] || r.image || ROOM_FALLBACK_IMAGES[idx % ROOM_FALLBACK_IMAGES.length]
-              const roomPrice = Number(r.pricePerNight ?? r.price ?? r.rate ?? 0)
-              return (
-                <Link to="/hotel/rooms" key={r.id || r._id || idx} className="gd-htl-dash-room-card">
-                  <div className="gd-htl-dash-room-img">
-                    <img src={img} alt={r.name || r.title || 'Room'} loading="lazy" />
-                    <span className="gd-htl-dash-room-price">
-                      NPR {roomPrice.toLocaleString()}
-                      <small>/night</small>
-                    </span>
-                  </div>
-                  <div className="gd-htl-dash-room-info">
-                    <h4>{r.name || r.title || `Room #${idx + 1}`}</h4>
-                    <p>
-                      {[r.type || r.name, (r.capacity || r.maxGuests) ? `${r.capacity || r.maxGuests} guests max` : null]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Main Grid: Recent Bookings & Actions - flush fit */}
-      <div className="gd-htl-dash-body">
-        <section className="gd-htl-dash-panel">
-          <div className="gd-htl-dash-panel-header">
-            <h2>Recent reservations</h2>
-            <Link to="/hotel/bookings" className="gd-htl-dash-sublink">View all</Link>
-          </div>
-          {loading ? (
-            <p className="gd-ops-empty">Loading bookings...</p>
-          ) : recent.length === 0 ? (
-            <p className="gd-ops-empty">No reservations received yet. They will appear here in real time.</p>
-          ) : (
-            <ul className="gd-htl-dash-list">
-              {recent.map((b) => {
-                const when = formatDashboardSideWhen(
-                  b.checkIn || b.startDate || b.date,
-                  b.createdAt
-                )
-                return (
-                <li key={b.id || b._id}>
-                  <span className="gd-htl-dash-guest-avatar">
-                    {(b.guestName || b.tourist?.name || 'G').charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <strong className="block truncate">
-                      {b.guestName || b.tourist?.name || b.touristName || b.title || 'Guest'}
-                    </strong>
-                    <small className="gd-htl-dash-guest-sub">
-                      {bookingDisplayName(b)} · {String(b.status || 'pending').replace(/_/g, ' ')}
-                    </small>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <time className="gd-htl-dash-when">
-                      <span>{when.date}</span>
-                      {when.time ? <span>{when.time}</span> : null}
-                    </time>
-                    <span className="gd-htl-dash-status-pill" data-status={b.status}>
-                      {b.status || 'pending'}
-                    </span>
-                  </div>
-                </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-
-        <aside className="gd-htl-dash-panel">
-          <div className="gd-htl-dash-panel-header">
-            <h2 className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-emerald-600" />
-              Quick management
-            </h2>
-          </div>
-          <div className="gd-htl-dash-actions">
-            <Link to="/hotel/bookings">
-              <span className="gd-htl-action-label">
-                <span className="gd-htl-action-icon is-green">
-                  <CalendarCheck size={15} />
-                </span>
-                Review bookings
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            </Link>
-            <Link to="/hotel/rooms">
-              <span className="gd-htl-action-label">
-                <span className="gd-htl-action-icon is-blue">
-                  <BedDouble size={15} />
-                </span>
-                Edit room inventory
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            </Link>
-            <Link to="/hotel/profile">
-              <span className="gd-htl-action-label">
-                <span className="gd-htl-action-icon is-amber">
-                  <FileText size={15} />
-                </span>
-                Cancellation policy
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            </Link>
-            <Link to="/hotel/chat">
-              <span className="gd-htl-action-label">
-                <span className="gd-htl-action-icon is-purple">
-                  <MessageSquare size={15} />
-                </span>
-                Guest messages
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            </Link>
-            <Link to="/hotel/analytics">
-              <span className="gd-htl-action-label">
-                <span className="gd-htl-action-icon is-teal">
-                  <BarChart3 size={15} />
-                </span>
-                Detailed analytics scoreboard
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            </Link>
-          </div>
-        </aside>
       </div>
     </div>
   )
 }
-
-function HotelRing({ pct = null }) {
-  const size = 130
-  const strokeWidth = 10
-  const r = (size - strokeWidth) / 2
-  const circ = 2 * Math.PI * r
-  const hasPct = pct != null && Number.isFinite(Number(pct))
-  const value = hasPct ? Math.min(Number(pct), 100) : 0
-  const dash = ((value / 100) * circ).toFixed(2)
-  const cx = size / 2, cy = size / 2
-  const color = !hasPct ? '#94a3b8' : value >= 70 ? '#10b981' : value >= 40 ? '#f59e0b' : '#3b82f6'
-  return (
-    <div className="gd-htl-ring-wrap">
-      <svg width={size} height={size} role="img" aria-label="Occupancy ring" className="gd-htl-ring-svg">
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="currentColor" strokeOpacity={0.08} strokeWidth={strokeWidth} />
-        <circle
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${circ}`}
-          transform={`rotate(-90 ${cx} ${cy})`}
-          style={{ transition: 'stroke-dasharray 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}
-        />
-        <text x={cx} y={cy - 2} textAnchor="middle" className="gd-htl-ring-val" style={{ fill: color }}>
-          {hasPct ? `${value}%` : '—'}
-        </text>
-        <text x={cx} y={cy + 15} textAnchor="middle" className="gd-htl-ring-sub">
-          occupancy
-        </text>
-      </svg>
-    </div>
-  )
-}
-
-
-

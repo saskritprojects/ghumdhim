@@ -1,25 +1,38 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowRight,
-  BookOpen,
   Calendar,
-  CheckCircle2,
-  Clock,
+  Compass,
+  CreditCard,
   Heart,
   LifeBuoy,
-  Map,
+  Map as MapIcon,
   Package,
   Sparkles,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { apiFetch } from '../../utils/api'
-import TravelAnalyticsSection from '../../components/dashboard/TravelAnalyticsSection'
-import UpcomingHolidaysSection from '../../components/dashboard/UpcomingHolidaysSection'
+import { bookingDisplayName } from '../../utils/bookingDisplayName'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 import LiveWeatherSection from '../../components/dashboard/LiveWeatherSection'
-import DashboardDateBadge from '../../components/dashboard/DashboardDateBadge'
-import chatbotIcon from '../../assets/chatbot.png'
+import UpcomingHolidaysSection from '../../components/dashboard/UpcomingHolidaysSection'
+import {
+  DASH_PALETTE,
+  ModernAreaChart,
+  ModernDashHeader,
+  ModernDonutChart,
+  ModernKpiCard,
+  ModernMultiBarChart,
+  ModernProgressList,
+  ModernRingGauge,
+  fmtCompact,
+  fmtNpr,
+  fmtNprCompact,
+} from '../../components/dashboard/ModernDashboard'
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function listFrom(res, keys) {
   if (!res?.ok) return []
@@ -31,6 +44,13 @@ function listFrom(res, keys) {
   return []
 }
 
+function fmtWhen(value) {
+  if (!value) return 'Date pending'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 export default function TouristDashboard() {
   const { token, user } = useAuth()
   const [trips, setTrips] = useState([])
@@ -39,8 +59,7 @@ export default function TouristDashboard() {
   const [destinations, setDestinations] = useState([])
   const [loading, setLoading] = useState(true)
 
-  const firstName = user?.name?.split(' ')[0] || 'traveller'
-
+  const firstName = user?.name?.split(' ')[0] || 'Traveller'
 
   useEffect(() => {
     let cancelled = false
@@ -59,128 +78,511 @@ export default function TouristDashboard() {
       setLoading(false)
     }
     load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [token])
 
-
+  const totalSpend = useMemo(
+    () =>
+      bookings
+        .filter((b) => !['cancelled', 'rejected'].includes(String(b.status || '').toLowerCase()))
+        .reduce((sum, b) => sum + (Number(b.paidAmount || b.totalAmount) || 0), 0),
+    [bookings]
+  )
 
   const completedBookings = useMemo(
-    () => bookings.filter((b) => String(b.status).toLowerCase() === 'completed').length,
+    () => bookings.filter((b) => String(b.status || '').toLowerCase() === 'completed').length,
     [bookings]
   )
   const upcomingBookings = useMemo(
-    () => bookings.filter((b) => ['confirmed', 'pending', 'accepted'].includes(String(b.status).toLowerCase())).length,
+    () =>
+      bookings.filter((b) =>
+        ['confirmed', 'pending', 'accepted'].includes(String(b.status || '').toLowerCase())
+      ).length,
+    [bookings]
+  )
+  const paidBookings = useMemo(
+    () => bookings.filter((b) => String(b.paymentStatus || '').toLowerCase() === 'paid').length,
+    [bookings]
+  )
+  const unpaidActive = useMemo(
+    () =>
+      bookings.filter(
+        (b) =>
+          !['paid', 'refunded'].includes(String(b.paymentStatus || '').toLowerCase()) &&
+          !['cancelled', 'rejected', 'completed'].includes(String(b.status || '').toLowerCase()) &&
+          Number(b.totalAmount) > 0
+      ).length,
+    [bookings]
+  )
+  const cancelledBookings = useMemo(
+    () =>
+      bookings.filter((b) =>
+        ['cancelled', 'rejected'].includes(String(b.status || '').toLowerCase())
+      ).length,
     [bookings]
   )
 
+  const monthlySpendSeries = useMemo(() => {
+    const map = new Map()
+    bookings.forEach((b) => {
+      if (['cancelled', 'rejected'].includes(String(b.status || '').toLowerCase())) return
+      const d = new Date(b.createdAt || b.startDate || b.checkIn || Date.now())
+      if (Number.isNaN(d.getTime())) return
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const label = `${MONTHS[d.getMonth()]} '${String(d.getFullYear()).slice(-2)}`
+      const prev = map.get(key) || { label, value: 0 }
+      prev.value += Number(b.paidAmount || b.totalAmount) || 0
+      map.set(key, prev)
+    })
+    return [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([, v]) => v)
+  }, [bookings])
+
+  const categoryBars = useMemo(() => {
+    const counts = { Hotel: 0, Guide: 0, Activity: 0, Package: 0 }
+    bookings.forEach((b) => {
+      const t = String(b.type || '').toLowerCase()
+      if (t === 'hotel') counts.Hotel += 1
+      else if (t === 'guide') counts.Guide += 1
+      else if (t === 'activity') counts.Activity += 1
+      else if (t === 'package') counts.Package += 1
+    })
+    return [
+      { label: 'Hotel', value: counts.Hotel, color: '#2f8f5b' },
+      { label: 'Guide', value: counts.Guide, color: '#3b82f6' },
+      { label: 'Activity', value: counts.Activity, color: '#0d9488' },
+      { label: 'Package', value: counts.Package, color: '#f59e0b' },
+    ]
+  }, [bookings])
+
+  const categorySpendDonut = useMemo(() => {
+    const totals = { Hotel: 0, Guide: 0, Activity: 0, Package: 0 }
+    bookings.forEach((b) => {
+      if (['cancelled', 'rejected'].includes(String(b.status || '').toLowerCase())) return
+      const t = String(b.type || '').toLowerCase()
+      const amt = Number(b.paidAmount || b.totalAmount) || 0
+      if (t === 'hotel') totals.Hotel += amt
+      else if (t === 'guide') totals.Guide += amt
+      else if (t === 'activity') totals.Activity += amt
+      else if (t === 'package') totals.Package += amt
+    })
+    return [
+      { label: 'Hotels', value: totals.Hotel, color: '#2f8f5b' },
+      { label: 'Guides', value: totals.Guide, color: '#3b82f6' },
+      { label: 'Activities', value: totals.Activity, color: '#0d9488' },
+      { label: 'Packages', value: totals.Package, color: '#f59e0b' },
+    ]
+  }, [bookings])
+
+  const statusProgress = useMemo(() => {
+    const total = Math.max(1, bookings.length)
+    const map = new Map()
+    bookings.forEach((b) => {
+      const k = String(b.status || 'pending').toLowerCase()
+      map.set(k, (map.get(k) || 0) + 1)
+    })
+    const colorMap = {
+      completed: '#2f8f5b',
+      confirmed: '#0d9488',
+      accepted: '#3b82f6',
+      pending: '#f59e0b',
+      cancelled: '#e1574c',
+      rejected: '#e1574c',
+    }
+    return [...map.entries()].map(([k, val], i) => ({
+      label: k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '),
+      value: val,
+      display: String(val),
+      share: Math.round((val / total) * 100),
+      color: colorMap[k] || DASH_PALETTE[i % DASH_PALETTE.length],
+    }))
+  }, [bookings])
+
+  const statusAttentionBars = useMemo(
+    () => [
+      { label: 'Upcoming', value: upcomingBookings, color: '#3b82f6' },
+      { label: 'Unpaid', value: unpaidActive, color: '#f59e0b' },
+      { label: 'Completed', value: completedBookings, color: '#2f8f5b' },
+      { label: 'Cancelled', value: cancelledBookings, color: '#e1574c' },
+    ],
+    [upcomingBookings, unpaidActive, completedBookings, cancelledBookings]
+  )
+
+  const totalB = bookings.length
+  const completedPct = totalB ? Math.round((completedBookings / totalB) * 100) : 0
+  const paidPct = totalB ? Math.round((paidBookings / totalB) * 100) : 0
+  const upcomingPct = totalB ? Math.round((upcomingBookings / totalB) * 100) : 0
+  const savedPct = totalB + wishlistCount ? Math.round((wishlistCount / (totalB + wishlistCount)) * 100) : 0
+
+  const topBookings = useMemo(() => bookings.slice(0, 5), [bookings])
 
   return (
-    <div>
-      {/* Hello Mast - Authentic design system */}
-      <section className="gd-tdash-hello">
-        {/* Top: Sharp rectangular date badge */}
-        <div className="gd-tdash-hello-top">
-          <DashboardDateBadge />
+    <div className="gd-mdash">
+      <ModernDashHeader
+        icon={Compass}
+        titleBold={`Welcome back, ${firstName}`}
+        titleLight="· Overview"
+        subtitle="Your trips, bookings, NPR spend, and saved places across Nepal."
+        secondaryAction={
+          <Link to="/tourist/ai" className="gd-mdash-cta gd-mdash-cta--ghost">
+            <Sparkles className="h-3.5 w-3.5" />
+            Ask AI
+          </Link>
+        }
+        cta={
+          <Link to="/plan" className="gd-mdash-cta">
+            Plan a trip
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      />
+
+      {/* 4-Card KPI Strip */}
+      <div className="gd-mdash-kpis">
+        <ModernKpiCard
+          label="Total Spend"
+          value={loading ? '—' : fmtNprCompact(totalSpend)}
+          delta={loading ? null : `${paidBookings} paid`}
+          deltaTone="good"
+          caption="Active & completed bookings (NPR)"
+          to="/tourist/payments"
+        />
+        <ModernKpiCard
+          label="Total Bookings"
+          value={loading ? '—' : fmtCompact(totalB)}
+          delta={loading ? null : `${upcomingBookings} upcoming`}
+          deltaTone="good"
+          caption={`${completedBookings} completed trips`}
+          to="/tourist/bookings"
+        />
+        <ModernKpiCard
+          label="Planned Trips"
+          value={loading ? '—' : fmtCompact(trips.length)}
+          delta={loading ? null : trips.length > 0 ? 'Itineraries ready' : 'Plan one'}
+          deltaTone="muted"
+          caption="Custom & AI-generated itineraries"
+          to="/tourist/trips"
+        />
+        <ModernKpiCard
+          label="Saved Wishlist"
+          value={loading ? '—' : fmtCompact(wishlistCount)}
+          delta={loading ? null : unpaidActive > 0 ? `${unpaidActive} unpaid` : 'All settled'}
+          deltaTone={unpaidActive > 0 ? 'warn' : 'good'}
+          caption="Saved places, stays, guides & packages"
+          to="/tourist/wishlist"
+        />
+      </div>
+
+      {/* Performance Overview */}
+      <section className="gd-mdash-card">
+        <div className="gd-mdash-card-head">
+          <h2 className="gd-mdash-card-title">
+            Travel <span>Overview</span>
+          </h2>
+          <Link to="/tourist/analytics" className="gd-mdash-chip">
+            Full analytics
+          </Link>
         </div>
 
-        {/* Middle Main Row: Username on left, bot rolling horizontally in between, and Plan a trip on right */}
-        <div className="gd-tdash-hello-main">
-          <div className="gd-tdash-welcome-title-wrap">
-            <h1>Welcome back, {firstName}</h1>
-          </div>
-
-          <div className="gd-tdash-bot-track">
-            <Link
-              to="/tourist/ai"
-              className="gd-tdash-bot-patrol"
-              title="Need help? Ask GhumDhim AI"
-              aria-label="GhumDhim AI Assistant - Need help?"
-            >
-              <div className="gd-tdash-bot-bubble">
-                <span className="gd-tdash-bot-bubble-text">Need help?</span>
-                <span className="gd-tdash-bot-bubble-tail" aria-hidden="true" />
+        <div className="gd-mdash-overview-grid">
+          <div className="gd-mdash-chart-box">
+            <div className="gd-mdash-chart-hero">
+              <div className="gd-mdash-chart-hero-stat">
+                <strong>{loading ? '—' : fmtNprCompact(totalSpend)}</strong>
+                <small>Booking Spend (NPR)</small>
               </div>
-              <div className="gd-tdash-bot-avatar-box">
-                <img
-                  src={chatbotIcon}
-                  alt="AI Assistant"
-                  className="gd-tdash-bot-avatar-img"
-                />
-                <span className="gd-tdash-bot-pulse-dot" aria-hidden="true" />
+              <span className="gd-mdash-chip gd-mdash-chip--good">NPR</span>
+            </div>
+            {loading ? (
+              <div className="gd-mdash-chart-empty">Loading chart…</div>
+            ) : (
+              <ModernAreaChart
+                data={monthlySpendSeries}
+                color="#2f8f5b"
+                formatValue={fmtNpr}
+                gradientId="gdTouristSpendArea"
+                emptyText="Book a hotel, guide, activity, or package to see your spend trend."
+              />
+            )}
+          </div>
+
+          <div className="gd-mdash-chart-box">
+            <div className="gd-mdash-chart-hero">
+              <div className="gd-mdash-chart-hero-stat">
+                <strong>{loading ? '—' : fmtCompact(totalB)}</strong>
+                <small>Bookings by Type</small>
               </div>
-            </Link>
+              <span className="gd-mdash-chip">Mix</span>
+            </div>
+            {loading ? (
+              <div className="gd-mdash-chart-empty">Loading chart…</div>
+            ) : (
+              <ModernMultiBarChart
+                data={categoryBars}
+                formatValue={(v) => `${v} booking${v === 1 ? '' : 's'}`}
+              />
+            )}
           </div>
-
-          <div className="gd-tdash-hello-cta">
-            <Link to="/plan" className="gd-tdash-plan-btn">
-              Plan a trip
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Bottom: Subtitle */}
-        <div className="gd-tdash-hello-bottom">
-          <span className="gd-tdash-hello-sub">
-            Your trips, bookings, and saved places — in one desk.
-          </span>
         </div>
       </section>
 
-      {/* KPI Stats Strip */}
-      <div className="gd-tdash-stats">
-        <Link to="/tourist/trips" className="gd-tdash-stat">
-          <div>
-            <b>{loading ? '—' : trips.length}</b>
-            <small>Trips</small>
-          </div>
-          <i><Map className="h-4 w-4" /></i>
-        </Link>
-        <Link to="/tourist/bookings" className="gd-tdash-stat is-blue">
-          <div>
-            <b>{loading ? '—' : bookings.length}</b>
-            <small>Bookings</small>
-          </div>
-          <i><BookOpen className="h-4 w-4" /></i>
-        </Link>
-        <Link to="/tourist/wishlist" className="gd-tdash-stat is-yellow">
-          <div>
-            <b>{loading ? '—' : wishlistCount}</b>
-            <small>Wishlist</small>
-          </div>
-          <i><Heart className="h-4 w-4" /></i>
-        </Link>
-        <div className="gd-tdash-stat is-green">
-          <div>
-            <b>{loading ? '—' : completedBookings}</b>
-            <small>Completed</small>
-          </div>
-          <i><CheckCircle2 className="h-4 w-4" /></i>
+      {/* Middle 2-Column Section */}
+      <div className="gd-mdash-grid-2">
+        <div className="gd-mdash-stack">
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Recent Bookings <span>· NPR</span>
+              </h2>
+              <Link to="/tourist/bookings" className="gd-mdash-chip">
+                View all
+              </Link>
+            </div>
+            <div className="gd-mdash-ranked">
+              {topBookings.length === 0 ? (
+                <p className="gd-mdash-card-sub">No bookings yet. Explore Nepal to get started.</p>
+              ) : (
+                topBookings.map((b, i) => (
+                  <Link
+                    to="/tourist/bookings"
+                    className="gd-mdash-ranked-row"
+                    key={b._id || b.id}
+                  >
+                    <span
+                      className="gd-mdash-icon-dot"
+                      style={{ background: DASH_PALETTE[i % DASH_PALETTE.length] }}
+                    >
+                      {String(b.type || 'B')[0].toUpperCase()}
+                    </span>
+                    <div className="gd-mdash-ranked-copy">
+                      <strong>{bookingDisplayName(b)}</strong>
+                      <small>{fmtWhen(b.startDate || b.checkIn || b.createdAt)}</small>
+                    </div>
+                    <span className="gd-mdash-ranked-val">
+                      {fmtNprCompact(b.paidAmount || b.totalAmount || 0)}
+                    </span>
+                    <span className="gd-mdash-ranked-tag">
+                      {String(b.status || 'pending').replace(/_/g, ' ')}
+                    </span>
+                  </Link>
+                ))
+              )}
+            </div>
+          </section>
+
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Status <span>Comparison</span>
+              </h2>
+              <span className="gd-mdash-chip">{totalB} total</span>
+            </div>
+            <ModernProgressList
+              items={statusProgress}
+              emptyText="No booking status breakdown yet."
+            />
+          </section>
+
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Travel Insights <span>· Key Ratios</span>
+              </h2>
+              <span className="gd-mdash-chip">{trips.length} trips</span>
+            </div>
+            <div className="gd-mdash-gauges">
+              <ModernRingGauge
+                label="Completed"
+                subtitle={`${completedBookings} of ${totalB}`}
+                pct={completedPct}
+                color="#2f8f5b"
+              />
+              <ModernRingGauge
+                label="Paid via Khalti"
+                subtitle={`${paidBookings} settled`}
+                pct={paidPct}
+                color="#3b82f6"
+              />
+              <ModernRingGauge
+                label="Upcoming"
+                subtitle={`${upcomingBookings} active`}
+                pct={upcomingPct}
+                color="#0d9488"
+              />
+              <ModernRingGauge
+                label="Wishlist Ratio"
+                subtitle={`${wishlistCount} saved`}
+                pct={savedPct}
+                color="#f59e0b"
+              />
+            </div>
+          </section>
+
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">
+                Spend Breakdown <span>· NPR</span>
+              </h2>
+              <Link to="/tourist/payments" className="gd-mdash-chip">
+                Payments
+              </Link>
+            </div>
+            <ModernDonutChart
+              data={categorySpendDonut}
+              centerValue={fmtNprCompact(totalSpend)}
+              centerLabel="Total spend"
+              formatValue={fmtNprCompact}
+              emptyText="Book a hotel, guide, activity, or package to see your spend breakdown."
+            />
+          </section>
         </div>
-        <div className="gd-tdash-stat is-purple">
-          <div>
-            <b>{loading ? '—' : upcomingBookings}</b>
-            <small>Upcoming</small>
-          </div>
-          <i><Clock className="h-4 w-4" /></i>
+
+        <div className="gd-mdash-stack">
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <div className="gd-mdash-card-title-group">
+                <h2 className="gd-mdash-card-title">What Needs Attention</h2>
+                <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden="true" />
+              </div>
+              <span
+                className={`gd-mdash-chip ${
+                  unpaidActive > 0 ? 'gd-mdash-chip--warn' : 'gd-mdash-chip--good'
+                }`}
+              >
+                {unpaidActive} unpaid
+              </span>
+            </div>
+            <div className="gd-mdash-callout">
+              <strong>
+                {unpaidActive > 0
+                  ? `${unpaidActive} active booking(s) need payment`
+                  : 'No overdue payments'}
+              </strong>
+              <span>
+                {unpaidActive > 0
+                  ? 'Pay within 30 minutes of booking to avoid auto-cancellation.'
+                  : 'All active bookings are settled or awaiting confirmation.'}
+              </span>
+            </div>
+            <ModernMultiBarChart
+              data={statusAttentionBars}
+              height={180}
+              formatValue={(v) => `${v} bookings`}
+            />
+          </section>
+
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">Quick Actions</h2>
+              <span className="gd-mdash-chip gd-mdash-chip--good">Tools</span>
+            </div>
+            <div className="gd-mdash-recs">
+              <Link to="/tourist/package" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#2f8f5b' }}>
+                  <Package className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Custom package builder</strong>
+                  <span>Combine a hotel, guide, and activities into one plan.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#2f8f5b' }}>
+                  Build
+                </span>
+              </Link>
+              <Link to="/tourist/payments" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#d97706' }}>
+                  <CreditCard className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Payments & invoices</strong>
+                  <span>Track Khalti payments, countdowns, and refunds.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#d97706' }}>
+                  {unpaidActive > 0 ? `${unpaidActive} due` : 'View'}
+                </span>
+              </Link>
+              <Link to="/tourist/calendar" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#3b82f6' }}>
+                  <Calendar className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Trip calendar</strong>
+                  <span>See all upcoming dates, festivals, and check-ins.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#3b82f6' }}>
+                  Open
+                </span>
+              </Link>
+              <Link to="/tourist/support" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#0d9488' }}>
+                  <LifeBuoy className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Support desk</strong>
+                  <span>Get help with bookings, refunds, or itineraries.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#0d9488' }}>
+                  Help
+                </span>
+              </Link>
+            </div>
+          </section>
+          <section className="gd-mdash-card">
+            <div className="gd-mdash-card-head">
+              <h2 className="gd-mdash-card-title">Recommended Next Steps</h2>
+              <span className="gd-mdash-chip gd-mdash-chip--good">For you</span>
+            </div>
+            <div className="gd-mdash-recs">
+              <Link to="/plan" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#2f8f5b' }}>
+                  <MapIcon className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Plan your next Nepal route</strong>
+                  <span>Get weather-aware itineraries with daily NPR budgets.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#2f8f5b' }}>
+                  Start
+                </span>
+              </Link>
+              <Link to="/tourist/wishlist" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#e1574c' }}>
+                  <Heart className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Review your saved items</strong>
+                  <span>{wishlistCount} destination(s) and listings waiting.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#e1574c' }}>
+                  {wishlistCount}
+                </span>
+              </Link>
+              <Link to="/tourist/ai" className="gd-mdash-rec-row">
+                <span className="gd-mdash-sq-icon" style={{ background: '#7c3aed' }}>
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div className="gd-mdash-rec-copy">
+                  <strong>Ask GhumDhim AI</strong>
+                  <span>Get packing tips, trekking seasons, and budget estimates.</span>
+                </div>
+                <span className="gd-mdash-rec-metric" style={{ color: '#7c3aed' }}>
+                  Chat
+                </span>
+              </Link>
+            </div>
+          </section>
         </div>
       </div>
 
-      {/* Below the stats card: Target Travel Analytics & Activity Showcase */}
-      <TravelAnalyticsSection
-        trips={trips}
-        bookings={bookings}
-        wishlistCount={wishlistCount}
-      />
-
       <LiveWeatherSection />
-
-      {/* Upcoming Holidays & Festival Forecast Section */}
       <UpcomingHolidaysSection />
 
-      {/* Featured Nepal Destination Cards with Photography - from database */}
-      {destinations.length > 0 && (
-        <section className="gd-tdash-destinations-strip mt-4">
+      {destinations.length > 0 ? (
+        <section className="gd-tdash-destinations-strip">
           <div className="gd-tdash-sec-head">
             <div>
               <h2>Explore Nepal Destinations</h2>
@@ -192,18 +594,21 @@ export default function TouristDashboard() {
           </div>
           <div className="gd-tdash-dest-grid">
             {destinations.slice(0, 4).map((dest) => (
-              <Link to={`/destinations/${dest.slug || dest._id}`} key={dest._id || dest.slug} className="gd-tdash-dest-card">
+              <Link
+                to={`/destinations/${dest.slug || dest._id}`}
+                key={dest._id || dest.slug}
+                className="gd-tdash-dest-card"
+              >
                 <div className="gd-tdash-dest-img-wrap">
                   <img
-                    src={dest.image || 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=800&q=80'}
+                    src={resolveMediaUrl(dest.image)}
                     alt={dest.name}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      e.currentTarget.src = 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80'
-                    }}
                   />
-                  {dest.category && <span className="gd-tdash-dest-tag">{dest.category}</span>}
+                  {dest.category ? (
+                    <span className="gd-tdash-dest-tag">{dest.category}</span>
+                  ) : null}
                 </div>
                 <div className="gd-tdash-dest-info">
                   <h3>{dest.name}</h3>
@@ -213,36 +618,7 @@ export default function TouristDashboard() {
             ))}
           </div>
         </section>
-      )}
-
-      {/* Dashboard Quick Shortcuts Strip */}
-      <div className="gd-tdash-panel mt-3">
-        <h2>Shortcuts & Tools</h2>
-        <div className="gd-tdash-actions">
-          <Link to="/tourist/package" className="gd-tdash-action">
-            <Package className="h-4 w-4" />
-            <strong>Custom package</strong>
-            <span>Build your own mix</span>
-          </Link>
-          <Link to="/tourist/ai" className="gd-tdash-action is-blue">
-            <Sparkles className="h-4 w-4" />
-            <strong>AI assistant</strong>
-            <span>Ask about a route</span>
-          </Link>
-          <Link to="/tourist/calendar" className="gd-tdash-action is-yellow">
-            <Calendar className="h-4 w-4" />
-            <strong>Calendar</strong>
-            <span>See trip dates</span>
-          </Link>
-          <Link to="/tourist/support" className="gd-tdash-action is-blue">
-            <LifeBuoy className="h-4 w-4" />
-            <strong>Support</strong>
-            <span>Get assistance</span>
-          </Link>
-        </div>
-      </div>
+      ) : null}
     </div>
   )
 }
-
-
