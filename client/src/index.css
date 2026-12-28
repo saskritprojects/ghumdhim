@@ -16571,8 +16571,25 @@ textarea {
 .gd-adm-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.gd-adm-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted);
+}
+
+.gd-adm-filters label:has(input) {
+  flex: 1 1 220px;
+  max-width: 340px;
 }
 
 .gd-adm-filters input,
@@ -16582,15 +16599,36 @@ textarea {
 .gd-adm-field textarea {
   height: 38px;
   border: 1px solid var(--adm-line);
+  border-radius: 8px;
   background: var(--adm-panel);
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--adm-ink);
   outline: none;
 }
 
+.gd-adm-filters select {
+  min-width: 150px;
+  cursor: pointer;
+}
+
 .gd-adm-filters input {
   min-width: 200px;
+}
+
+.gd-adm-filters label input {
+  width: 100%;
+}
+
+.gd-adm-filters input:focus,
+.gd-adm-filters select:focus,
+.gd-adm-field input:focus,
+.gd-adm-field select:focus,
+.gd-adm-field textarea:focus {
+  border-color: var(--adm-mark);
 }
 
 .gd-adm-field {

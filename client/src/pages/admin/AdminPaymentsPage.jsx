@@ -155,6 +155,7 @@ export default function AdminPaymentsPage() {
         subtitle="Khalti payments, refunds, and reconciliation across all bookings."
       />
 
+      <div className="gd-adm-body">
       <div className="gd-adm-kpi-row">
         <article>
           <span>Paid volume</span>
@@ -231,6 +232,7 @@ export default function AdminPaymentsPage() {
         total={pagination.total}
         onChange={setPage}
       />
+      </div>
 
       <AdmDrawer
         open={Boolean(selected)}
