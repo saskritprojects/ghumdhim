@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Mail, Lock, Eye, EyeOff, MapPin, CalendarDays, Compass } from 'lucide-react'
 import AuthLayout from '../components/auth/AuthLayout'
 import AuthField from '../components/auth/AuthField'
@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { validateLogin, isValidEmail } from '../utils/validation'
 import { dashboardPathForRole } from '../utils/roles'
+import { safeInternalPath } from '../context/AuthPromptContext'
 
 const features = [
   {
@@ -30,8 +31,15 @@ const features = [
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
   const { login, checkEmail } = useAuth()
   const toast = useToast()
+  const nextPath = safeInternalPath(
+    searchParams.get('next') || location.state?.from
+  )
+  const redirectAfterLogin = (role) =>
+    nextPath || dashboardPathForRole(role)
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
   const [form, setForm] = useState({ email: '', password: '' })
@@ -93,7 +101,7 @@ export default function LoginPage() {
         remember,
       })
       toast.success(data.message || 'Logged in successfully')
-      navigate(dashboardPathForRole(data.user?.role))
+      navigate(redirectAfterLogin(data.user?.role), { replace: Boolean(nextPath) })
     } catch (err) {
       if (err.errors) setErrors(err.errors)
       else if (err.code === 'EMAIL_NOT_FOUND') {
@@ -125,7 +133,7 @@ export default function LoginPage() {
       subtext="Log in to continue planning destinations, hotels, guides and experiences."
       features={features}
       switchLabel="Don't have an account?"
-      switchTo="/signup"
+      switchTo={nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : '/signup'}
       switchCta="Sign Up"
     >
       <div>
@@ -204,7 +212,7 @@ export default function LoginPage() {
       <AuthExtras
         dividerText="or continue with"
         remember={remember}
-        onSuccess={(user) => navigate(dashboardPathForRole(user?.role))}
+        onSuccess={(user) => navigate(redirectAfterLogin(user?.role), { replace: Boolean(nextPath) })}
       />
     </AuthLayout>
   )

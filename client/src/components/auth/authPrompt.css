@@ -1,0 +1,168 @@
+/* Unauthenticated login prompt modal — isolated gd-authprompt prefix (flat, no gradients) */
+
+.gd-authprompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 26, 40, 0.56);
+}
+
+.gd-authprompt-modal {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  padding: 24px 22px 20px;
+  border: 1px solid var(--gd-line, #e2e8f0);
+  border-radius: 14px;
+  background: var(--gd-panel, #ffffff);
+  color: var(--gd-ink, #1a2433);
+  text-align: center;
+}
+
+.gd-authprompt-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--gd-line, #d1d5db);
+  border-radius: 999px;
+  background: var(--gd-surface, #f8fafc);
+  color: var(--gd-muted, #5b6575);
+  cursor: pointer;
+}
+
+.gd-authprompt-close:hover {
+  border-color: var(--gd-ink, #1a2433);
+  color: var(--gd-ink, #1a2433);
+}
+
+.gd-authprompt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: #e8f3f0;
+  color: #123834;
+}
+
+.gd-authprompt-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--gd-ink, #1a2433);
+}
+
+.gd-authprompt-msg {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--gd-muted, #5b6575);
+}
+
+.gd-authprompt-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.gd-authprompt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.gd-authprompt-btn.is-ghost {
+  border: 1px solid var(--gd-line, #cbd5e1);
+  background: var(--gd-panel, #ffffff);
+  color: var(--gd-ink, #1a2433);
+}
+
+.gd-authprompt-btn.is-ghost:hover {
+  background: var(--gd-surface, #f8fafc);
+}
+
+.gd-authprompt-btn.is-primary {
+  border: 1px solid #123834;
+  background: #123834;
+  color: #e8f3f0;
+}
+
+.gd-authprompt-btn.is-primary:hover {
+  background: #1b4f49;
+  border-color: #1b4f49;
+}
+
+.gd-authprompt-signup {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--gd-muted, #5b6575);
+}
+
+.gd-authprompt-signup button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gd-brand, #4caf50);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gd-authprompt-signup button:hover {
+  text-decoration: underline;
+}
+
+/* Dark theme */
+[data-theme='dark'] .gd-authprompt-modal {
+  background: var(--gd-panel, #122238);
+  border-color: var(--gd-line, #29415f);
+  color: var(--gd-ink, #f4f8fc);
+}
+
+[data-theme='dark'] .gd-authprompt-close,
+[data-theme='dark'] .gd-authprompt-btn.is-ghost {
+  background: #0c192a;
+  border-color: var(--gd-line, #29415f);
+  color: var(--gd-ink, #f4f8fc);
+}
+
+[data-theme='dark'] .gd-authprompt-icon {
+  background: #123834;
+  color: #7dbeb8;
+}
+
+[data-theme='dark'] .gd-authprompt-title {
+  color: var(--gd-ink, #f4f8fc);
+}
+
+[data-theme='dark'] .gd-authprompt-msg,
+[data-theme='dark'] .gd-authprompt-signup {
+  color: var(--gd-muted, #a9bad0);
+}
+
+[data-theme='dark'] .gd-authprompt-btn.is-primary {
+  border-color: #7dbeb8;
+  background: #123834;
+  color: #e8f3f0;
+}

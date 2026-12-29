@@ -1,6 +1,6 @@
 import { PaymentWindowNotice } from './PaymentDeadline'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { CalendarDays, Minus, Plus, X } from 'lucide-react'
 import Button from '../ui/Button'
 import { useAuth } from '../../context/AuthContext'
@@ -37,6 +37,8 @@ function daysBetween(start, end) {
  */
 export default function GuideBookingModal({ open, onClose, guide }) {
   const { token, isAuthenticated, user } = useAuth()
+  const location = useLocation()
+  const loginHref = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
   const toast = useToast()
   const defaults = defaultDates()
   const [form, setForm] = useState({
@@ -304,7 +306,7 @@ export default function GuideBookingModal({ open, onClose, guide }) {
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Log in as a tourist to request this guide.
               </p>
-              <Button to="/login" className="mt-3 h-9 w-full text-[13px]">
+              <Button to={loginHref} className="mt-3 h-9 w-full text-[13px]">
                 Log in to book
               </Button>
             </div>

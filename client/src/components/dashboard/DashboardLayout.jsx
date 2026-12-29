@@ -18,7 +18,7 @@ export default function DashboardLayout({
   navLinks = [],
   headerMode = 'default',
 }) {
-  const { user } = useAuth()
+  const { user, beginLogout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { t } = useLanguage()
@@ -31,6 +31,7 @@ export default function DashboardLayout({
 
   const handleLogout = () => {
     setAccountOpen(false)
+    beginLogout()
     navigate('/logging-out', { replace: true })
   }
 

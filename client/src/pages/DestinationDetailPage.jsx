@@ -20,6 +20,7 @@ import DestinationDetailSidebar, {
 } from '../components/destinations/DestinationDetailSidebar'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useUserLocation } from '../context/LocationContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
@@ -53,6 +54,7 @@ export default function DestinationDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const showWishlist = canUseWishlist(user?.role)
   const {
     activeLocation,
@@ -234,8 +236,10 @@ export default function DestinationDetailPage() {
   const saveWishlist = async () => {
     if (wishlistBusy) return
     if (!isAuthenticated) {
-      toast.info('Log in to save items')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to save destinations',
+        message: 'Sign in with your account to add this destination to your wishlist.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -279,8 +283,10 @@ export default function DestinationDetailPage() {
   const createItinerary = async () => {
     if (!place?._id) return
     if (!isAuthenticated) {
-      toast.info('Log in as a tourist to create an itinerary')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to create an itinerary',
+        message: 'Sign in with a tourist account to build and save a trip itinerary for this destination.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -357,8 +363,15 @@ export default function DestinationDetailPage() {
 
   const submitDestinationReview = async (e) => {
     e.preventDefault()
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to leave a review')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to leave a review',
+        message: 'Sign in with a tourist account to rate and review this destination.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Only tourist accounts can leave reviews')
       return
     }
     if (!place?._id) return

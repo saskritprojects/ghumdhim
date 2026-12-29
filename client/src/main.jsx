@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { AuthProvider } from './context/AuthContext.jsx'
+import { AuthPromptProvider } from './context/AuthPromptContext.jsx'
 import { LocationProvider } from './context/LocationContext.jsx'
 import { ToastProvider } from './context/ToastContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
@@ -36,15 +37,17 @@ createRoot(document.getElementById('root')).render(
           <ThemeProvider>
             <ToastProvider>
               <AuthProvider>
-                <LocationProvider>
-                  <SafeGoogleOAuth>
-                    <AccountLiveBridge />
-                    <NepaliDomBridge />
-                    <App />
-                  </SafeGoogleOAuth>
-                  {/* Outside Google provider so the popup still works if OAuth is blocked */}
-                  <CookieConsent />
-                </LocationProvider>
+                <AuthPromptProvider>
+                  <LocationProvider>
+                    <SafeGoogleOAuth>
+                      <AccountLiveBridge />
+                      <NepaliDomBridge />
+                      <App />
+                    </SafeGoogleOAuth>
+                    {/* Outside Google provider so the popup still works if OAuth is blocked */}
+                    <CookieConsent />
+                  </LocationProvider>
+                </AuthPromptProvider>
               </AuthProvider>
             </ToastProvider>
           </ThemeProvider>

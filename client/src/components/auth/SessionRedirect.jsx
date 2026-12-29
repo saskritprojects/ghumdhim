@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
  * When a signed-in session ends, send the user to the login page.
  */
 export default function SessionRedirect() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, isLoggingOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const wasAuthenticated = useRef(false)
@@ -17,6 +17,7 @@ export default function SessionRedirect() {
     if (
       wasAuthenticated.current &&
       !isAuthenticated &&
+      !isLoggingOut?.() &&
       location.pathname !== '/login' &&
       location.pathname !== '/logging-out'
     ) {
@@ -24,7 +25,7 @@ export default function SessionRedirect() {
     }
 
     wasAuthenticated.current = isAuthenticated
-  }, [isAuthenticated, loading, location.pathname, navigate])
+  }, [isAuthenticated, loading, isLoggingOut, location.pathname, navigate])
 
   return null
 }

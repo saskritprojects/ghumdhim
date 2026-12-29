@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MessageCircle, Heart, Flag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useAuthPrompt } from '../../context/AuthPromptContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { canUseWishlist } from '../../utils/wishlist'
@@ -15,6 +16,7 @@ export default function DetailActions({
   className = '',
 }) {
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [showReport, setShowReport] = useState(false)
@@ -27,7 +29,10 @@ export default function DetailActions({
 
   const startChat = async () => {
     if (!isAuthenticated) {
-      toast.info('Log in to chat')
+      openAuthPrompt({
+        title: 'Log in to chat',
+        message: `Sign in with a tourist account to message this ${type}.`,
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -52,8 +57,15 @@ export default function DetailActions({
   }
 
   const addWishlist = async () => {
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to save items')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to save items',
+        message: 'Sign in with a tourist account to save listings to your wishlist.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Wishlist is for tourist accounts')
       return
     }
     setBusy(true)
@@ -72,8 +84,15 @@ export default function DetailActions({
 
   const submitReport = async (e) => {
     e.preventDefault()
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to report')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: `Log in to report this ${type}`,
+        message: `Sign in with a tourist account to submit a report for this ${type}.`,
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info(`Only tourist accounts can report a ${type}`)
       return
     }
     if (!reason.trim()) {

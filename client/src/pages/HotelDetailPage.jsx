@@ -30,6 +30,7 @@ import ReportListingButton from '../components/reports/ReportListingButton'
 import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import OfferPrice, {
@@ -109,6 +110,7 @@ export default function HotelDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
 
   const [hotel, setHotel] = useState(null)
@@ -306,8 +308,10 @@ export default function HotelDetailPage() {
   const toggleWishlist = async () => {
     if (wishlistBusy) return
     if (!isAuthenticated) {
-      toast.info('Log in to save items')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to save stays',
+        message: 'Sign in with your account to add this hotel to your wishlist.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -350,6 +354,17 @@ export default function HotelDetailPage() {
 
   const startChat = async () => {
     if (!hotel?._id) return
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to message this hotel',
+        message: 'Sign in with a tourist account to start a conversation with this property.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Chat from a tourist account')
+      return
+    }
     setChatBusy(true)
     const { ok, data } = await apiFetch('/api/chat/conversations', {
       method: 'POST',
@@ -372,8 +387,15 @@ export default function HotelDetailPage() {
 
   const submitReview = async (e) => {
     e.preventDefault()
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to leave a review')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to leave a review',
+        message: 'Sign in with a tourist account to rate and review this hotel.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Only tourist accounts can leave reviews')
       return
     }
     if (!hotel?._id) return

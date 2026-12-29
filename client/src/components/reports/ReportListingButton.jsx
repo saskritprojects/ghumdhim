@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Flag, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useAuthPrompt } from '../../context/AuthPromptContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
 import { uploadTicketImages } from '../../utils/uploadImage'
@@ -25,6 +26,7 @@ export default function ReportListingButton({
   showLabel = false,
 }) {
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
@@ -50,7 +52,10 @@ export default function ReportListingButton({
 
   const openModal = () => {
     if (!isAuthenticated) {
-      toast.info(`Log in as a tourist to report this ${type}`)
+      openAuthPrompt({
+        title: `Log in to report this ${type}`,
+        message: `Sign in with a tourist account to submit a report for ${targetName || `this ${type}`}.`,
+      })
       return
     }
     if (user?.role !== 'tourist') {

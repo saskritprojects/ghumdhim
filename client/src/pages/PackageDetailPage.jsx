@@ -18,6 +18,7 @@ import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import Container from '../components/ui/Container'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import { apiFetch, resolveApiUrl } from '../utils/api'
@@ -33,6 +34,7 @@ export default function PackageDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { isAuthenticated, token, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
   const showWishlist = canUseWishlist(user?.role)
   const [pkg, setPkg] = useState(null)
@@ -104,8 +106,10 @@ export default function PackageDetailPage() {
 
   const startChat = async () => {
     if (!isAuthenticated) {
-      toast.info('Log in to message this package provider')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to message provider',
+        message: 'Sign in with a tourist account to chat with this package provider.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -136,7 +140,10 @@ export default function PackageDetailPage() {
   const requestBooking = async (e) => {
     e.preventDefault()
     if (!isAuthenticated) {
-      toast.info('Log in as a tourist to book')
+      openAuthPrompt({
+        title: 'Log in to book this package',
+        message: 'Sign in with a tourist account to submit your package booking request.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -427,7 +434,10 @@ export default function PackageDetailPage() {
                       </Link>
                     </p>
                     {!isAuthenticated ? (
-                      <Link to="/login" className="gd-package-detail-login">
+                      <Link
+                        to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+                        className="gd-package-detail-login"
+                      >
                         Log in to book
                       </Link>
                     ) : user?.role !== 'tourist' ? (

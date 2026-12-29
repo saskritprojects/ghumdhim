@@ -25,6 +25,7 @@ import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import TripMap from '../components/maps/TripMap'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useToast } from '../context/ToastContext'
 import { useUserLocation } from '../context/LocationContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
@@ -72,6 +73,7 @@ export default function ActivityDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
   const showWishlist = canUseWishlist(user?.role)
   const {
@@ -288,8 +290,10 @@ export default function ActivityDetailPage() {
 
   const startChat = async () => {
     if (!isAuthenticated) {
-      toast.info('Log in to message this activity provider')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to message provider',
+        message: 'Sign in with a tourist account to chat with this activity provider.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -320,8 +324,10 @@ export default function ActivityDetailPage() {
   const toggleWishlist = async () => {
     if (wishlistBusy) return
     if (!isAuthenticated) {
-      toast.info('Log in to save items')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to save activities',
+        message: 'Sign in with your account to add this activity to your wishlist.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -365,8 +371,15 @@ export default function ActivityDetailPage() {
   const submitReview = async (e) => {
     e.preventDefault()
     if (!activity?._id) return
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to leave a review')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to leave a review',
+        message: 'Sign in with a tourist account to rate and review this activity.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Only tourist accounts can leave reviews')
       return
     }
     setSubmittingReview(true)

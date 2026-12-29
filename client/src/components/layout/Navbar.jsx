@@ -39,7 +39,7 @@ const links = [
 export default function Navbar() {
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
-  const { user, isAuthenticated } = useAuth()
+  const { user, isAuthenticated, beginLogout } = useAuth()
   const navigate = useNavigate()
   const { t } = useLanguage()
   const {
@@ -74,6 +74,7 @@ export default function Navbar() {
   const handleLogout = () => {
     setOpen(false)
     setAccountOpen(false)
+    beginLogout()
     navigate('/logging-out', { replace: true })
   }
 

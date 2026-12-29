@@ -21,7 +21,8 @@ export default function TravellerProfilePage() {
   useEffect(() => {
     if (authLoading) return undefined
     if (!isAuthenticated) {
-      navigate('/login', { replace: true })
+      const next = encodeURIComponent(`/travellers/${id}`)
+      navigate(`/login?next=${next}`, { replace: true })
       return undefined
     }
     let cancelled = false

@@ -255,8 +255,16 @@ export default function AdminDashboard() {
           <ModernKpiCard
             label="Total Revenue"
             value={loading ? '—' : fmtNprCompact(stats.revenue)}
-            delta={loading ? null : `${fmtNpr(stats.revenue)}`}
-            deltaTone="good"
+            delta={
+              loading
+                ? null
+                : Number(stats.revenue) >= 10_000
+                  ? fmtNpr(stats.revenue)
+                  : Number(stats.revenue) > 0
+                    ? `${statusCounts.completed || 0} completed`
+                    : 'No revenue yet'
+            }
+            deltaTone={Number(stats.revenue) > 0 ? 'good' : 'muted'}
             caption="Completed booking value (NPR)"
             to="/admin/payments"
           />

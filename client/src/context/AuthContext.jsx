@@ -68,8 +68,12 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readStoredAuth().user)
   const [loading, setLoading] = useState(Boolean(readStoredAuth().token))
   const authEpoch = useRef(0)
+  const loggingOutRef = useRef(false)
 
   const persist = useCallback((nextToken, nextUser, remember = true) => {
+    if (nextToken && nextUser) {
+      loggingOutRef.current = false
+    }
     setToken(nextToken)
     setUser(nextUser)
     clearStoredAuth()
@@ -247,7 +251,14 @@ export function AuthProvider({ children }) {
     [persist]
   )
 
+  const beginLogout = useCallback(() => {
+    loggingOutRef.current = true
+    authEpoch.current += 1
+    clearStoredAuth()
+  }, [])
+
   const logout = useCallback(() => {
+    loggingOutRef.current = true
     authEpoch.current += 1
     persist(null, null)
     setLoading(false)
@@ -255,10 +266,12 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     if (!token) return null
+    const epoch = authEpoch.current
     const res = await fetch(resolveApiUrl('/api/auth/me'), {
       headers: { Authorization: `Bearer ${token}` },
     })
     const data = await readJsonResponse(res, 'Could not refresh account')
+    if (epoch !== authEpoch.current || !readStoredAuth().token) return null
     if (!res.ok) return null
     if (data.user) {
       const remember = Boolean(localStorage.getItem(STORAGE_KEY))
@@ -270,6 +283,7 @@ export function AuthProvider({ children }) {
   const updateProfile = useCallback(
     async (payload) => {
       if (!token) throw new Error('Please log in first')
+      const epoch = authEpoch.current
       const res = await fetch(resolveApiUrl('/api/auth/profile'), {
         method: 'PUT',
         headers: {
@@ -285,8 +299,10 @@ export function AuthProvider({ children }) {
         err.status = res.status
         throw err
       }
-      const remember = Boolean(localStorage.getItem(STORAGE_KEY))
-      persist(token, data.user, remember)
+      if (epoch === authEpoch.current && readStoredAuth().token) {
+        const remember = Boolean(localStorage.getItem(STORAGE_KEY))
+        persist(token, data.user, remember)
+      }
       return data
     },
     [token, persist]
@@ -350,7 +366,9 @@ export function AuthProvider({ children }) {
       resetPassword,
       updateProfile,
       refreshUser,
+      beginLogout,
       logout,
+      isLoggingOut: () => loggingOutRef.current,
     }),
     [
       token,
@@ -367,6 +385,7 @@ export function AuthProvider({ children }) {
       resetPassword,
       updateProfile,
       refreshUser,
+      beginLogout,
       logout,
     ]
   )

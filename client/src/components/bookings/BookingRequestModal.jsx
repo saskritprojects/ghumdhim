@@ -1,6 +1,6 @@
 import { PaymentWindowNotice } from './PaymentDeadline'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   BedDouble,
   CalendarDays,
@@ -57,6 +57,8 @@ export default function BookingRequestModal({
   initialRoomId = '',
 }) {
   const { token, isAuthenticated, user } = useAuth()
+  const location = useLocation()
+  const loginHref = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
   const toast = useToast()
   const rooms = hotel?.rooms || []
   const defaults = defaultDates()
@@ -254,7 +256,7 @@ export default function BookingRequestModal({
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Log in as a tourist to send a booking request for this stay.
               </p>
-              <Button to="/login" className="mt-3 h-9 w-full text-[13px]">
+              <Button to={loginHref} className="mt-3 h-9 w-full text-[13px]">
                 Log in to book
               </Button>
             </div>

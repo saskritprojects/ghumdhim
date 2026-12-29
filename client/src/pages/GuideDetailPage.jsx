@@ -26,6 +26,7 @@ import { apiFetch, resolveApiUrl } from '../utils/api'
 import AvatarImage from '../components/ui/AvatarImage'
 import { ReviewCard, ReviewForm } from '../components/reviews/ReviewCard'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useToast } from '../context/ToastContext'
 import { addToWishlist, canUseWishlist } from '../utils/wishlist'
 import FrequentlyVisitingAi from '../components/recommendations/FrequentlyVisitingAi'
@@ -46,6 +47,7 @@ export default function GuideDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const { token, isAuthenticated, user } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
   const toast = useToast()
   const showWishlist = canUseWishlist(user?.role)
 
@@ -261,8 +263,10 @@ export default function GuideDetailPage() {
   const toggleWishlist = async () => {
     if (wishlistBusy) return
     if (!isAuthenticated) {
-      toast.info('Log in to save items')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to save guides',
+        message: 'Sign in with your account to add this guide to your wishlist.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -306,8 +310,10 @@ export default function GuideDetailPage() {
   const startChat = async () => {
     if (!guide?._id) return
     if (!isAuthenticated) {
-      toast.info('Log in to message this guide')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to message this guide',
+        message: 'Sign in with a tourist account to chat with this guide.',
+      })
       return
     }
     if (user?.role !== 'tourist') {
@@ -337,8 +343,15 @@ export default function GuideDetailPage() {
   const submitReview = async (e) => {
     e.preventDefault()
     if (!guide?._id) return
-    if (!isAuthenticated || user?.role !== 'tourist') {
-      toast.info('Log in as a tourist to leave a review')
+    if (!isAuthenticated) {
+      openAuthPrompt({
+        title: 'Log in to leave a review',
+        message: 'Sign in with a tourist account to rate and review this guide.',
+      })
+      return
+    }
+    if (user?.role !== 'tourist') {
+      toast.info('Only tourist accounts can leave reviews')
       return
     }
     setSubmittingReview(true)

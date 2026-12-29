@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Wallet,
@@ -31,6 +31,7 @@ import DateRangeCalendar, {
   tripLengthDays,
 } from '../components/plan/DateRangeCalendar'
 import { useAuth } from '../context/AuthContext'
+import { useAuthPrompt } from '../context/AuthPromptContext'
 import { useToast } from '../context/ToastContext'
 import { apiFetch, resolveApiUrl } from '../utils/api'
 import { resolveMediaUrl } from '../utils/mediaUrl'
@@ -250,9 +251,20 @@ function formatDateRange(startDate, endDate) {
 }
 
 export default function PlanTripPage() {
-  const { isAuthenticated, user, token, updateProfile } = useAuth()
+  const { isAuthenticated, loading: authLoading, user, token, updateProfile } = useAuth()
+  const { openAuthPrompt } = useAuthPrompt()
+  const authPromptedRef = useRef(false)
   const toast = useToast()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (authLoading || isAuthenticated || authPromptedRef.current) return
+    authPromptedRef.current = true
+    openAuthPrompt({
+      title: 'Log in to plan your trip',
+      message: 'Sign in with a tourist account to build, generate, and save your personalized Nepal itinerary.',
+    })
+  }, [authLoading, isAuthenticated, openAuthPrompt])
 
   const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -639,8 +651,10 @@ export default function PlanTripPage() {
 
   const handleGenerate = async () => {
     if (!isAuthenticated) {
-      toast.info('Log in to generate and save an itinerary')
-      navigate('/login')
+      openAuthPrompt({
+        title: 'Log in to generate your trip',
+        message: 'Sign in with a tourist account to generate and save your personalized Nepal itinerary.',
+      })
       return
     }
     if (user?.role && user.role !== 'tourist') {
