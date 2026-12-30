@@ -28,7 +28,7 @@ export default function FeaturedPackages() {
     fetch(resolveApiUrl('/api/packages/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
-        if (!cancelled && Array.isArray(data) && data.length) {
+        if (!cancelled && Array.isArray(data)) {
           setPackages(data)
         }
       })
@@ -54,7 +54,7 @@ export default function FeaturedPackages() {
 
       {loading ? <p className="gd-body-sm text-muted">{t('Loading packages…', 'Loading packages…')}</p> : null}
       {!loading ? (
-      <Reveal delay={80} stagger className="gd-grid-cards gd-grid-cards-3">
+      <Reveal delay={80} stagger className="gd-grid-cards gd-grid-cards-2 gd-grid-cards-4">
         {packages.map((pkg) => {
           const highlights = pkg.highlights || packageHighlights(pkg)
           const travellers = peopleLabel(pkg, t)

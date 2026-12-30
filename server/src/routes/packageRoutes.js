@@ -287,7 +287,7 @@ router.get('/popular', async (_req, res) => {
       await publicPackageFilter({ isPopular: true })
     )
       .sort({ rating: -1, reviewCount: -1 })
-      .limit(3)
+      .limit(4)
       .lean();
     res.set('Cache-Control', 'no-store');
     res.json(packages.map(mapPackage));

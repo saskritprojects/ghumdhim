@@ -26,7 +26,7 @@ export default function PopularDestinations() {
     fetch(resolveApiUrl('/api/destinations/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
-        if (!cancelled && Array.isArray(data) && data.length) {
+        if (!cancelled && Array.isArray(data)) {
           setDestinations(data)
         }
       })

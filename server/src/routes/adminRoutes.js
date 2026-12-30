@@ -42,6 +42,11 @@ import { emitToAdmins } from '../utils/adminNotify.js';
 import { findOwnHotel } from '../utils/ownerHotel.js';
 import { deleteUserAccount } from '../services/deleteUserAccount.js';
 import { geocodePlace, searchPlaces } from '../services/weatherService.js';
+import {
+  publicHotelFilter,
+  publicListingFilter,
+  publicPackageFilter,
+} from '../utils/listingFilter.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('admin'));
@@ -79,39 +84,47 @@ const HOME_CONTENT_TYPES = {
   destination: {
     Model: Destination,
     flag: 'isPopular',
-    max: 8,
+    max: 9,
     select: 'name slug image region category isPopular',
-    query: {},
+    query: () => ({}),
   },
   hotel: {
     Model: Hotel,
     flag: 'isFeatured',
     max: 4,
     select: 'name slug image destination rating isFeatured listingStatus',
-    query: { listingStatus: 'approved', verified: true },
+    query: () => publicHotelFilter(),
   },
   guide: {
     Model: Guide,
     flag: 'isTopRated',
     max: 4,
     select: 'name slug image location rating isTopRated listingStatus',
-    query: { listingStatus: 'approved', verified: true },
+    query: () => publicListingFilter(),
   },
   activity: {
     Model: Activity,
     flag: 'isPopular',
     max: 4,
     select: 'name slug image destination rating isPopular listingStatus',
-    query: { listingStatus: 'approved', verified: true },
+    query: () => publicListingFilter(),
   },
   package: {
     Model: Package,
     flag: 'isPopular',
-    max: 3,
+    max: 4,
     select: 'name slug image destination rating isPopular listingStatus',
-    query: { listingStatus: 'approved' },
+    query: () => publicPackageFilter(),
   },
 };
+
+function combineHomeQuery(baseQuery, extra = {}) {
+  const parts = [];
+  if (baseQuery && Object.keys(baseQuery).length) parts.push(baseQuery);
+  if (extra && Object.keys(extra).length) parts.push(extra);
+  if (!parts.length) return {};
+  return parts.length === 1 ? parts[0] : { $and: parts };
+}
 
 function escapeRegex(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -128,7 +141,8 @@ router.get('/home-content', async (_req, res) => {
   try {
     const entries = await Promise.all(
       Object.entries(HOME_CONTENT_TYPES).map(async ([type, config]) => {
-        const items = await config.Model.find(config.query)
+        const baseQuery = await config.query();
+        const items = await config.Model.find(baseQuery)
           .select(config.select)
           .sort({ [config.flag]: -1, rating: -1, name: 1 })
           .lean();
@@ -155,15 +169,21 @@ router.patch('/home-content/:type/:id', async (req, res) => {
     const config = HOME_CONTENT_TYPES[req.params.type];
     if (!config) return res.status(400).json({ message: 'Unknown home section' });
     const selected = Boolean(req.body?.selected);
+    const baseQuery = await config.query();
     if (selected) {
-      const current = await config.Model.countDocuments({
-        ...config.query,
-        [config.flag]: true,
-      });
-      const existing = await config.Model.findById(req.params.id)
+      const current = await config.Model.countDocuments(
+        combineHomeQuery(baseQuery, { [config.flag]: true })
+      );
+      const existing = await config.Model.findOne(
+        combineHomeQuery(baseQuery, { _id: req.params.id })
+      )
         .select(config.flag)
         .lean();
-      if (!existing) return res.status(404).json({ message: 'Listing not found' });
+      if (!existing) {
+        return res.status(404).json({
+          message: 'Only verified public listings can be featured on the home page.',
+        });
+      }
       if (!existing[config.flag] && current >= config.max) {
         return res.status(400).json({
           message: `This section can show at most ${config.max} items.`,

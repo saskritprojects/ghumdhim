@@ -136,7 +136,6 @@ export async function repairCatalogListingStatus() {
  * admin listing moderation (approved / rejected / hidden).
  */
 export async function syncAllOwnedListingVerification() {
-  await repairCatalogListingStatus();
   const providers = await User.find({
     role: { $in: ['hotel', 'guide', 'activity'] },
   })

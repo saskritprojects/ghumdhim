@@ -133,7 +133,7 @@ router.get('/popular', async (_req, res) => {
   try {
     const destinations = await Destination.find({ isPopular: true })
       .sort({ name: 1 })
-      .limit(8)
+      .limit(9)
       .lean();
     const live = await applyLiveReviewStats(destinations, 'destination');
     res.set('Cache-Control', 'no-store');

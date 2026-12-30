@@ -71,14 +71,15 @@ export const destinationDetails = {
 export function withDefaults(place) {
   const extra = destinationDetails[place.slug] || {};
   const locationLabel =
+    place.locationLabel ||
     extra.locationLabel ||
     [place.region, place.province].filter(Boolean).join(', ') ||
     place.name;
 
-  const tags = extra.tags?.length
-    ? extra.tags
-    : (place.tags || []).length
-      ? place.tags
+  const tags = (place.tags || []).length
+    ? place.tags
+    : extra.tags?.length
+      ? extra.tags
       : place.popularFor || [];
 
   const gallery = [...new Set([place.image, ...(place.gallery || [])].filter(Boolean))];
@@ -86,7 +87,7 @@ export function withDefaults(place) {
   return {
     ...place,
     locationLabel,
-    about: extra.about || place.about || place.description || place.tagline || '',
+    about: place.about || place.description || extra.about || place.tagline || '',
     tags,
     recommendedDays: place.recommendedDays || '',
     temperature: '',
@@ -96,9 +97,9 @@ export function withDefaults(place) {
     rating: 0,
     reviewCount: 0,
     gallery,
-    whyVisit: extra.whyVisit?.length ? extra.whyVisit : place.whyVisit || [],
+    whyVisit: (place.whyVisit || []).length ? place.whyVisit : extra.whyVisit || [],
     seasons: [],
     highlights: Array.isArray(place.highlights) ? place.highlights : [],
-    mapQuery: extra.mapQuery || `${place.name} Nepal`,
+    mapQuery: place.mapQuery || extra.mapQuery || `${place.name} Nepal`,
   };
 }

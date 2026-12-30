@@ -60,6 +60,7 @@ export default function AdminHomeContentPage() {
     setBusy('')
     if (!ok) {
       toast.error(data?.message || 'Could not update home page')
+      load()
       return
     }
     setSections((current) => ({
@@ -110,6 +111,7 @@ export default function AdminHomeContentPage() {
               const selectedItems = section.items.filter((item) => item.selected)
               const selectedCount = selectedItems.length
               const isFull = selectedCount >= section.max
+              const overCount = Math.max(0, selectedCount - section.max)
               const matchesQuery = (item) => {
                 if (!normalizedQuery) return true
                 const hay = [
@@ -137,7 +139,11 @@ export default function AdminHomeContentPage() {
                       <h2>{label}</h2>
                       <p>
                         {selectedCount} of {section.max} selected
-                        {isFull ? ' · Full' : ''}
+                        {overCount > 0
+                          ? ` · Over limit — remove ${overCount}`
+                          : isFull
+                            ? ' · Full'
+                            : ''}
                       </p>
                     </div>
                     <span className="gd-home-cms-count">
