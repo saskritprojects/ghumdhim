@@ -35,8 +35,12 @@ export default function AdminHomeContentPage() {
   const [query, setQuery] = useState('')
 
   const load = useCallback(async () => {
+    if (!token) return
     setLoading(true)
-    const { ok, data } = await apiFetch('/api/admin/home-content', { token })
+    const { ok, data } = await apiFetch('/api/admin/home-content', {
+      token,
+      cache: 'no-store',
+    })
     if (ok) setSections(data.sections || {})
     else toast.error(data?.message || 'Could not load home content')
     setLoading(false)

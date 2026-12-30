@@ -12,7 +12,7 @@ export function resolveApiUrl(path) {
  * Thin fetch helper for authenticated API calls.
  * Returns { ok, status, data } and never throws on HTTP errors.
  */
-export async function apiFetch(path, { method = 'GET', body, token } = {}) {
+export async function apiFetch(path, { method = 'GET', body, token, cache = 'no-store' } = {}) {
   const headers = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -21,6 +21,7 @@ export async function apiFetch(path, { method = 'GET', body, token } = {}) {
     const res = await fetch(resolveApiUrl(path), {
       method,
       headers,
+      cache,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 

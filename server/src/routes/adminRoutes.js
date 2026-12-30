@@ -158,6 +158,7 @@ router.get('/home-content', async (_req, res) => {
         ];
       })
     );
+    res.set('Cache-Control', 'no-store');
     res.json({ sections: Object.fromEntries(entries) });
   } catch (error) {
     res.status(500).json({ message: error.message || 'Could not load home content' });
