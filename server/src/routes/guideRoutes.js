@@ -226,11 +226,15 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const guides = await Guide.find(publicListingFilter())
+    const guides = await Guide.find({
+      ...publicListingFilter(),
+      isTopRated: true,
+    })
       .populate('owner', 'avatar')
       .sort({ reviewCount: -1, rating: -1, name: 1 })
       .limit(4)
       .lean();
+    res.set('Cache-Control', 'no-store');
     res.json((await applyLiveReviewStats(guides, 'guide')).map(mapGuide));
   } catch (error) {
     res.status(500).json({ message: error.message });

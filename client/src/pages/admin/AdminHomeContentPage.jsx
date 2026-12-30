@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Home, RefreshCw } from 'lucide-react'
+import { Home, RefreshCw, Search } from 'lucide-react'
 import {
   AdmMast,
   AdmShell,
@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../utils/api'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 const SECTION_LABELS = {
   destination: 'Popular destinations',
@@ -31,6 +32,7 @@ export default function AdminHomeContentPage() {
   const [sections, setSections] = useState({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
+  const [query, setQuery] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -72,6 +74,8 @@ export default function AdminHomeContentPage() {
     toast.success(item.selected ? 'Removed from home page' : 'Added to home page')
   }
 
+  const normalizedQuery = query.trim().toLowerCase()
+
   return (
     <AdmShell>
       <AdmMast
@@ -84,12 +88,48 @@ export default function AdminHomeContentPage() {
         }
       />
       <div className="gd-adm-body">
+        <div className="gd-home-cms-toolbar">
+          <label className="gd-home-cms-search">
+            <Search size={14} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search destinations, hotels, guides, activities, or packages…"
+            />
+          </label>
+          <span className="gd-home-cms-hint">
+            When a section is full, click <strong>Remove</strong> on a featured item before adding another.
+          </span>
+        </div>
+
         {loading ? <p className="gd-adm-muted">Loading home sections…</p> : null}
         {!loading ? (
           <div className="gd-home-cms">
             {Object.entries(SECTION_LABELS).map(([type, label]) => {
               const section = sections[type] || { items: [], max: 0 }
-              const selectedCount = section.items.filter((item) => item.selected).length
+              const selectedItems = section.items.filter((item) => item.selected)
+              const selectedCount = selectedItems.length
+              const isFull = selectedCount >= section.max
+              const matchesQuery = (item) => {
+                if (!normalizedQuery) return true
+                const hay = [
+                  item.name,
+                  item.title,
+                  item.region,
+                  item.category,
+                  item.destination,
+                  item.location,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase()
+                return hay.includes(normalizedQuery)
+              }
+              const visibleSelected = selectedItems.filter(matchesQuery)
+              const visibleAvailable = section.items
+                .filter((item) => !item.selected)
+                .filter(matchesQuery)
+
               return (
                 <section key={type} className="gd-home-cms-section">
                   <header>
@@ -97,41 +137,98 @@ export default function AdminHomeContentPage() {
                       <h2>{label}</h2>
                       <p>
                         {selectedCount} of {section.max} selected
+                        {isFull ? ' · Full' : ''}
                       </p>
                     </div>
                     <span className="gd-home-cms-count">
                       <Home size={13} /> {selectedCount}/{section.max}
                     </span>
                   </header>
-                  <div className="gd-home-cms-grid">
-                    {section.items.map((item) => {
-                      const key = `${type}:${item._id}`
-                      return (
-                        <article
-                          key={item._id}
-                          className={item.selected ? 'is-selected' : ''}
-                        >
-                          <div className="gd-home-cms-image">
-                            {item.image ? <img src={item.image} alt="" /> : <Home size={22} />}
-                          </div>
-                          <div className="gd-home-cms-copy">
-                            <strong>{item.name || item.title}</strong>
-                            <span>{itemMeta(type, item)}</span>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy === key}
-                            onClick={() => toggle(type, item)}
-                          >
-                            {busy === key
-                              ? 'Saving…'
-                              : item.selected
-                                ? 'Featured'
-                                : 'Add'}
-                          </button>
-                        </article>
-                      )
-                    })}
+
+                  <div className="gd-home-cms-group">
+                    <p className="gd-home-cms-subhead">
+                      Currently on home page ({selectedCount})
+                    </p>
+                    {visibleSelected.length === 0 ? (
+                      <p className="gd-home-cms-empty">
+                        {selectedCount === 0
+                          ? 'No items featured yet.'
+                          : 'No featured items match your search.'}
+                      </p>
+                    ) : (
+                      <div className="gd-home-cms-grid">
+                        {visibleSelected.map((item) => {
+                          const key = `${type}:${item._id}`
+                          return (
+                            <article key={item._id} className="is-selected">
+                              <div className="gd-home-cms-image">
+                                {item.image ? (
+                                  <img src={resolveMediaUrl(item.image)} alt="" />
+                                ) : (
+                                  <Home size={20} />
+                                )}
+                              </div>
+                              <div className="gd-home-cms-copy">
+                                <strong>{item.name || item.title}</strong>
+                                <span>{itemMeta(type, item)}</span>
+                              </div>
+                              <button
+                                type="button"
+                                className="is-remove"
+                                disabled={busy === key}
+                                onClick={() => toggle(type, item)}
+                              >
+                                {busy === key ? 'Saving…' : 'Remove'}
+                              </button>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="gd-home-cms-group">
+                    <p className="gd-home-cms-subhead">
+                      Available to add ({visibleAvailable.length})
+                    </p>
+                    {visibleAvailable.length === 0 ? (
+                      <p className="gd-home-cms-empty">
+                        No matching listings available to add.
+                      </p>
+                    ) : (
+                      <div className="gd-home-cms-grid">
+                        {visibleAvailable.map((item) => {
+                          const key = `${type}:${item._id}`
+                          return (
+                            <article key={item._id}>
+                              <div className="gd-home-cms-image">
+                                {item.image ? (
+                                  <img src={resolveMediaUrl(item.image)} alt="" />
+                                ) : (
+                                  <Home size={20} />
+                                )}
+                              </div>
+                              <div className="gd-home-cms-copy">
+                                <strong>{item.name || item.title}</strong>
+                                <span>{itemMeta(type, item)}</span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={busy === key || isFull}
+                                title={
+                                  isFull
+                                    ? `Maximum ${section.max} items selected — remove one first`
+                                    : 'Add to home page'
+                                }
+                                onClick={() => toggle(type, item)}
+                              >
+                                {busy === key ? 'Saving…' : isFull ? 'Full' : 'Add'}
+                              </button>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                 </section>
               )

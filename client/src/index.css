@@ -129,7 +129,102 @@
 
 .gd-home-cms-grid article button:disabled {
   opacity: 0.55;
-  cursor: wait;
+  cursor: not-allowed;
+}
+
+.gd-home-cms-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.gd-home-cms-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  max-width: 440px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  background: var(--color-panel);
+  color: var(--adm-muted);
+}
+
+.gd-home-cms-search input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--adm-ink);
+  font-size: 13px;
+  outline: none;
+}
+
+.gd-home-cms-hint {
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.gd-home-cms-group {
+  border-top: 1px solid var(--adm-line);
+}
+
+.gd-home-cms-group .gd-home-cms-grid {
+  padding-top: 4px;
+}
+
+.gd-home-cms-subhead {
+  margin: 0;
+  padding: 10px 14px 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted);
+}
+
+.gd-home-cms-empty {
+  margin: 0;
+  padding: 8px 14px 14px;
+  font-size: 12.5px;
+  color: var(--adm-muted);
+}
+
+.gd-home-cms-grid article button.is-remove {
+  border-color: #f3c4bf;
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.gd-home-cms-grid article button.is-remove:hover:not(:disabled) {
+  border-color: #d92d20;
+  background: #fee4e2;
+}
+
+[data-theme='dark'] .gd-home-cms-grid article {
+  border-color: var(--gd-line);
+  background: var(--gd-panel);
+}
+
+[data-theme='dark'] .gd-home-cms-grid article.is-selected {
+  border-color: #2f6d4c;
+  background: #102a1d;
+}
+
+[data-theme='dark'] .gd-home-cms-grid article button {
+  border-color: var(--gd-line);
+  background: var(--gd-bg);
+  color: var(--gd-ink);
+}
+
+[data-theme='dark'] .gd-home-cms-grid article button.is-remove {
+  border-color: #7f2a2a;
+  background: #3b1717;
+  color: #fca5a5;
 }
 
 @media (max-width: 800px) {
@@ -2006,6 +2101,23 @@ textarea {
       rgba(255, 255, 255, 0.08) 62%,
       rgba(255, 255, 255, 0) 78%
     );
+  }
+
+  .gd-popular-dest-track {
+    cursor: grab;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    user-select: none;
+  }
+
+  .gd-popular-dest-track.is-dragging {
+    cursor: grabbing;
+    scroll-snap-type: none;
+    scroll-behavior: auto;
+  }
+
+  .gd-popular-dest-track .gd-destination-card {
+    scroll-snap-align: start;
   }
 
   .gd-destination-card {

@@ -25,7 +25,7 @@ export default function FeaturedPackages() {
 
   useEffect(() => {
     let cancelled = false
-    fetch(resolveApiUrl('/api/packages/popular'))
+    fetch(resolveApiUrl('/api/packages/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (!cancelled && Array.isArray(data) && data.length) {

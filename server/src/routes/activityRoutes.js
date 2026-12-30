@@ -219,6 +219,7 @@ router.get('/popular', async (_req, res) => {
       .sort({ rating: -1, reviewCount: -1 })
       .limit(4)
       .lean();
+    res.set('Cache-Control', 'no-store');
     res.json((await applyLiveReviewStats(activities, 'activity')).map(mapActivity));
   } catch (error) {
     res.status(500).json({ message: error.message });

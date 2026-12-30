@@ -24,7 +24,7 @@ export default function RecommendedGuides() {
 
   useEffect(() => {
     let cancelled = false
-    fetch(resolveApiUrl('/api/guides/popular'))
+    fetch(resolveApiUrl('/api/guides/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (!cancelled && Array.isArray(data) && data.length) {

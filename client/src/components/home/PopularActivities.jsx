@@ -14,7 +14,7 @@ export default function PopularActivities() {
 
   useEffect(() => {
     let cancelled = false
-    fetch(resolveApiUrl('/api/activities/popular'))
+    fetch(resolveApiUrl('/api/activities/popular'), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (!cancelled && Array.isArray(data) && data.length) {
