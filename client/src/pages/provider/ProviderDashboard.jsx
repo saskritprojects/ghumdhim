@@ -216,7 +216,7 @@ export default function ProviderDashboard() {
           value={loading ? '—' : fmtNprCompact(revenue)}
           delta={loading ? null : `${paid} paid`}
           deltaTone="good"
-          caption={fmtNpr(revenue)}
+          caption="completed value"
           to="/provider/bookings"
         />
         <ModernKpiCard
@@ -232,7 +232,7 @@ export default function ProviderDashboard() {
           value={loading ? '—' : fmtCompact(activityCount)}
           delta={loading ? null : `${actBookings} bookings`}
           deltaTone="muted"
-          caption="Individual experiences listed"
+          caption="listed"
           to="/provider/activities"
         />
         <ModernKpiCard
@@ -240,7 +240,7 @@ export default function ProviderDashboard() {
           value={loading ? '—' : fmtCompact(packageCount)}
           delta={loading ? null : `${pkgBookings} bookings`}
           deltaTone="muted"
-          caption={`${totalCatalog} total catalog items`}
+          caption={`${totalCatalog} total`}
           to="/provider/packages"
         />
       </div>

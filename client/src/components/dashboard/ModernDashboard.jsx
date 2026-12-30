@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarDays, Clock } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  BarChart3,
+  CalendarDays,
+  Clock,
+  Coins,
+  Users,
+} from 'lucide-react'
 import { useLanguage } from '../../context/LanguageContext'
 import { toNepaliDigits } from '../../context/translations'
 import './modernDashboard.css'
@@ -127,7 +136,11 @@ export function ModernDashHeader({
   )
 }
 
+const FALLBACK_KPI_ICONS = [Coins, CalendarDays, Users, BarChart3]
+
 export function ModernKpiCard({
+  icon: IconProp,
+  tone,
   label,
   value,
   delta,
@@ -135,6 +148,7 @@ export function ModernKpiCard({
   caption,
   to,
 }) {
+  const Icon = IconProp || FALLBACK_KPI_ICONS[0]
   const deltaClass =
     deltaTone === 'down'
       ? 'gd-mdash-delta gd-mdash-delta--down'
@@ -144,32 +158,46 @@ export function ModernKpiCard({
           ? 'gd-mdash-delta gd-mdash-delta--muted'
           : 'gd-mdash-delta'
 
+  const showArrow = deltaTone === 'good' || deltaTone === 'down'
+  const toneClass = tone ? ` is-${tone}` : ''
+
   const inner = (
     <>
-      <div className="gd-mdash-kpi-top">
-        <span className="gd-mdash-kpi-label">{label}</span>
-        {to ? (
-          <span className="gd-mdash-kpi-arrow" aria-hidden="true">
-            <ArrowRight className="h-3.5 w-3.5" />
-          </span>
-        ) : null}
+      <div className="gd-mdash-kpi-main">
+        <div className="gd-mdash-kpi-icon" aria-hidden="true">
+          <Icon className="h-5 w-5" strokeWidth={1.9} />
+        </div>
+        <div className="gd-mdash-kpi-body">
+          <span className="gd-mdash-kpi-label">{label}</span>
+          <strong className="gd-mdash-kpi-value">{value}</strong>
+        </div>
       </div>
-      <div className="gd-mdash-kpi-mid">
-        <strong className="gd-mdash-kpi-value">{value}</strong>
-        {delta ? <span className={deltaClass}>{delta}</span> : null}
-      </div>
-      {caption ? <span className="gd-mdash-kpi-sub">{caption}</span> : null}
+      {delta || caption ? (
+        <div className="gd-mdash-kpi-foot">
+          {delta ? (
+            <span className={deltaClass}>
+              {deltaTone === 'down' ? (
+                <ArrowDown className="h-3 w-3" aria-hidden="true" />
+              ) : showArrow ? (
+                <ArrowUp className="h-3 w-3" aria-hidden="true" />
+              ) : null}
+              {delta}
+            </span>
+          ) : null}
+          {caption ? <span className="gd-mdash-kpi-sub">{caption}</span> : null}
+        </div>
+      ) : null}
     </>
   )
 
   if (to) {
     return (
-      <Link to={to} className="gd-mdash-kpi">
+      <Link to={to} className={`gd-mdash-kpi${toneClass}`}>
         {inner}
       </Link>
     )
   }
-  return <div className="gd-mdash-kpi">{inner}</div>
+  return <div className={`gd-mdash-kpi${toneClass}`}>{inner}</div>
 }
 
 /** Smooth cubic-bezier area/line SVG chart. data = [{ label, value }] */

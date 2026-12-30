@@ -180,15 +180,15 @@ export default function GuideDashboard() {
           value={loading ? '—' : fmtNprCompact(revenue)}
           delta={loading ? null : `${paid} paid`}
           deltaTone="good"
-          caption={fmtNpr(revenue)}
+          caption="completed treks"
           to="/guide/analytics"
         />
         <ModernKpiCard
           label="Total Bookings"
           value={loading ? '—' : fmtCompact(totalB)}
-          delta={loading ? null : pending > 0 ? `${pending} pending` : 'All caught up'}
+          delta={loading ? null : pending > 0 ? `${pending} pending` : 'Up to date'}
           deltaTone={pending > 0 ? 'warn' : 'good'}
-          caption={`${completed} completed treks`}
+          caption={`${completed} completed`}
           to="/guide/bookings"
         />
         <ModernKpiCard
@@ -196,15 +196,15 @@ export default function GuideDashboard() {
           value={loading ? '—' : fmtCompact(availableDays)}
           delta={loading ? null : `${accepted} active`}
           deltaTone="muted"
-          caption="Open slots on your calendar"
+          caption="open slots"
           to="/guide/availability"
         />
         <ModernKpiCard
           label="Guide Rating"
           value={loading ? '—' : rating > 0 ? `${rating.toFixed(1)} / 5` : '—'}
-          delta={loading ? null : rating > 0 ? `${ratingPct}% score` : 'No reviews yet'}
+          delta={loading ? null : rating > 0 ? `${ratingPct}%` : 'No reviews'}
           deltaTone={rating > 0 ? 'good' : 'muted'}
-          caption="From verified tourist reviews"
+          caption="verified reviews"
           to="/guide/analytics"
         />
       </div>

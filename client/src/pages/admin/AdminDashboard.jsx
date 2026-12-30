@@ -5,7 +5,10 @@ import { apiFetch } from '../../utils/api'
 import {
   AlertTriangle,
   BadgeCheck,
+  BedDouble,
   Building2,
+  CalendarDays,
+  Coins,
   CreditCard,
   Flag,
   LifeBuoy,
@@ -250,9 +253,11 @@ export default function AdminDashboard() {
           }
         />
 
-        {/* 4-Card KPI Strip */}
-        <div className="gd-mdash-kpis">
+        {/* 5-Card KPI Strip */}
+        <div className="gd-mdash-kpis is-five">
           <ModernKpiCard
+            icon={Coins}
+            tone="green"
             label="Total Revenue"
             value={loading ? '—' : fmtNprCompact(stats.revenue)}
             delta={
@@ -262,40 +267,56 @@ export default function AdminDashboard() {
                   ? fmtNpr(stats.revenue)
                   : Number(stats.revenue) > 0
                     ? `${statusCounts.completed || 0} completed`
-                    : 'No revenue yet'
+                    : 'NPR 0'
             }
             deltaTone={Number(stats.revenue) > 0 ? 'good' : 'muted'}
-            caption="Completed booking value (NPR)"
+            caption="completed value"
             to="/admin/payments"
           />
           <ModernKpiCard
+            icon={CalendarDays}
+            tone="blue"
             label="Total Bookings"
             value={loading ? '—' : fmtCompact(totalBookings)}
-            delta={loading ? null : `${completionPct}% completed`}
+            delta={loading ? null : `${completionPct}%`}
             deltaTone="good"
-            caption="Across hotels, guides, activities & packages"
+            caption="completed"
             to="/admin/bookings"
           />
           <ModernKpiCard
+            icon={Users}
+            tone="amber"
             label="Total Users"
             value={loading ? '—' : fmtCompact(totalUsers)}
-            delta={loading ? null : `${totalListings} listings`}
+            delta={loading ? null : `${stats.hotels || 0} hotels`}
             deltaTone="muted"
-            caption="Registered platform accounts"
+            caption="accounts"
             to="/admin/users"
           />
           <ModernKpiCard
+            icon={BedDouble}
+            tone="purple"
+            label="Total Listings"
+            value={loading ? '—' : fmtCompact(totalListings)}
+            delta={loading ? null : `${stats.guides || 0} guides`}
+            deltaTone="muted"
+            caption={`${stats.activities || 0} activities`}
+            to="/admin/listings"
+          />
+          <ModernKpiCard
+            icon={Flag}
+            tone="emerald"
             label="Priority Queues"
             value={loading ? '—' : fmtCompact(queueTotal)}
             delta={
               loading
                 ? null
                 : queueTotal > 0
-                  ? `${queues.verifications ?? 0} KYC pending`
+                  ? `${queues.verifications ?? 0} KYC`
                   : 'All clear'
             }
             deltaTone={queueTotal > 0 ? 'warn' : 'good'}
-            caption="Verifications, support, reports & contacts"
+            caption="awaiting action"
             to="/admin/verifications"
           />
         </div>

@@ -248,7 +248,7 @@ export default function TouristDashboard() {
           value={loading ? '—' : fmtNprCompact(totalSpend)}
           delta={loading ? null : `${paidBookings} paid`}
           deltaTone="good"
-          caption="Active & completed bookings (NPR)"
+          caption="bookings (NPR)"
           to="/tourist/payments"
         />
         <ModernKpiCard
@@ -256,23 +256,23 @@ export default function TouristDashboard() {
           value={loading ? '—' : fmtCompact(totalB)}
           delta={loading ? null : `${upcomingBookings} upcoming`}
           deltaTone="good"
-          caption={`${completedBookings} completed trips`}
+          caption={`${completedBookings} completed`}
           to="/tourist/bookings"
         />
         <ModernKpiCard
           label="Planned Trips"
           value={loading ? '—' : fmtCompact(trips.length)}
-          delta={loading ? null : trips.length > 0 ? 'Itineraries ready' : 'Plan one'}
+          delta={loading ? null : trips.length > 0 ? 'Ready' : 'Plan one'}
           deltaTone="muted"
-          caption="Custom & AI-generated itineraries"
+          caption="saved trips"
           to="/tourist/trips"
         />
         <ModernKpiCard
           label="Saved Wishlist"
           value={loading ? '—' : fmtCompact(wishlistCount)}
-          delta={loading ? null : unpaidActive > 0 ? `${unpaidActive} unpaid` : 'All settled'}
+          delta={loading ? null : unpaidActive > 0 ? `${unpaidActive} unpaid` : 'Settled'}
           deltaTone={unpaidActive > 0 ? 'warn' : 'good'}
-          caption="Saved places, stays, guides & packages"
+          caption="saved items"
           to="/tourist/wishlist"
         />
       </div>

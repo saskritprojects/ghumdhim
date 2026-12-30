@@ -185,7 +185,7 @@ export default function HotelDashboard() {
           value={loading ? '—' : fmtNprCompact(revenue)}
           delta={loading ? null : `${paid} paid`}
           deltaTone="good"
-          caption={fmtNpr(revenue)}
+          caption="completed value"
           to="/hotel/analytics"
         />
         <ModernKpiCard
@@ -193,23 +193,23 @@ export default function HotelDashboard() {
           value={loading ? '—' : fmtCompact(totalB)}
           delta={loading ? null : pending > 0 ? `${pending} pending` : 'Up to date'}
           deltaTone={pending > 0 ? 'warn' : 'good'}
-          caption={`${completed} completed stays`}
+          caption={`${completed} completed`}
           to="/hotel/bookings"
         />
         <ModernKpiCard
           label="Occupancy Rate"
           value={loading ? '—' : occupancyPct == null ? '—' : `${occupancyPct}%`}
-          delta={loading ? null : `${confirmed} active stays`}
+          delta={loading ? null : `${confirmed} active`}
           deltaTone="muted"
-          caption="Based on live room availability"
+          caption="live rooms"
           to="/hotel/analytics"
         />
         <ModernKpiCard
           label="Rooms Listed"
           value={loading ? '—' : fmtCompact(rooms.length)}
-          delta={loading ? null : `${unpaidActive} unpaid bookings`}
+          delta={loading ? null : `${unpaidActive} unpaid`}
           deltaTone={unpaidActive > 0 ? 'warn' : 'good'}
-          caption="Active inventory in your property"
+          caption="active rooms"
           to="/hotel/rooms"
         />
       </div>
