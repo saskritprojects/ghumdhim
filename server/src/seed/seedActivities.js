@@ -215,8 +215,7 @@ export async function seedActivities() {
     await Activity.updateOne(
       { slug: activity.slug },
       {
-        $set: catalogFields,
-        $setOnInsert: { verified: true, listingStatus: 'approved' },
+        $setOnInsert: { ...catalogFields, verified: true, listingStatus: 'approved' },
       },
       { upsert: true }
     );

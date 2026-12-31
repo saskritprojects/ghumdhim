@@ -284,7 +284,6 @@ export async function seedUsers() {
       guide.location = '';
       guide.specialization = '';
     }
-    guide.isTopRated = false;
     // Keep destinations as Destination ObjectIds only — skip string locations
     if (Array.isArray(guide.destinations)) {
       guide.destinations = guide.destinations.filter((d) => {

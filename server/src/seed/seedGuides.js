@@ -203,8 +203,7 @@ export async function seedGuides() {
     await Guide.updateOne(
       { slug: guide.slug },
       {
-        $set: catalogFields,
-        $setOnInsert: { verified: true, listingStatus: 'approved' },
+        $setOnInsert: { ...catalogFields, verified: true, listingStatus: 'approved' },
       },
       { upsert: true }
     );

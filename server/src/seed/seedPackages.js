@@ -239,8 +239,7 @@ export async function seedPackages() {
     await Package.updateOne(
       { slug: pkg.slug },
       {
-        $set: catalogFields,
-        $setOnInsert: { listingStatus: 'approved' },
+        $setOnInsert: { ...catalogFields, listingStatus: 'approved' },
       },
       { upsert: true }
     );

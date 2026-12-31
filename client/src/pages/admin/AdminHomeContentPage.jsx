@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Home, RefreshCw, Search } from 'lucide-react'
+import { Check, Home, RefreshCw, RotateCcw, Save, Search } from 'lucide-react'
 import {
   AdmMast,
   AdmShell,
@@ -26,12 +26,26 @@ function itemMeta(type, item) {
   )
 }
 
+function sameIdSet(a = [], b = []) {
+  if (a.length !== b.length) return false
+  const setA = new Set(a)
+  return b.every((id) => setA.has(id))
+}
+
+function extractSelectedIds(section) {
+  if (Array.isArray(section?.selectedIds)) return section.selectedIds.map(String)
+  return (section?.items || [])
+    .filter((item) => item.selected)
+    .map((item) => String(item._id))
+}
+
 export default function AdminHomeContentPage() {
   const { token } = useAuth()
   const toast = useToast()
   const [sections, setSections] = useState({})
+  const [drafts, setDrafts] = useState({})
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState('')
+  const [savingType, setSavingType] = useState('')
   const [query, setQuery] = useState('')
 
   const load = useCallback(async () => {
@@ -41,8 +55,17 @@ export default function AdminHomeContentPage() {
       token,
       cache: 'no-store',
     })
-    if (ok) setSections(data.sections || {})
-    else toast.error(data?.message || 'Could not load home content')
+    if (ok) {
+      const nextSections = data.sections || {}
+      setSections(nextSections)
+      const nextDrafts = {}
+      Object.entries(nextSections).forEach(([type, sec]) => {
+        nextDrafts[type] = extractSelectedIds(sec)
+      })
+      setDrafts(nextDrafts)
+    } else {
+      toast.error(data?.message || 'Could not load home content')
+    }
     setLoading(false)
   }, [token, toast])
 
@@ -50,33 +73,50 @@ export default function AdminHomeContentPage() {
     load()
   }, [load])
 
-  const toggle = async (type, item) => {
-    const key = `${type}:${item._id}`
-    setBusy(key)
-    const { ok, data } = await apiFetch(
-      `/api/admin/home-content/${type}/${item._id}`,
-      {
-        method: 'PATCH',
-        token,
-        body: { selected: !item.selected },
+  const toggleSelect = (type, item, max) => {
+    const id = String(item._id)
+    setDrafts((current) => {
+      const list = current[type] || []
+      if (list.includes(id)) {
+        return { ...current, [type]: list.filter((entry) => entry !== id) }
       }
-    )
-    setBusy('')
+      if (list.length >= max) {
+        toast.info(`Maximum ${max} selected — unselect one first.`)
+        return current
+      }
+      return { ...current, [type]: [...list, id] }
+    })
+  }
+
+  const resetSection = (type) => {
+    const saved = extractSelectedIds(sections[type])
+    setDrafts((current) => ({ ...current, [type]: saved }))
+  }
+
+  const saveSection = async (type, label) => {
+    const itemIds = drafts[type] || []
+    setSavingType(type)
+    const { ok, data } = await apiFetch(`/api/admin/home-content/${type}`, {
+      method: 'PUT',
+      token,
+      body: { itemIds },
+    })
+    setSavingType('')
     if (!ok) {
-      toast.error(data?.message || 'Could not update home page')
+      toast.error(data?.message || `Could not save ${label.toLowerCase()}`)
       load()
       return
     }
+    const updatedSection = data.section
     setSections((current) => ({
       ...current,
-      [type]: {
-        ...current[type],
-        items: current[type].items.map((entry) =>
-          entry._id === item._id ? { ...entry, ...data.item } : entry
-        ),
-      },
+      [type]: updatedSection,
     }))
-    toast.success(item.selected ? 'Removed from home page' : 'Added to home page')
+    setDrafts((current) => ({
+      ...current,
+      [type]: extractSelectedIds(updatedSection),
+    }))
+    toast.success(`${label} saved`)
   }
 
   const normalizedQuery = query.trim().toLowerCase()
@@ -85,7 +125,7 @@ export default function AdminHomeContentPage() {
     <AdmShell>
       <AdmMast
         title="Home page management"
-        subtitle="Choose the live listings promoted on the public home page"
+        subtitle="Select the listings to feature on the public home page, then click Save below each section"
         actions={
           <button type="button" className="gd-adm-btn is-ghost" onClick={load}>
             <RefreshCw size={14} /> Refresh
@@ -103,7 +143,7 @@ export default function AdminHomeContentPage() {
             />
           </label>
           <span className="gd-home-cms-hint">
-            When a section is full, click <strong>Remove</strong> on a featured item before adding another.
+            Click cards to select or unselect, then click <strong>Save</strong> below each section.
           </span>
         </div>
 
@@ -112,10 +152,14 @@ export default function AdminHomeContentPage() {
           <div className="gd-home-cms">
             {Object.entries(SECTION_LABELS).map(([type, label]) => {
               const section = sections[type] || { items: [], max: 0 }
-              const selectedItems = section.items.filter((item) => item.selected)
-              const selectedCount = selectedItems.length
+              const savedIds = extractSelectedIds(section)
+              const draftIds = drafts[type] || savedIds
+              const draftSet = new Set(draftIds)
+              const selectedCount = draftIds.length
               const isFull = selectedCount >= section.max
-              const overCount = Math.max(0, selectedCount - section.max)
+              const isDirty = !sameIdSet(savedIds, draftIds)
+              const isSaving = savingType === type
+
               const matchesQuery = (item) => {
                 if (!normalizedQuery) return true
                 const hay = [
@@ -131,10 +175,8 @@ export default function AdminHomeContentPage() {
                   .toLowerCase()
                 return hay.includes(normalizedQuery)
               }
-              const visibleSelected = selectedItems.filter(matchesQuery)
-              const visibleAvailable = section.items
-                .filter((item) => !item.selected)
-                .filter(matchesQuery)
+
+              const visibleItems = section.items.filter(matchesQuery)
 
               return (
                 <section key={type} className="gd-home-cms-section">
@@ -143,103 +185,93 @@ export default function AdminHomeContentPage() {
                       <h2>{label}</h2>
                       <p>
                         {selectedCount} of {section.max} selected
-                        {overCount > 0
-                          ? ` · Over limit — remove ${overCount}`
-                          : isFull
-                            ? ' · Full'
-                            : ''}
+                        {isFull ? ' · Full' : ''}
+                        {isDirty ? ' · Unsaved changes' : ''}
                       </p>
                     </div>
-                    <span className="gd-home-cms-count">
+                    <span className={`gd-home-cms-count${isDirty ? ' is-dirty' : ''}`}>
                       <Home size={13} /> {selectedCount}/{section.max}
                     </span>
                   </header>
 
-                  <div className="gd-home-cms-group">
-                    <p className="gd-home-cms-subhead">
-                      Currently on home page ({selectedCount})
+                  {visibleItems.length === 0 ? (
+                    <p className="gd-home-cms-empty">
+                      No matching listings found.
                     </p>
-                    {visibleSelected.length === 0 ? (
-                      <p className="gd-home-cms-empty">
-                        {selectedCount === 0
-                          ? 'No items featured yet.'
-                          : 'No featured items match your search.'}
-                      </p>
-                    ) : (
-                      <div className="gd-home-cms-grid">
-                        {visibleSelected.map((item) => {
-                          const key = `${type}:${item._id}`
-                          return (
-                            <article key={item._id} className="is-selected">
-                              <div className="gd-home-cms-image">
-                                {item.image ? (
-                                  <img src={resolveMediaUrl(item.image)} alt="" />
-                                ) : (
-                                  <Home size={20} />
-                                )}
-                              </div>
-                              <div className="gd-home-cms-copy">
-                                <strong>{item.name || item.title}</strong>
-                                <span>{itemMeta(type, item)}</span>
-                              </div>
-                              <button
-                                type="button"
-                                className="is-remove"
-                                disabled={busy === key}
-                                onClick={() => toggle(type, item)}
-                              >
-                                {busy === key ? 'Saving…' : 'Remove'}
-                              </button>
-                            </article>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    <div className="gd-home-cms-grid">
+                      {visibleItems.map((item) => {
+                        const id = String(item._id)
+                        const isSelected = draftSet.has(id)
+                        const isDisabled = isSaving || (!isSelected && isFull)
 
-                  <div className="gd-home-cms-group">
-                    <p className="gd-home-cms-subhead">
-                      Available to add ({visibleAvailable.length})
-                    </p>
-                    {visibleAvailable.length === 0 ? (
-                      <p className="gd-home-cms-empty">
-                        No matching listings available to add.
-                      </p>
-                    ) : (
-                      <div className="gd-home-cms-grid">
-                        {visibleAvailable.map((item) => {
-                          const key = `${type}:${item._id}`
-                          return (
-                            <article key={item._id}>
-                              <div className="gd-home-cms-image">
-                                {item.image ? (
-                                  <img src={resolveMediaUrl(item.image)} alt="" />
-                                ) : (
-                                  <Home size={20} />
-                                )}
-                              </div>
-                              <div className="gd-home-cms-copy">
-                                <strong>{item.name || item.title}</strong>
-                                <span>{itemMeta(type, item)}</span>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={busy === key || isFull}
-                                title={
-                                  isFull
-                                    ? `Maximum ${section.max} items selected — remove one first`
-                                    : 'Add to home page'
-                                }
-                                onClick={() => toggle(type, item)}
-                              >
-                                {busy === key ? 'Saving…' : isFull ? 'Full' : 'Add'}
-                              </button>
-                            </article>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className={`gd-home-cms-card${isSelected ? ' is-selected' : ''}`}
+                            aria-pressed={isSelected}
+                            disabled={isDisabled}
+                            title={
+                              !isSelected && isFull
+                                ? `Maximum ${section.max} selected — unselect one first`
+                                : isSelected
+                                  ? 'Click to unselect'
+                                  : 'Click to select'
+                            }
+                            onClick={() => toggleSelect(type, item, section.max)}
+                          >
+                            <div className="gd-home-cms-image">
+                              {item.image ? (
+                                <img src={resolveMediaUrl(item.image)} alt="" />
+                              ) : (
+                                <Home size={20} />
+                              )}
+                            </div>
+                            <div className="gd-home-cms-copy">
+                              <strong>{item.name || item.title}</strong>
+                              <span>{itemMeta(type, item)}</span>
+                            </div>
+                            <span
+                              className={`gd-home-cms-check${isSelected ? ' is-checked' : ''}`}
+                              aria-hidden="true"
+                            >
+                              {isSelected ? <Check size={14} strokeWidth={2.75} /> : null}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  <footer className="gd-home-cms-footer">
+                    <span className={`gd-home-cms-status${isDirty ? ' is-dirty' : ''}`}>
+                      {isDirty
+                        ? `Unsaved changes (${selectedCount}/${section.max} selected)`
+                        : `Saved (${savedIds.length}/${section.max} on home page)`}
+                    </span>
+                    <div className="gd-home-cms-actions">
+                      {isDirty ? (
+                        <button
+                          type="button"
+                          className="gd-home-cms-reset"
+                          disabled={isSaving}
+                          onClick={() => resetSection(type)}
+                        >
+                          <RotateCcw size={13} /> Reset
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="gd-home-cms-save"
+                        disabled={!isDirty || isSaving || selectedCount > section.max}
+                        onClick={() => saveSection(type, label)}
+                      >
+                        <Save size={14} />
+                        {isSaving ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  </footer>
                 </section>
               )
             })}

@@ -15,6 +15,7 @@ import {
   resolveCoords,
 } from '../services/weatherService.js';
 import { catalogDailyBudget } from '../services/nearbyPlaces.js';
+import { getHomeContentDocs } from '../services/homeContent.js';
 
 const router = Router();
 
@@ -131,10 +132,13 @@ function mapDetail(place) {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const destinations = await Destination.find({ isPopular: true })
-      .sort({ name: 1 })
-      .limit(9)
-      .lean();
+    const destinations = await getHomeContentDocs({
+      type: 'destination',
+      Model: Destination,
+      flag: 'isPopular',
+      sort: { name: 1 },
+      limit: 9,
+    });
     const live = await applyLiveReviewStats(destinations, 'destination');
     res.set('Cache-Control', 'no-store');
     res.json(await Promise.all(live.map((place) => withCatalogBudget(place))));

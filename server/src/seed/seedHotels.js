@@ -255,8 +255,7 @@ export async function seedHotels() {
     await Hotel.updateOne(
       { slug: hotel.slug },
       {
-        $set: catalogFields,
-        $setOnInsert: { verified: true, listingStatus: 'approved' },
+        $setOnInsert: { ...catalogFields, verified: true, listingStatus: 'approved' },
       },
       { upsert: true }
     );

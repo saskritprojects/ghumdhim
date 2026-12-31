@@ -7,6 +7,7 @@ import { scoreActivities } from '../services/planning/scoreActivities.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
 import { applyLiveReviewStats } from '../services/reviewStats.js';
 import { publicCancellationPolicy } from '../utils/publicPolicy.js';
+import { getHomeContentDocs } from '../services/homeContent.js';
 
 const router = Router();
 
@@ -212,13 +213,14 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const activities = await Activity.find({
-      ...publicListingFilter(),
-      isPopular: true,
-    })
-      .sort({ rating: -1, reviewCount: -1 })
-      .limit(4)
-      .lean();
+    const activities = await getHomeContentDocs({
+      type: 'activity',
+      Model: Activity,
+      baseQuery: publicListingFilter(),
+      flag: 'isPopular',
+      sort: { rating: -1, reviewCount: -1, name: 1 },
+      limit: 4,
+    });
     res.set('Cache-Control', 'no-store');
     res.json((await applyLiveReviewStats(activities, 'activity')).map(mapActivity));
   } catch (error) {

@@ -4,6 +4,7 @@ import { withoutPackageReviews } from '../services/reviewStats.js';
 import Booking from '../models/Booking.js';
 import { isPackageAvailable } from '../services/booking/availability.js';
 import { publicPackageFilter } from '../utils/listingFilter.js';
+import { getHomeContentDocs } from '../services/homeContent.js';
 
 const router = Router();
 
@@ -283,12 +284,14 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const packages = await Package.find(
-      await publicPackageFilter({ isPopular: true })
-    )
-      .sort({ rating: -1, reviewCount: -1 })
-      .limit(4)
-      .lean();
+    const packages = await getHomeContentDocs({
+      type: 'package',
+      Model: Package,
+      baseQuery: await publicPackageFilter(),
+      flag: 'isPopular',
+      sort: { rating: -1, reviewCount: -1, name: 1 },
+      limit: 4,
+    });
     res.set('Cache-Control', 'no-store');
     res.json(packages.map(mapPackage));
   } catch (error) {

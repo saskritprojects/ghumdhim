@@ -15,6 +15,7 @@ import {
 import { nearbyFromCoords } from '../services/nearbyPlaces.js';
 import { resolveCoords } from '../services/weatherService.js';
 import { publicCancellationPolicy } from '../utils/publicPolicy.js';
+import { getHomeContentDocs } from '../services/homeContent.js';
 
 const router = Router();
 
@@ -346,10 +347,14 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const hotels = await Hotel.find({ ...(await publicHotelFilter()), isFeatured: true })
-      .sort({ rating: -1, reviewCount: -1 })
-      .limit(4)
-      .lean();
+    const hotels = await getHomeContentDocs({
+      type: 'hotel',
+      Model: Hotel,
+      baseQuery: await publicHotelFilter(),
+      flag: 'isFeatured',
+      sort: { rating: -1, reviewCount: -1, name: 1 },
+      limit: 4,
+    });
     res.set('Cache-Control', 'no-store');
     res.json(await withOfferMaps(hotels));
   } catch (error) {

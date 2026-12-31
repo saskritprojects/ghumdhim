@@ -47,6 +47,12 @@ import {
   publicListingFilter,
   publicPackageFilter,
 } from '../utils/listingFilter.js';
+import HomeContent from '../models/HomeContent.js';
+import {
+  HOME_CONTENT_LIMITS,
+  combineHomeQuery,
+  getSavedHomeIds,
+} from '../services/homeContent.js';
 
 const router = Router();
 router.use(requireAuth, loadUser, requireRole('admin'));
@@ -84,47 +90,39 @@ const HOME_CONTENT_TYPES = {
   destination: {
     Model: Destination,
     flag: 'isPopular',
-    max: 9,
+    max: HOME_CONTENT_LIMITS.destination,
     select: 'name slug image region category isPopular',
     query: () => ({}),
   },
   hotel: {
     Model: Hotel,
     flag: 'isFeatured',
-    max: 4,
+    max: HOME_CONTENT_LIMITS.hotel,
     select: 'name slug image destination rating isFeatured listingStatus',
     query: () => publicHotelFilter(),
   },
   guide: {
     Model: Guide,
     flag: 'isTopRated',
-    max: 4,
+    max: HOME_CONTENT_LIMITS.guide,
     select: 'name slug image location rating isTopRated listingStatus',
     query: () => publicListingFilter(),
   },
   activity: {
     Model: Activity,
     flag: 'isPopular',
-    max: 4,
+    max: HOME_CONTENT_LIMITS.activity,
     select: 'name slug image destination rating isPopular listingStatus',
     query: () => publicListingFilter(),
   },
   package: {
     Model: Package,
     flag: 'isPopular',
-    max: 4,
+    max: HOME_CONTENT_LIMITS.package,
     select: 'name slug image destination rating isPopular listingStatus',
     query: () => publicPackageFilter(),
   },
 };
-
-function combineHomeQuery(baseQuery, extra = {}) {
-  const parts = [];
-  if (baseQuery && Object.keys(baseQuery).length) parts.push(baseQuery);
-  if (extra && Object.keys(extra).length) parts.push(extra);
-  if (!parts.length) return {};
-  return parts.length === 1 ? parts[0] : { $and: parts };
-}
 
 function escapeRegex(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -137,26 +135,64 @@ function parsePaging(query, { defaultLimit = 25, maxLimit = 100 } = {}) {
   return { page, limit, skip };
 }
 
+async function buildHomeSection(type, config) {
+  const baseQuery = await config.query();
+  const [items, savedIds] = await Promise.all([
+    config.Model.find(baseQuery)
+      .select(config.select)
+      .sort({ [config.flag]: -1, rating: -1, name: 1 })
+      .lean(),
+    getSavedHomeIds(type),
+  ]);
+
+  let selectedIds;
+  if (savedIds !== null) {
+    const validSet = new Set(items.map((item) => String(item._id)));
+    selectedIds = [...new Set(savedIds.filter((id) => validSet.has(id)))].slice(
+      0,
+      config.max
+    );
+  } else {
+    selectedIds = items
+      .filter((item) => Boolean(item[config.flag]))
+      .slice(0, config.max)
+      .map((item) => String(item._id));
+  }
+
+  const selectedSet = new Set(selectedIds);
+  const orderMap = new Map(selectedIds.map((id, index) => [id, index]));
+  const mapped = items
+    .map((item) => ({
+      ...item,
+      selected: selectedSet.has(String(item._id)),
+    }))
+    .sort((a, b) => {
+      if (a.selected !== b.selected) return a.selected ? -1 : 1;
+      if (a.selected && b.selected) {
+        return (
+          (orderMap.get(String(a._id)) ?? 0) -
+          (orderMap.get(String(b._id)) ?? 0)
+        );
+      }
+      const rDiff = (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      if (rDiff) return rDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+  return {
+    max: config.max,
+    selectedIds,
+    items: mapped,
+  };
+}
+
 router.get('/home-content', async (_req, res) => {
   try {
     const entries = await Promise.all(
-      Object.entries(HOME_CONTENT_TYPES).map(async ([type, config]) => {
-        const baseQuery = await config.query();
-        const items = await config.Model.find(baseQuery)
-          .select(config.select)
-          .sort({ [config.flag]: -1, rating: -1, name: 1 })
-          .lean();
-        return [
-          type,
-          {
-            max: config.max,
-            items: items.map((item) => ({
-              ...item,
-              selected: Boolean(item[config.flag]),
-            })),
-          },
-        ];
-      })
+      Object.entries(HOME_CONTENT_TYPES).map(async ([type, config]) => [
+        type,
+        await buildHomeSection(type, config),
+      ])
     );
     res.set('Cache-Control', 'no-store');
     res.json({ sections: Object.fromEntries(entries) });
@@ -165,41 +201,114 @@ router.get('/home-content', async (_req, res) => {
   }
 });
 
+router.put('/home-content/:type', async (req, res) => {
+  try {
+    const type = req.params.type;
+    const config = HOME_CONTENT_TYPES[type];
+    if (!config) return res.status(400).json({ message: 'Unknown home section' });
+
+    const rawIds = Array.isArray(req.body?.itemIds) ? req.body.itemIds : null;
+    if (!rawIds) {
+      return res.status(400).json({ message: 'itemIds array is required' });
+    }
+
+    const uniqueIds = [...new Set(rawIds.map((id) => String(id).trim()).filter(Boolean))];
+    if (uniqueIds.length > config.max) {
+      return res.status(400).json({
+        message: `This section can show at most ${config.max} items.`,
+      });
+    }
+
+    const baseQuery = await config.query();
+    const validDocs = uniqueIds.length
+      ? await config.Model.find(
+          combineHomeQuery(baseQuery, { _id: { $in: uniqueIds } })
+        )
+          .select('_id')
+          .lean()
+      : [];
+    const validSet = new Set(validDocs.map((doc) => String(doc._id)));
+    const orderedValidIds = uniqueIds.filter((id) => validSet.has(id));
+
+    if (orderedValidIds.length !== uniqueIds.length) {
+      return res.status(400).json({
+        message: 'One or more selected listings are not available for the home page.',
+      });
+    }
+
+    await HomeContent.findOneAndUpdate(
+      { type },
+      {
+        $set: {
+          itemIds: orderedValidIds,
+          updatedBy: req.user?._id || null,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    // Mirror legacy flags so existing sort/ML helpers stay aligned too.
+    await config.Model.updateMany({}, { $set: { [config.flag]: false } });
+    if (orderedValidIds.length) {
+      await config.Model.updateMany(
+        { _id: { $in: orderedValidIds } },
+        { $set: { [config.flag]: true } }
+      );
+    }
+
+    const section = await buildHomeSection(type, config);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ type, section });
+  } catch (error) {
+    return res.status(500).json({ message: error.message || 'Could not save home content' });
+  }
+});
+
 router.patch('/home-content/:type/:id', async (req, res) => {
   try {
-    const config = HOME_CONTENT_TYPES[req.params.type];
+    const type = req.params.type;
+    const config = HOME_CONTENT_TYPES[type];
     if (!config) return res.status(400).json({ message: 'Unknown home section' });
     const selected = Boolean(req.body?.selected);
-    const baseQuery = await config.query();
+    const id = String(req.params.id);
+    const currentSection = await buildHomeSection(type, config);
+    let nextIds = currentSection.selectedIds.filter((entry) => entry !== id);
+
     if (selected) {
-      const current = await config.Model.countDocuments(
-        combineHomeQuery(baseQuery, { [config.flag]: true })
-      );
+      const baseQuery = await config.query();
       const existing = await config.Model.findOne(
-        combineHomeQuery(baseQuery, { _id: req.params.id })
+        combineHomeQuery(baseQuery, { _id: id })
       )
-        .select(config.flag)
+        .select('_id')
         .lean();
       if (!existing) {
         return res.status(404).json({
           message: 'Only verified public listings can be featured on the home page.',
         });
       }
-      if (!existing[config.flag] && current >= config.max) {
+      if (nextIds.length >= config.max) {
         return res.status(400).json({
           message: `This section can show at most ${config.max} items.`,
         });
       }
+      nextIds = [...nextIds, id];
     }
+
+    await HomeContent.findOneAndUpdate(
+      { type },
+      { $set: { itemIds: nextIds, updatedBy: req.user?._id || null } },
+      { upsert: true, new: true }
+    );
+
     const item = await config.Model.findByIdAndUpdate(
-      req.params.id,
+      id,
       { [config.flag]: selected },
       { new: true }
     )
       .select(config.select)
       .lean();
     if (!item) return res.status(404).json({ message: 'Listing not found' });
-    return res.json({ item: { ...item, selected: Boolean(item[config.flag]) } });
+    return res.json({ item: { ...item, selected } });
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Could not update home content' });
   }

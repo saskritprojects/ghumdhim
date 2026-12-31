@@ -9,6 +9,7 @@ import { scoreGuides } from '../services/planning/scoreGuides.js';
 import { enrichListingRecommendations } from '../services/ai/geminiPlanning.js';
 import { applyLiveReviewStats } from '../services/reviewStats.js';
 import { publicCancellationPolicy } from '../utils/publicPolicy.js';
+import { getHomeContentDocs } from '../services/homeContent.js';
 
 const router = Router();
 
@@ -226,14 +227,15 @@ router.get('/', async (req, res) => {
 
 router.get('/popular', async (_req, res) => {
   try {
-    const guides = await Guide.find({
-      ...publicListingFilter(),
-      isTopRated: true,
-    })
-      .populate('owner', 'avatar')
-      .sort({ reviewCount: -1, rating: -1, name: 1 })
-      .limit(4)
-      .lean();
+    const guides = await getHomeContentDocs({
+      type: 'guide',
+      Model: Guide,
+      baseQuery: publicListingFilter(),
+      flag: 'isTopRated',
+      populate: { path: 'owner', select: 'avatar' },
+      sort: { reviewCount: -1, rating: -1, name: 1 },
+      limit: 4,
+    });
     res.set('Cache-Control', 'no-store');
     res.json((await applyLiveReviewStats(guides, 'guide')).map(mapGuide));
   } catch (error) {
